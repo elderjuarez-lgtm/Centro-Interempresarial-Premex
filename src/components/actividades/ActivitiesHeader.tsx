@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   Loader2,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { ActiveModuleId, ActivitiesTab, EffectivePermissions } from '../../types';
 import {
@@ -24,6 +26,8 @@ interface ActivitiesHeaderProps {
   selectedPeriod: string;
   onChangePeriod: (periodKey: string) => void;
   onToggleMobileMenu: () => void;
+  isSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   currentUser: User | null;
   onSignInWithGoogle: () => void;
@@ -48,6 +52,8 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
   selectedPeriod,
   onChangePeriod,
   onToggleMobileMenu,
+  isSidebarCollapsed = false,
+  onToggleDesktopSidebar,
   onSwitchModule,
   currentUser,
   onSignInWithGoogle,
@@ -76,6 +82,26 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
           >
             <Menu className="w-5 h-5" />
           </button>
+
+          {onToggleDesktopSidebar && (
+            <button
+              type="button"
+              onClick={onToggleDesktopSidebar}
+              title={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+              aria-label={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+              className={`hidden lg:inline-flex items-center justify-center w-9 h-9 -ml-1 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                isSidebarCollapsed
+                  ? 'bg-stone-100 border-stone-200 text-zinc-800 hover:bg-stone-200/80'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-900 hover:bg-stone-100'
+              }`}
+            >
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          )}
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">

@@ -69,6 +69,7 @@ import {
 } from '../../utils/viaticosExport';
 import { ViaticosSidebar } from './ViaticosSidebar';
 import { ViaticosHeader } from './ViaticosHeader';
+import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 import { ViaticosLiquidadorView } from './ViaticosLiquidadorView';
 import { ViaticosSociedadesView } from './ViaticosSociedadesView';
 import { ViaticosHistorialView } from './ViaticosHistorialView';
@@ -138,6 +139,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
       ) || 'liquidador'
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
 
   useEffect(() => {
     if (!permissions.canAccessViaticosPanel(activeTab)) {
@@ -1493,6 +1495,8 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         onSelectTab={setActiveTab}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleDesktopCollapse={toggleSidebarCollapsed}
         onSwitchModule={onSwitchModule}
         permissions={permissions}
         openLiquidacionesCount={openLiquidacionesCount}
@@ -1504,11 +1508,17 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         consultorScopeLabel={sidebarScopeLabel}
       />
 
-      <div className="lg:pl-64 flex flex-col flex-1 min-h-screen min-w-0 max-w-full">
+      <div
+        className={`${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } flex flex-col flex-1 min-h-screen min-w-0 max-w-full transition-[padding] duration-200 ease-out`}
+      >
         <ViaticosHeader
           activeTab={activeTab}
           activeLiquidation={activeLiquidation}
           onToggleMobileMenu={() => setIsMobileMenuOpen(true)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleDesktopSidebar={toggleSidebarCollapsed}
           onSwitchModule={onSwitchModule}
           onCreateNewLiquidation={handleOpenNewLiquidationModal}
           onSaveToCloud={handleSaveCloudClick}

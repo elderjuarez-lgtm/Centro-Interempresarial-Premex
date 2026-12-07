@@ -29,6 +29,8 @@ import {
   Copy,
   Link2,
   Server,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   AccessControlPolicy,
@@ -83,6 +85,7 @@ import {
 import { activeFirebaseInfo } from '../../services/auth';
 import { AjustesModuleLogo, ModuleEmblem, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
+import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 
 export interface ModuleDbSyncState {
   status: 'idle' | 'saving' | 'saved' | 'pending' | 'error';
@@ -265,6 +268,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
   );
   const [activeTab, setActiveTab] = useState<SettingsTab>('usuarios');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
   const [isSaving, setIsSaving] = useState(false);
@@ -1371,9 +1375,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 shadow-xl transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        aria-hidden={isSidebarCollapsed ? true : undefined}
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 shadow-xl transition-transform duration-200 ease-out ${
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${isSidebarCollapsed ? 'lg:-translate-x-full lg:pointer-events-none' : 'lg:translate-x-0'}`}
       >
         <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0F1219] shrink-0">
           <button
@@ -1395,6 +1400,15 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               canAccessModule={() => true}
               variant="dark"
             />
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title="Ocultar barra lateral"
+              aria-label="Ocultar barra lateral"
+              className="hidden lg:inline-flex p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
@@ -1477,7 +1491,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
       </aside>
 
       {/* Main Content */}
-      <div className="lg:pl-64 flex flex-col min-h-screen">
+      <div
+        className={`${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } flex flex-col min-h-screen transition-[padding] duration-200 ease-out`}
+      >
         {/* Top Bar */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200">
           <div className="px-4 sm:px-6 lg:px-8 min-h-[56px] py-2 flex items-center justify-between gap-4">
@@ -1489,6 +1507,24 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 aria-label="Abrir menú"
               >
                 <Menu className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                title={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+                aria-label={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+                className={`hidden lg:inline-flex items-center justify-center w-9 h-9 -ml-1 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                  isSidebarCollapsed
+                    ? 'bg-stone-100 border-stone-200 text-zinc-800 hover:bg-stone-200/80'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-900 hover:bg-stone-100'
+                }`}
+              >
+                {isSidebarCollapsed ? (
+                  <PanelLeftOpen className="w-4 h-4" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4" />
+                )}
               </button>
 
               <div className="min-w-0">

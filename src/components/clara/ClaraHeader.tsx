@@ -12,6 +12,8 @@ import {
   FileText,
   LogOut,
   RefreshCw,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { ActiveModuleId, ClaraTab, EffectivePermissions } from '../../types';
 
@@ -21,6 +23,8 @@ interface ClaraHeaderProps {
   availablePeriods: string[];
   onChangePeriod: (period: string) => void;
   onToggleMobileMenu: () => void;
+  isSidebarCollapsed?: boolean;
+  onToggleDesktopSidebar?: () => void;
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   onReconcileAll: () => void;
   onDownloadClaraTemplate: () => void;
@@ -50,6 +54,8 @@ export const ClaraHeader: React.FC<ClaraHeaderProps> = ({
   availablePeriods,
   onChangePeriod,
   onToggleMobileMenu,
+  isSidebarCollapsed = false,
+  onToggleDesktopSidebar,
   onSwitchModule,
   onReconcileAll,
   onDownloadClaraTemplate,
@@ -97,6 +103,26 @@ export const ClaraHeader: React.FC<ClaraHeaderProps> = ({
           >
             <Menu className="w-5 h-5" />
           </button>
+
+          {onToggleDesktopSidebar && (
+            <button
+              type="button"
+              onClick={onToggleDesktopSidebar}
+              title={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+              aria-label={isSidebarCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'}
+              className={`hidden lg:inline-flex items-center justify-center w-9 h-9 -ml-1 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                isSidebarCollapsed
+                  ? 'bg-stone-100 border-stone-200 text-zinc-800 hover:bg-stone-200/80'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-900 hover:bg-stone-100'
+              }`}
+            >
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          )}
 
           <div className="flex-1 min-w-0 overflow-hidden">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 min-w-0 overflow-hidden">

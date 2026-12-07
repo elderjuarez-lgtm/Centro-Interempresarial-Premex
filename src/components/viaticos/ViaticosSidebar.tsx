@@ -10,6 +10,7 @@ import {
   UserCheck,
   Mail,
   Building2,
+  PanelLeftClose,
 } from 'lucide-react';
 import { ActiveModuleId, EffectivePermissions, ViaticosTab } from '../../types';
 import { PremexBrandLogo, ViaticosModuleLogo } from '../ModuleIcons';
@@ -22,6 +23,8 @@ interface ViaticosSidebarProps {
   onSelectTab: (tab: ViaticosTab) => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
+  isCollapsedDesktop?: boolean;
+  onToggleDesktopCollapse?: () => void;
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   permissions: EffectivePermissions;
   openLiquidacionesCount: number;
@@ -38,6 +41,8 @@ export const ViaticosSidebar: React.FC<ViaticosSidebarProps> = ({
   onSelectTab,
   isOpenMobile,
   onCloseMobile,
+  isCollapsedDesktop = false,
+  onToggleDesktopCollapse,
   onSwitchModule,
   permissions,
   openLiquidacionesCount,
@@ -113,9 +118,10 @@ export const ViaticosSidebar: React.FC<ViaticosSidebarProps> = ({
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 transition-transform duration-200 ease-out lg:translate-x-0 ${
+        aria-hidden={isCollapsedDesktop ? true : undefined}
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 transition-transform duration-200 ease-out ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${isCollapsedDesktop ? 'lg:-translate-x-full lg:pointer-events-none' : 'lg:translate-x-0'}`}
       >
         {/* Brand + App Switcher Header */}
         <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0F1219] shrink-0">
@@ -138,6 +144,17 @@ export const ViaticosSidebar: React.FC<ViaticosSidebarProps> = ({
               canAccessModule={permissions.canAccessModule}
               variant="dark"
             />
+            {onToggleDesktopCollapse && (
+              <button
+                type="button"
+                onClick={onToggleDesktopCollapse}
+                title="Ocultar barra lateral"
+                aria-label="Ocultar barra lateral"
+                className="hidden lg:inline-flex p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onCloseMobile}

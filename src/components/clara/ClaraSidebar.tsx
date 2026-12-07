@@ -8,6 +8,7 @@ import {
   ChevronRight,
   X,
   ArrowLeft,
+  PanelLeftClose,
   UserCheck,
 } from 'lucide-react';
 import { ActiveModuleId, ClaraTab, EffectivePermissions } from '../../types';
@@ -21,6 +22,8 @@ interface ClaraSidebarProps {
   onSelectTab: (tab: ClaraTab) => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
+  isCollapsedDesktop?: boolean;
+  onToggleDesktopCollapse?: () => void;
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   permissions: EffectivePermissions;
   transactionsCount: number;
@@ -36,6 +39,8 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
   onSelectTab,
   isOpenMobile,
   onCloseMobile,
+  isCollapsedDesktop = false,
+  onToggleDesktopCollapse,
   onSwitchModule,
   permissions,
   transactionsCount,
@@ -102,9 +107,10 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 transition-transform duration-200 ease-out lg:translate-x-0 ${
+        aria-hidden={isCollapsedDesktop ? true : undefined}
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 transition-transform duration-200 ease-out ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${isCollapsedDesktop ? 'lg:-translate-x-full lg:pointer-events-none' : 'lg:translate-x-0'}`}
       >
         <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0F1219] shrink-0">
           <button
@@ -126,6 +132,17 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
               canAccessModule={permissions.canAccessModule}
               variant="dark"
             />
+            {onToggleDesktopCollapse && (
+              <button
+                type="button"
+                onClick={onToggleDesktopCollapse}
+                title="Ocultar barra lateral"
+                aria-label="Ocultar barra lateral"
+                className="hidden lg:inline-flex p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onCloseMobile}

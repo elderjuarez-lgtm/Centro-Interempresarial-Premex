@@ -190,6 +190,7 @@ import { ViaticosModuleWorkspace } from './components/viaticos/ViaticosModuleWor
 import { ActivitiesModuleWorkspace } from './components/actividades/ActivitiesModuleWorkspace';
 import { ClaraModuleWorkspace } from './components/clara/ClaraModuleWorkspace';
 import { initGlobalDragScroll } from './utils/dragScroll';
+import { useDesktopSidebar } from './hooks/useDesktopSidebar';
 import {
   SettingsModuleWorkspace,
   ModuleDbSyncState,
@@ -782,6 +783,7 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>('inicio');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isCloseMonthModalOpen, setIsCloseMonthModalOpen] = useState(false);
@@ -3390,6 +3392,8 @@ export default function App() {
         scopeSummary={scopeSummary}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleDesktopCollapse={toggleSidebarCollapsed}
         differencesCount={differencesCount}
         movementsCount={visibleMovements.length}
         entitiesCount={visibleEntities.length}
@@ -3398,12 +3402,18 @@ export default function App() {
       />
 
       {/* Main Layout Area */}
-      <div className="lg:pl-64 flex flex-col flex-1 transition-all">
+      <div
+        className={`${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } flex flex-col flex-1 transition-[padding] duration-200 ease-out`}
+      >
         {/* Sticky Header */}
         <Header
           activeTab={activeTab}
           activeScope={activeScope}
           onToggleMobileMenu={() => setIsMobileMenuOpen(true)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleDesktopSidebar={toggleSidebarCollapsed}
           currentUser={currentUser}
           onSignInWithGoogle={() => {
             handleSignInWithGoogle().catch((err) => {

@@ -96,6 +96,7 @@ import {
 } from '../../utils/claraN8nPrompt';
 import { ClaraSidebar } from './ClaraSidebar';
 import { ClaraHeader } from './ClaraHeader';
+import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 
 interface ClaraModuleWorkspaceProps {
   data: ClaraWorkspaceData;
@@ -135,6 +136,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ClaraTab>('bandeja');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
   const [isSavingCloud, setIsSavingCloud] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CUADRA' | 'PENDIENTE' | 'ALERTA'>('ALL');
@@ -1361,6 +1363,8 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         onSelectTab={setActiveTab}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleDesktopCollapse={toggleSidebarCollapsed}
         onSwitchModule={onSwitchModule}
         permissions={permissions}
         transactionsCount={scopedTransactions.length}
@@ -1371,13 +1375,19 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         agentConnected={Boolean(agentHealth?.ok)}
       />
 
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div
+        className={`flex-1 ${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } flex flex-col min-w-0 transition-[padding] duration-200 ease-out`}
+      >
         <ClaraHeader
           activeTab={activeTab}
           selectedPeriod={data.selectedPeriod}
           availablePeriods={availablePeriods}
           onChangePeriod={(p) => onUpdateData((prev) => ({ ...prev, selectedPeriod: p }), false)}
           onToggleMobileMenu={() => setIsMobileMenuOpen(true)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleDesktopSidebar={toggleSidebarCollapsed}
           onSwitchModule={onSwitchModule}
           onReconcileAll={handleReconcileAll}
           onDownloadClaraTemplate={downloadClaraImportTemplate}

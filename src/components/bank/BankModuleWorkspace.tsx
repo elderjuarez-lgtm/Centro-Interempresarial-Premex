@@ -53,6 +53,7 @@ import {
 } from '../../utils/bankOfficialExport';
 import { BankSidebar } from './BankSidebar';
 import { BankHeader } from './BankHeader';
+import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 import { BankResumenView } from './BankResumenView';
 import { BankHistorialView } from './BankHistorialView';
 import { BankPendientesView } from './BankPendientesView';
@@ -140,6 +141,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<BankTab>('resumen');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
   const [isSavingCloud, setIsSavingCloud] = useState(false);
   const [exportModalConfig, setExportModalConfig] = useState<{
     format: BankExportFormat;
@@ -1466,6 +1468,8 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
         setActiveTab={setActiveTab}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleDesktopCollapse={toggleSidebarCollapsed}
         selectedAccount={selectedAccount}
         societiesCount={data.societies.length}
         accountsCount={data.accounts.length}
@@ -1477,10 +1481,16 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
         permissions={permissions}
       />
 
-      <div className="lg:pl-64 print:pl-0 flex flex-col min-h-screen">
+      <div
+        className={`${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } print:pl-0 flex flex-col min-h-screen transition-[padding] duration-200 ease-out`}
+      >
         <BankHeader
           activeTab={activeTab}
           onToggleMobileMenu={() => setIsMobileMenuOpen(true)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleDesktopSidebar={toggleSidebarCollapsed}
           accounts={data.accounts}
           selectedAccountId={selectedAccount?.id || ''}
           onSelectAccountId={(id) =>

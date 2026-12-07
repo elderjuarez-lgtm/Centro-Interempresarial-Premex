@@ -57,6 +57,7 @@ import {
 } from '../../services/googleWorkspaceActivities';
 import { ActivitiesSidebar } from './ActivitiesSidebar';
 import { ActivitiesHeader } from './ActivitiesHeader';
+import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 import { ActivitiesMatrixView } from './ActivitiesMatrixView';
 import {
   ActivitiesExecutionListView,
@@ -131,6 +132,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
   const [configSubTab, setConfigSubTab] = useState<ActivitiesConfigSubTab>('actividades');
   const [newActivityTrigger, setNewActivityTrigger] = useState(0);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
 
   const [completingExecId, setCompletingExecId] = useState<string | null>(null);
   const [workspaceConfirm, setWorkspaceConfirm] = useState<WorkspaceConfirmPayload | null>(null);
@@ -1717,6 +1719,8 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
         setActiveTab={setActiveTab}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        isCollapsedDesktop={isSidebarCollapsed}
+        onToggleDesktopCollapse={toggleSidebarCollapsed}
         selectedPeriod={data.selectedPeriod}
         totalAssignments={sidebarMetrics.totalAssignments}
         completedCount={sidebarMetrics.completedCount}
@@ -1728,7 +1732,11 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
         permissions={permissions}
       />
 
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div
+        className={`flex-1 ${
+          isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
+        } flex flex-col min-w-0 transition-[padding] duration-200 ease-out`}
+      >
         <ActivitiesHeader
           activeTab={activeTab}
           selectedPeriod={data.selectedPeriod}
@@ -1748,6 +1756,8 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
             onUpdateWorkspace((prev) => ({ ...prev, selectedPeriod: periodKey }));
           }}
           onToggleMobileMenu={() => setIsMobileSidebarOpen((v) => !v)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleDesktopSidebar={toggleSidebarCollapsed}
           onSwitchModule={onSwitchModule}
           currentUser={currentUser}
           onSignInWithGoogle={onSignInWithGoogle}
