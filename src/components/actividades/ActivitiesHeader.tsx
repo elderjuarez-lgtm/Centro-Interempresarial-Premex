@@ -65,44 +65,44 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
   const roleLabel = ROLE_METADATA[permissions.role].shortLabel;
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-slate-200 pt-safe print:hidden">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200 pt-safe print:hidden">
       <div className="px-3 sm:px-6 lg:px-8 min-h-[56px] py-2 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onToggleMobileMenu}
-            className="lg:hidden min-w-[40px] min-h-[40px] -ml-1 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer shrink-0"
+            className="lg:hidden min-w-[40px] min-h-[40px] -ml-1 inline-flex items-center justify-center text-zinc-600 hover:text-zinc-900 hover:bg-stone-100 rounded-xl cursor-pointer shrink-0"
             aria-label="Abrir menú"
           >
             <Menu className="w-5 h-5" />
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
               <button
                 type="button"
                 onClick={() => onSwitchModule('launcher')}
-                className="hover:text-[#1E60A8] transition-colors cursor-pointer"
+                className="hover:text-emerald-700 transition-colors cursor-pointer"
               >
                 Premex
               </button>
-              <ChevronRight className="w-3 h-3 text-slate-400" />
-              <span className="text-[#0F766E] font-semibold">Panel de Actividades</span>
+              <ChevronRight className="w-3 h-3 text-zinc-400" />
+              <span className="text-emerald-700 font-semibold">Panel de Actividades</span>
             </div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate leading-tight">
+            <h2 className="text-sm sm:text-base font-bold text-zinc-900 truncate leading-tight">
               {title}
             </h2>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
-            <Calendar className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200">
+            <Calendar className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
             <select
               aria-label="Periodo de actividades"
               value={selectedPeriod}
               onChange={(e) => onChangePeriod(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-hidden cursor-pointer pr-1"
+              className="bg-transparent text-xs font-semibold text-zinc-800 focus:outline-hidden cursor-pointer pr-1"
             >
               {periodOptions.map((opt) => (
                 <option
@@ -127,7 +127,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
               onClick={onPullFromGoogleTasks}
               disabled={isSyncingGoogleTasks}
               title="Sincronizar tareas completadas desde Google Tasks"
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-emerald-700 hover:bg-emerald-50/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-stone-200 bg-white text-emerald-700 hover:bg-emerald-50/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               {isSyncingGoogleTasks ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -145,8 +145,8 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
               disabled={isSavingCloud}
               className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
                 hasUnsavedChanges
-                  ? 'bg-[#132B63] hover:bg-[#1E60A8] text-white'
-                  : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
+                  ? 'bg-zinc-900 hover:bg-emerald-700 text-white'
+                  : 'bg-white hover:bg-stone-50 text-zinc-700 border border-stone-200'
               }`}
             >
               {isSavingCloud ? (
@@ -163,7 +163,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
           )}
 
           {currentUser ? (
-            <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+            <div className="flex items-center gap-1.5 pl-1 border-l border-stone-200">
               <div
                 className="flex items-center gap-2"
                 title={`${currentUser.displayName || ''} (${currentUser.email || ''}) · ${roleLabel}`}
@@ -172,18 +172,18 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
                   <img
                     src={currentUser.photoURL}
                     alt={currentUser.displayName || 'Usuario'}
-                    className="w-8 h-8 rounded-full border border-slate-200 shrink-0"
+                    className="w-8 h-8 rounded-full border border-stone-200 shrink-0"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#132B63]/10 text-[#132B63] flex items-center justify-center text-xs font-bold shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-800 flex items-center justify-center text-xs font-bold shrink-0">
                     {(currentUser.displayName || currentUser.email || 'U')[0].toUpperCase()}
                   </div>
                 )}
                 <div className="hidden xl:block text-left">
-                  <div className="text-xs font-semibold text-slate-800 max-w-[130px] truncate leading-tight">
+                  <div className="text-xs font-semibold text-zinc-800 max-w-[130px] truncate leading-tight">
                     {currentUser.displayName || 'Usuario'}
                   </div>
-                  <div className="text-[10px] text-slate-500 flex items-center gap-1 leading-tight">
+                  <div className="text-[10px] text-zinc-500 flex items-center gap-1 leading-tight">
                     <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                     <span>{roleLabel}</span>
                   </div>
@@ -193,7 +193,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
                 type="button"
                 onClick={onSignOut}
                 title="Cerrar sesión"
-                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -202,7 +202,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
             <button
               type="button"
               onClick={onSignInWithGoogle}
-              className="px-3 py-2 text-xs font-semibold bg-[#132B63] text-white rounded-xl hover:bg-[#1E60A8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-2 text-xs font-semibold bg-zinc-900 text-white rounded-xl hover:bg-emerald-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Iniciar Sesión
             </button>

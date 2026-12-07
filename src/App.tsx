@@ -189,6 +189,7 @@ import { BankModuleWorkspace, BankWorkspaceData } from './components/bank/BankMo
 import { ViaticosModuleWorkspace } from './components/viaticos/ViaticosModuleWorkspace';
 import { ActivitiesModuleWorkspace } from './components/actividades/ActivitiesModuleWorkspace';
 import { ClaraModuleWorkspace } from './components/clara/ClaraModuleWorkspace';
+import { initGlobalDragScroll } from './utils/dragScroll';
 import {
   SettingsModuleWorkspace,
   ModuleDbSyncState,
@@ -786,6 +787,9 @@ export default function App() {
   const [isCloseMonthModalOpen, setIsCloseMonthModalOpen] = useState(false);
   const [movimientosPreset, setMovimientosPreset] = useState<MovimientosNavigationPreset | null>(null);
   const [copiedBannerLink, setCopiedBannerLink] = useState<boolean>(false);
+
+  // Global mouse drag-to-scroll for all scrollable tables, matrices, and panels
+  useEffect(() => initGlobalDragScroll(), []);
 
   // Auth state & mandatory login gate lifecycle
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -3070,7 +3074,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleExitPreview}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white text-[#132B63] hover:bg-blue-50 font-semibold transition-colors shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white text-zinc-900 hover:bg-stone-100 font-semibold transition-colors shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Salir y volver a Ajustes</span>
@@ -3143,7 +3147,7 @@ export default function App() {
   // 0B. Access Denied Gate (Strict Mode unregistered user or suspended user)
   if (!effectivePermissions.isAuthorized) {
     return (
-      <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased">
+      <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased">
         {previewBanner}
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-5">
@@ -3161,7 +3165,7 @@ export default function App() {
                   {effectivePermissions.email || currentUser?.email}
                 </strong>{' '}
                 no tiene permisos activos. Contacta a{' '}
-                <strong className="text-[#132B63]">{SUPER_ADMIN_EMAIL}</strong>.
+                <strong className="text-zinc-900">{SUPER_ADMIN_EMAIL}</strong>.
               </p>
             </div>
             <div className="pt-2 flex flex-col gap-2">
@@ -3169,7 +3173,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleExitPreview}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#132B63] hover:bg-[#1E60A8] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Salir de vista previa y volver a Ajustes</span>
@@ -3178,7 +3182,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#132B63] hover:bg-[#1E60A8] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Cerrar sesión y cambiar de cuenta</span>
@@ -3375,7 +3379,7 @@ export default function App() {
 
   // 5. Conciliación Intercompany Module (Internacionales, Nacionales y Anitox with RBAC & Company Scoping)
   return (
-    <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased selection:bg-[#1E60A8] selection:text-white">
+    <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased selection:bg-indigo-600 selection:text-white">
       {previewBanner}
       {/* Lateral Menu (Sidebar) */}
       <Sidebar
@@ -3430,10 +3434,10 @@ export default function App() {
           (effectivePermissions.canOperate && hasUnsavedChanges)) && (
           <div className="px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto w-full space-y-2">
             {effectivePermissions.getModuleCompanyScope('intercompany') === 'selected' && (
-              <div className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs flex items-center gap-2">
-                <Building2 className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+              <div className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-zinc-600 text-xs flex items-center gap-2">
+                <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="truncate">
-                  <strong className="font-semibold text-slate-800">
+                  <strong className="font-semibold text-zinc-800">
                     Alcance Intercompany:
                   </strong>{' '}
                   {effectivePermissions.getAllowedCompaniesForModule('intercompany').length > 0
@@ -3450,7 +3454,7 @@ export default function App() {
                 className={`px-4 py-2.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                   effectivePermissions.canOperate && hasUnsavedChanges
                     ? 'bg-amber-50 border-amber-200 text-amber-900'
-                    : 'bg-blue-50/80 border-blue-200 text-blue-900'
+                    : 'bg-indigo-50/70 border-indigo-200 text-indigo-950'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -3458,7 +3462,7 @@ export default function App() {
                     className={`w-4 h-4 shrink-0 ${
                       effectivePermissions.canOperate && hasUnsavedChanges
                         ? 'text-amber-600'
-                        : 'text-blue-600'
+                        : 'text-indigo-600'
                     }`}
                   />
                   {effectivePermissions.canOperate && hasUnsavedChanges ? (
@@ -3473,7 +3477,7 @@ export default function App() {
                     <span className="truncate">
                       <strong>{activeDocTitle || 'Conciliación guardada en la nube'}</strong>
                       {lastSavedAtIso && (
-                        <span className="text-blue-700/80 ml-1.5">
+                        <span className="text-indigo-700/80 ml-1.5">
                           • Actualizado{' '}
                           {new Date(lastSavedAtIso).toLocaleString('es-CO', {
                             dateStyle: 'short',
@@ -3503,7 +3507,7 @@ export default function App() {
                         setCopiedBannerLink(true);
                         setTimeout(() => setCopiedBannerLink(false), 2000);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-blue-100 border border-blue-200 text-blue-900 font-semibold rounded-lg transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       {copiedBannerLink ? (
                         <>
@@ -3512,7 +3516,7 @@ export default function App() {
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-blue-600" />
+                          <Copy className="w-3.5 h-3.5 text-indigo-600" />
                           <span>Copiar Link Compartido</span>
                         </>
                       )}
@@ -3691,10 +3695,10 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                  isActive ? 'text-[#132B63]' : 'text-slate-500'
+                  isActive ? 'text-indigo-700' : 'text-zinc-500'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${isActive ? 'text-[#1E60A8]' : 'text-slate-400'}`} />
+                <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-600' : 'text-zinc-400'}`} />
                 <span className="truncate max-w-[78px]">{item.label}</span>
               </button>
             );

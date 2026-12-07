@@ -307,7 +307,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Action & Summary Strip */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-4">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <h3 className="text-sm font-bold text-slate-900">
             Partidas Abiertas SAP (FBL3N)
@@ -318,7 +318,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCreating((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Nueva Partida Abierta</span>
@@ -326,7 +326,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('carga')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#19377B] bg-[#1E60A8]/10 hover:bg-[#1E60A8]/18 rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors cursor-pointer"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
                   <span>Cargar FBL3N</span>
@@ -353,7 +353,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
               setSocietyFilter(e.target.value);
               setAccountFilter('ALL');
             }}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+            className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
           >
             <option value="ALL">Todas las sociedades</option>
             {societyOptions.map(([key, label]) => (
@@ -367,7 +367,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
             aria-label="Filtrar por cuenta bancaria"
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+            className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
           >
             <option value="ALL">Todas las cuentas ({chainedAccounts.length})</option>
             {chainedAccounts.map((acc) => (
@@ -381,7 +381,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
             aria-label="Filtrar por clase SAP"
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+            className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
           >
             <option value="ALL">Todas las clases SAP</option>
             {SAP_CLASSES.map((c) => (
@@ -395,7 +395,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
             aria-label="Filtrar por subcuenta"
             value={subaccountFilter}
             onChange={(e) => setSubaccountFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+            className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
           >
             <option value="ALL">Todas subcuentas</option>
             <option value="01">Subcuenta 01 (Ingresos)</option>
@@ -407,7 +407,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
             aria-label="Filtrar por sección entregable"
             value={sectionFilter}
             onChange={(e) => setSectionFilter(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+            className="px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
           >
             <option value="ALL">Todas las secciones</option>
             {SECTIONS.map((s) => (
@@ -424,7 +424,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Doc, ref, tercero, texto..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#1E60A8]"
+              className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl focus:outline-hidden focus:border-teal-700"
             />
           </div>
         </div>
@@ -462,10 +462,10 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
       {!isReadOnly && isCreating && (
         <form
           onSubmit={handleCreateSubmit}
-          className="bg-white rounded-2xl border border-blue-200 p-5 space-y-4 shadow-xs"
+          className="bg-white rounded-2xl border border-teal-200 p-5 space-y-4 shadow-xs"
         >
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-[#132B63]">
+            <h4 className="text-sm font-bold text-zinc-900">
               Nueva Partida Abierta SAP
             </h4>
             <button
@@ -484,7 +484,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 required
                 value={createAccountId}
                 onChange={(e) => setCreateAccountId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
               >
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
@@ -499,7 +499,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
               <select
                 value={createSubcuenta}
                 onChange={(e) => setCreateSubcuenta(e.target.value as SapSubaccountType)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
               >
                 <option value="01">01 · Ingresos Pendientes</option>
                 <option value="02">02 · Egresos Pendientes</option>
@@ -511,7 +511,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
               <select
                 value={createClase}
                 onChange={(e) => setCreateClase(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
               >
                 {SAP_CLASSES.map((c) => (
                   <option key={c} value={c}>
@@ -531,7 +531,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createDoc}
                 onChange={(e) => setCreateDoc(e.target.value)}
                 placeholder="Ej. 1500090411"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -541,7 +541,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createRef}
                 onChange={(e) => setCreateRef(e.target.value)}
                 placeholder="Ej. CE-9041"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -551,7 +551,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 required
                 value={createFecha}
                 onChange={(e) => setCreateFecha(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -565,7 +565,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createImporte}
                 onChange={(e) => setCreateImporte(e.target.value)}
                 placeholder="-155735 o +485000"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono tabular-nums focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -575,7 +575,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createRef3}
                 onChange={(e) => setCreateRef3(e.target.value)}
                 placeholder="Quien pagó / proveedor"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
               />
             </div>
           </div>
@@ -589,7 +589,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createTexto}
                 onChange={(e) => setCreateTexto(e.target.value)}
                 placeholder="Descripción de la partida en el entregable"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -599,15 +599,15 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                 value={createComentario}
                 onChange={(e) => setCreateComentario(e.target.value)}
                 placeholder="Observaciones de auditoría"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
             <div className="text-xs text-slate-600">
               Clasificación automática prevista:{' '}
-              <strong className="text-[#132B63]">
+              <strong className="text-teal-800">
                 {createPreviewSection
                   ? `${RECONCILING_SECTION_META[createPreviewSection].signLabel} · ${RECONCILING_SECTION_META[createPreviewSection].title}`
                   : 'Ingresa un importe (+/-)'}
@@ -617,13 +617,13 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreating(false)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-stone-100 rounded-lg cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Guardar Partida</span>
@@ -725,7 +725,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                           </div>
                         ) : (
                           <>
-                            <div className="font-bold text-[#132B63]">
+                            <div className="font-bold text-teal-800">
                               {item.claseDocumento}{' '}
                               <span className="font-sans font-normal text-slate-500">
                                 · {getSapDocumentClassLabel(item.claseDocumento)}
@@ -830,10 +830,10 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                                   val === '__AUTO__' ? undefined : (val as BankReconcilingSection)
                                 );
                               }}
-                              className={`w-full px-2 py-1.5 rounded-lg border text-[11px] font-medium focus:outline-hidden focus:border-[#1E60A8] cursor-pointer ${
+                              className={`w-full px-2 py-1.5 rounded-lg border text-[11px] font-medium focus:outline-hidden focus:border-teal-700 cursor-pointer ${
                                 isManualOverride
                                   ? 'bg-amber-50 border-amber-300 text-amber-950'
-                                  : 'bg-white border-slate-200 text-slate-800'
+                                  : 'bg-white border-stone-200 text-slate-800'
                               }`}
                             >
                               <option value="__AUTO__">
@@ -891,7 +891,7 @@ export const BankPendientesView: React.FC<BankPendientesViewProps> = ({
                                 type="button"
                                 onClick={() => startEdit(item)}
                                 title="Editar partida"
-                                className="p-1.5 text-slate-500 hover:text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                                className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>

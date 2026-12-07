@@ -114,8 +114,8 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
 
   const buttonClasses =
     variant === 'dark'
-      ? 'inline-flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-blue-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer'
-      : 'inline-flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#19377B] hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer';
+      ? 'inline-flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer'
+      : 'inline-flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-stone-100 border border-stone-200 transition-colors cursor-pointer';
 
   return (
     <div ref={containerRef} className="relative">
@@ -123,7 +123,7 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className={buttonClasses}
-        title="Cambiar de módulo o volver al Portal Premex"
+        title="Cambiar de módulo o volver a Premex 360"
         aria-expanded={open}
         aria-haspopup="menu"
       >
@@ -134,11 +134,11 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full mt-2 w-80 bg-white text-slate-800 rounded-2xl border border-slate-200 shadow-xl z-50 overflow-hidden"
+          className="absolute left-0 top-full mt-2 w-80 bg-white text-zinc-800 rounded-2xl border border-stone-200 shadow-xl z-50 overflow-hidden"
         >
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Suite Premex
+          <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between bg-stone-50/80">
+            <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+              Premex 360
             </span>
             <button
               type="button"
@@ -146,7 +146,7 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
                 setOpen(false);
                 onSelectModule('launcher');
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E60A8] hover:text-[#132B63] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-900 transition-colors cursor-pointer"
             >
               <Home className="w-3.5 h-3.5" />
               <span>Portal principal</span>
@@ -155,7 +155,7 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
 
           <div className="p-2 space-y-1 max-h-[70vh] overflow-y-auto">
             {visibleItems.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-slate-500 text-center">
+              <div className="px-3 py-4 text-xs text-zinc-500 text-center">
                 No tienes módulos habilitados para esta cuenta.
               </div>
             ) : (
@@ -165,7 +165,7 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
                 return (
                   <React.Fragment key={item.id}>
                     {isSettings && visibleItems.length > 1 && (
-                      <div className="my-1.5 border-t border-slate-100" />
+                      <div className="my-1.5 border-t border-stone-100" />
                     )}
                     <button
                       type="button"
@@ -179,10 +179,10 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
                       }}
                       className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                         isCurrent
-                          ? 'bg-[#1E60A8]/10 text-[#132B63]'
+                          ? 'bg-stone-100 text-zinc-950 font-semibold'
                           : item.active
-                          ? 'hover:bg-slate-50 text-slate-800'
-                          : 'hover:bg-slate-50/70 text-slate-500'
+                          ? 'hover:bg-stone-50 text-zinc-800'
+                          : 'hover:bg-stone-50/70 text-zinc-500'
                       }`}
                     >
                       <ModuleEmblem moduleId={item.id} className="w-9 h-9 shrink-0" />
@@ -190,16 +190,16 @@ export const AppSwitcherMenu: React.FC<AppSwitcherMenuProps> = ({
                         <div className="text-sm font-semibold truncate leading-tight">
                           {item.title}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        <div className="text-[11px] text-zinc-500 truncate mt-0.5">
                           {item.subtitle}
                         </div>
                       </div>
                       {isCurrent ? (
-                        <Check className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                        <Check className="w-4 h-4 text-teal-700 shrink-0" />
                       ) : item.active ? (
-                        <ArrowUpRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        <ArrowUpRight className="w-4 h-4 text-zinc-400 shrink-0" />
                       ) : (
-                        <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                        <span className="text-[11px] font-medium text-zinc-400 shrink-0">
                           Pronto
                         </span>
                       )}

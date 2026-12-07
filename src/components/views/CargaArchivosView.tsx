@@ -276,9 +276,8 @@ export const CargaArchivosView: React.FC<CargaArchivosViewProps> = ({
         <h3 className="text-base font-bold text-slate-900">
           Carga de archivos restringida (Solo Consulta)
         </h3>
-        <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-          Tu perfil tiene permisos de Solo Consulta. La importación de libros Excel y el registro
-          manual de movimientos están habilitados para Operadores y Administradores.
+        <p className="text-xs text-slate-600 mt-1.5">
+          Perfil Solo Consulta. La carga requiere rol Operador o Administrador.
         </p>
       </div>
     );

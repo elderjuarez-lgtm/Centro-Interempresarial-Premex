@@ -21,7 +21,7 @@ export const PremexBrandLogo: React.FC<PremexBrandLogoProps> = ({
   if (hasError) {
     return (
       <div
-        className={`inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-[#19377B] via-[#1E60A8] to-[#3485C9] text-white font-extrabold tracking-tight px-3 py-1.5 ${className}`}
+        className={`inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-[#141820] via-zinc-800 to-zinc-700 text-white font-extrabold tracking-tight px-3 py-1.5 ${className}`}
       >
         {compact ? 'P' : 'premex'}
       </div>
@@ -51,35 +51,35 @@ export const IntercompanyModuleLogo: React.FC<ModuleIconProps> = ({ className = 
   <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="ic_bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#3485C9" />
-        <stop offset="52%" stopColor="#1E60A8" />
-        <stop offset="100%" stopColor="#132B63" />
+        <stop offset="0%" stopColor="#6366F1" />
+        <stop offset="52%" stopColor="#4338CA" />
+        <stop offset="100%" stopColor="#1E1B4B" />
       </linearGradient>
       <linearGradient id="ic_facet" x1="12" y1="8" x2="48" y2="54" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#60B3F0" stopOpacity="0.45" />
-        <stop offset="100%" stopColor="#132B63" stopOpacity="0" />
+        <stop offset="0%" stopColor="#A5B4FC" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#1E1B4B" stopOpacity="0" />
       </linearGradient>
     </defs>
     <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ic_bg)" />
     <path d="M2 18C2 9.163 9.163 2 18 2H42C36 24 22 38 2 44V18Z" fill="url(#ic_facet)" />
     {/* Left Corporate Building Node */}
     <rect x="13" y="17" width="14" height="30" rx="3.5" fill="#FFFFFF" fillOpacity="0.95" />
-    <rect x="16.5" y="21.5" width="3" height="3" rx="0.8" fill="#1E60A8" />
-    <rect x="21" y="21.5" width="3" height="3" rx="0.8" fill="#1E60A8" />
-    <rect x="16.5" y="27" width="3" height="3" rx="0.8" fill="#1E60A8" />
-    <rect x="21" y="27" width="3" height="3" rx="0.8" fill="#1E60A8" />
-    <rect x="18" y="39" width="4" height="8" rx="1" fill="#19377B" />
+    <rect x="16.5" y="21.5" width="3" height="3" rx="0.8" fill="#4338CA" />
+    <rect x="21" y="21.5" width="3" height="3" rx="0.8" fill="#4338CA" />
+    <rect x="16.5" y="27" width="3" height="3" rx="0.8" fill="#4338CA" />
+    <rect x="21" y="27" width="3" height="3" rx="0.8" fill="#4338CA" />
+    <rect x="18" y="39" width="4" height="8" rx="1" fill="#312E81" />
     {/* Right Corporate Building Node */}
-    <rect x="37" y="22" width="14" height="25" rx="3.5" fill="#CFE7FB" />
-    <rect x="40.5" y="26.5" width="3" height="3" rx="0.8" fill="#19377B" />
-    <rect x="45" y="26.5" width="3" height="3" rx="0.8" fill="#19377B" />
-    <rect x="40.5" y="32" width="3" height="3" rx="0.8" fill="#19377B" />
-    <rect x="45" y="32" width="3" height="3" rx="0.8" fill="#19377B" />
-    <rect x="42" y="39" width="4" height="8" rx="1" fill="#1E60A8" />
+    <rect x="37" y="22" width="14" height="25" rx="3.5" fill="#E0E7FF" />
+    <rect x="40.5" y="26.5" width="3" height="3" rx="0.8" fill="#312E81" />
+    <rect x="45" y="26.5" width="3" height="3" rx="0.8" fill="#312E81" />
+    <rect x="40.5" y="32" width="3" height="3" rx="0.8" fill="#312E81" />
+    <rect x="45" y="32" width="3" height="3" rx="0.8" fill="#312E81" />
+    <rect x="42" y="39" width="4" height="8" rx="1" fill="#4338CA" />
     {/* Reciprocal Reconciliation Bridge Arrows */}
-    <path d="M24 29.5H40.5M40.5 29.5L36.5 25.5M40.5 29.5L36.5 33.5" stroke="#132B63" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M24 29.5H40.5M40.5 29.5L36.5 25.5M40.5 29.5L36.5 33.5" stroke="#93D5FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M40 37.5H23.5M23.5 37.5L27.5 33.5M23.5 37.5L27.5 41.5" stroke="#132B63" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M24 29.5H40.5M40.5 29.5L36.5 25.5M40.5 29.5L36.5 33.5" stroke="#1E1B4B" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M24 29.5H40.5M40.5 29.5L36.5 25.5M40.5 29.5L36.5 33.5" stroke="#A5B4FC" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M40 37.5H23.5M23.5 37.5L27.5 33.5M23.5 37.5L27.5 41.5" stroke="#1E1B4B" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M40 37.5H23.5M23.5 37.5L27.5 33.5M23.5 37.5L27.5 41.5" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
@@ -210,51 +210,51 @@ export const AjustesModuleLogo: React.FC<ModuleIconProps> = ({ className = 'w-14
   <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="adj_bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#475569" />
-        <stop offset="50%" stopColor="#1E3A5F" />
-        <stop offset="100%" stopColor="#0F172A" />
+        <stop offset="0%" stopColor="#3F3F46" />
+        <stop offset="55%" stopColor="#27272A" />
+        <stop offset="100%" stopColor="#18181B" />
       </linearGradient>
       <linearGradient id="adj_shield" x1="20" y1="14" x2="46" y2="48" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#FFFFFF" />
-        <stop offset="100%" stopColor="#DBEAFE" />
+        <stop offset="100%" stopColor="#FEF3C7" />
       </linearGradient>
     </defs>
     <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#adj_bg)" />
-    <circle cx="52" cy="14" r="18" fill="#60A5FA" fillOpacity="0.16" />
+    <circle cx="52" cy="14" r="18" fill="#F59E0B" fillOpacity="0.16" />
     {/* Governance Shield */}
     <path
       d="M32 12L48 18.5V31.5C48 41.8 41.2 49.4 32 52.5C22.8 49.4 16 41.8 16 31.5V18.5L32 12Z"
       fill="url(#adj_shield)"
     />
     {/* Precision Access Sliders / Gear Core */}
-    <circle cx="32" cy="31" r="7.5" fill="#1E60A8" />
+    <circle cx="32" cy="31" r="7.5" fill="#B45309" />
     <circle cx="32" cy="31" r="3.2" fill="#FFFFFF" />
-    <rect x="30.6" y="20.5" width="2.8" height="4" rx="1.2" fill="#1E60A8" />
-    <rect x="30.6" y="37.5" width="2.8" height="4" rx="1.2" fill="#1E60A8" />
-    <rect x="21.5" y="29.6" width="4" height="2.8" rx="1.2" fill="#1E60A8" />
-    <rect x="38.5" y="29.6" width="4" height="2.8" rx="1.2" fill="#1E60A8" />
+    <rect x="30.6" y="20.5" width="2.8" height="4" rx="1.2" fill="#B45309" />
+    <rect x="30.6" y="37.5" width="2.8" height="4" rx="1.2" fill="#B45309" />
+    <rect x="21.5" y="29.6" width="4" height="2.8" rx="1.2" fill="#B45309" />
+    <rect x="38.5" y="29.6" width="4" height="2.8" rx="1.2" fill="#B45309" />
     {/* Verified Admin Accent Dot */}
-    <circle cx="46" cy="44" r="8.5" fill="#0F172A" />
-    <circle cx="46" cy="44" r="6.5" fill="#38BDF8" />
-    <path d="M43 44.2L45.1 46.3L49.2 41.9" stroke="#0F172A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="46" cy="44" r="8.5" fill="#18181B" />
+    <circle cx="46" cy="44" r="6.5" fill="#F59E0B" />
+    <path d="M43 44.2L45.1 46.3L49.2 41.9" stroke="#18181B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 /**
  * 7. Liquidación de Viáticos
- * Bespoke Emerald-Teal & Premex Cobalt receipt capture + route mileage emblem.
+ * Bespoke Petrol-Teal & Warm Amber receipt capture + verified check emblem.
  */
 export const ViaticosModuleLogo: React.FC<ModuleIconProps> = ({ className = 'w-14 h-14' }) => (
   <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="viat_bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#0EA5E9" />
-        <stop offset="52%" stopColor="#0284C7" />
-        <stop offset="100%" stopColor="#132B63" />
+        <stop offset="0%" stopColor="#14B8A6" />
+        <stop offset="52%" stopColor="#0F766E" />
+        <stop offset="100%" stopColor="#134E4A" />
       </linearGradient>
       <linearGradient id="viat_glow" x1="10" y1="6" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.35" />
-        <stop offset="100%" stopColor="#132B63" stopOpacity="0" />
+        <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.28" />
+        <stop offset="100%" stopColor="#134E4A" stopOpacity="0" />
       </linearGradient>
     </defs>
     <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#viat_bg)" />
@@ -266,16 +266,16 @@ export const ViaticosModuleLogo: React.FC<ModuleIconProps> = ({ className = 'w-1
       fillOpacity="0.96"
     />
     {/* Receipt Lines */}
-    <rect x="19.5" y="17.5" width="12" height="3" rx="1.5" fill="#0284C7" />
-    <rect x="19.5" y="24" width="17" height="2.4" rx="1.2" fill="#BAE6FD" />
-    <rect x="19.5" y="29.5" width="14" height="2.4" rx="1.2" fill="#BAE6FD" />
-    <rect x="19.5" y="35.5" width="10" height="3.2" rx="1.5" fill="#132B63" />
+    <rect x="19.5" y="17.5" width="12" height="3" rx="1.5" fill="#0F766E" />
+    <rect x="19.5" y="24" width="17" height="2.4" rx="1.2" fill="#99F6E4" />
+    <rect x="19.5" y="29.5" width="14" height="2.4" rx="1.2" fill="#99F6E4" />
+    <rect x="19.5" y="35.5" width="10" height="3.2" rx="1.5" fill="#D97706" />
     {/* Smart Camera / Route Pin Seal */}
-    <circle cx="45" cy="42" r="10.5" fill="#0C214D" />
-    <circle cx="45" cy="42" r="8.5" fill="#34D399" />
+    <circle cx="45" cy="42" r="10.5" fill="#134E4A" />
+    <circle cx="45" cy="42" r="8.5" fill="#FBBF24" />
     <path
       d="M41.2 42.3L43.8 44.9L49 39.4"
-      stroke="#064E3B"
+      stroke="#451A03"
       strokeWidth="2.5"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -293,11 +293,11 @@ export const ActividadesModuleLogo: React.FC<ModuleIconProps> = ({ className = '
       <linearGradient id="act_bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#10B981" />
         <stop offset="50%" stopColor="#0F766E" />
-        <stop offset="100%" stopColor="#132B63" />
+        <stop offset="100%" stopColor="#065F46" />
       </linearGradient>
       <linearGradient id="act_glint" x1="8" y1="4" x2="50" y2="52" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stopColor="#A7F3D0" stopOpacity="0.35" />
-        <stop offset="100%" stopColor="#132B63" stopOpacity="0" />
+        <stop offset="100%" stopColor="#065F46" stopOpacity="0" />
       </linearGradient>
     </defs>
     <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#act_bg)" />
@@ -337,28 +337,28 @@ export const ClaraModuleLogo: React.FC<ModuleIconProps> = ({ className = 'w-14 h
   <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="clr_bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#6366F1" />
-        <stop offset="48%" stopColor="#3B82F6" />
-        <stop offset="100%" stopColor="#132B63" />
+        <stop offset="0%" stopColor="#8B5CF6" />
+        <stop offset="50%" stopColor="#6D28D9" />
+        <stop offset="100%" stopColor="#2E1065" />
       </linearGradient>
       <linearGradient id="clr_shine" x1="8" y1="6" x2="52" y2="48" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#C7D2FE" stopOpacity="0.35" />
-        <stop offset="100%" stopColor="#132B63" stopOpacity="0" />
+        <stop offset="0%" stopColor="#DDD6FE" stopOpacity="0.35" />
+        <stop offset="100%" stopColor="#2E1065" stopOpacity="0" />
       </linearGradient>
     </defs>
     <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#clr_bg)" />
     <path d="M2 18C2 9.163 9.163 2 18 2H46C38 20 24 38 2 46V18Z" fill="url(#clr_shine)" />
     {/* Corporate Card */}
     <rect x="12" y="16" width="36" height="24" rx="4.5" fill="#FFFFFF" fillOpacity="0.96" />
-    <rect x="12" y="22" width="36" height="4.5" fill="#132B63" fillOpacity="0.88" />
-    <rect x="16.5" y="29.5" width="7" height="5" rx="1.2" fill="#818CF8" />
-    <rect x="26" y="31" width="14" height="2.4" rx="1.2" fill="#CBD5E1" />
+    <rect x="12" y="22" width="36" height="4.5" fill="#4C1D95" fillOpacity="0.88" />
+    <rect x="16.5" y="29.5" width="7" height="5" rx="1.2" fill="#A78BFA" />
+    <rect x="26" y="31" width="14" height="2.4" rx="1.2" fill="#D4D4D8" />
     {/* Dual ERP Sync Seal */}
-    <circle cx="46" cy="43" r="10.5" fill="#0C214D" />
-    <circle cx="46" cy="43" r="8.5" fill="#A5B4FC" />
+    <circle cx="46" cy="43" r="10.5" fill="#2E1065" />
+    <circle cx="46" cy="43" r="8.5" fill="#C4B5FD" />
     <path
       d="M42.2 43.2L44.8 45.8L50 40.3"
-      stroke="#1E1B4B"
+      stroke="#2E1065"
       strokeWidth="2.5"
       strokeLinecap="round"
       strokeLinejoin="round"

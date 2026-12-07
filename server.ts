@@ -9,6 +9,11 @@ import {
 import { processClaraExtractInvoiceBody } from './api/clara/extract-invoice.ts';
 import { processProbeRequest } from './api/clara/probe.ts';
 import {
+  processN8nIngestDelete,
+  processN8nIngestGet,
+  processN8nIngestPost,
+} from './api/clara/n8n-ingest.ts';
+import {
   processOdooExpensesRequest,
   processOdooStatusRequest,
 } from './api/odoo/expenses.ts';
@@ -49,6 +54,29 @@ async function startServer() {
   // SSRF-safe connectivity diagnostic probe for Clara and Work Manager (:8037)
   app.post('/api/clara/probe', async (req, res) => {
     const result = await processProbeRequest(req.body?.target);
+    res.status(result.status).json(result.body);
+  });
+
+  // Agente n8n Webhook & Queue Ingestion for Clara WM Reconciliation
+  app.get('/api/clara/n8n-ingest', async (_req, res) => {
+    const result = await processN8nIngestGet();
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/clara/n8n-ingest', async (req, res) => {
+    const dryRun = req.query?.mode === 'validate';
+    const result = await processN8nIngestPost({
+      body: req.body ?? {},
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      dryRun,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/clara/n8n-ingest', async (req, res) => {
+    const batchId = typeof req.query?.batchId === 'string' ? req.query.batchId : undefined;
+    const clearAll = req.query?.all === '1' || req.query?.all === 'true';
+    const result = await processN8nIngestDelete({ batchId, clearAll });
     res.status(result.status).json(result.body);
   });
 

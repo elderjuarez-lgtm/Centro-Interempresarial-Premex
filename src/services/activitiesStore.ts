@@ -15,6 +15,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import {
@@ -539,15 +543,21 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
+        const rawMsg =
           body?.error?.message ||
-            `Error HTTP ${res.status} al guardar el Panel de Actividades en la nube (${path}).`
-        );
+          `Error HTTP ${res.status} al guardar el Panel de Actividades en la nube (${path}).`;
+        if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+          markFirestoreQuotaExceeded();
+          throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+        }
+        throw new Error(rawMsg);
       }
+      clearFirestoreQuotaCooldown();
     } else {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
   }
 
+  clearFirestoreQuotaCooldown();
   return { id: docId, updatedAtIso: new Date().toISOString() };
 };

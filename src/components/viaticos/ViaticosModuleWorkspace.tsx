@@ -37,6 +37,12 @@ import {
   uploadReceiptMediaToCloud,
 } from '../../services/viaticosMediaStore';
 import {
+  formatFirestoreQuotaErrorMessage,
+  getFirestoreQuotaRemainingMinutes,
+  isFirestoreQuotaCooldownActive,
+  isFirestoreQuotaExceededError,
+} from '../../services/auth';
+import {
   filterLiquidacionesByPermissions,
   filterLiquidacionesForAccounting,
   recalculateLiquidationTotals,
@@ -187,11 +193,17 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     });
   };
 
-  // Keep synchronous ref + serialized queue so rapid factura uploads never race cloud saves
+  // Keep synchronous ref + coalesced queue so rapid typing/uploads never flood Firestore
   const latestDataRef = useRef<ViaticosWorkspaceData>(data);
   latestDataRef.current = data;
-  const cloudSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const pendingCloudSavesRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
+  const needsFollowUpSyncRef = useRef<boolean>(false);
+  const pendingSyncOptsRef = useRef<{
+    successMessage?: string;
+    offlineMessage?: string;
+    errorPrefix?: string;
+  } | undefined>(undefined);
+  const lastQuotaNoticeAtRef = useRef<number>(0);
   const headerSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -304,7 +316,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         if (Object.keys(loaded).length > 0) {
           setMediaMap((prev) => ({ ...prev, ...loaded }));
         }
-        if (currentUser && permissions.canOperate) {
+        if (currentUser && permissions.canOperate && !isFirestoreQuotaCooldownActive()) {
           void syncLocalReceiptsToCloud(missingIds);
         }
       } finally {
@@ -329,7 +341,12 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         const loaded = await getReceiptMedia(attachmentId);
         if (loaded) {
           setMediaMap((prev) => ({ ...prev, [attachmentId]: loaded }));
-          if (currentUser && permissions.canOperate && !loaded.cloudSynced) {
+          if (
+            currentUser &&
+            permissions.canOperate &&
+            !loaded.cloudSynced &&
+            !isFirestoreQuotaCooldownActive()
+          ) {
             void uploadReceiptMediaToCloud(loaded).then((res) => {
               if (res.cloudSynced) {
                 setMediaMap((prev) => ({ ...prev, [attachmentId]: res.media }));
@@ -376,8 +393,79 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     setToast({ type, message });
   };
 
+  const clearPendingAutoSyncTimer = () => {
+    if (headerSyncTimerRef.current) {
+      clearTimeout(headerSyncTimerRef.current);
+      headerSyncTimerRef.current = null;
+    }
+  };
+
+  const runCoalescedCloudSync = async (opts?: {
+    successMessage?: string;
+    offlineMessage?: string;
+    errorPrefix?: string;
+  }) => {
+    if (!permissions.canOperate || !currentUser) return;
+    if (isFirestoreQuotaCooldownActive()) {
+      const now = Date.now();
+      if (now - lastQuotaNoticeAtRef.current > 120_000) {
+        lastQuotaNoticeAtRef.current = now;
+        const mins = getFirestoreQuotaRemainingMinutes();
+        showToast(
+          'info',
+          `Cambio guardado localmente. La sincronización automática en la nube está en pausa (${mins} min) por límite diario gratuito de Firestore; puedes reintentar con "Guardar*" o esperar a mañana.`
+        );
+      }
+      return;
+    }
+
+    if (syncInFlightRef.current) {
+      needsFollowUpSyncRef.current = true;
+      if (opts) pendingSyncOptsRef.current = opts;
+      return;
+    }
+
+    syncInFlightRef.current = true;
+    setIsSavingCloud(true);
+    let activeOpts = opts;
+
+    try {
+      while (true) {
+        needsFollowUpSyncRef.current = false;
+        pendingSyncOptsRef.current = undefined;
+        await onSaveToCloud(latestDataRef.current);
+        if (!needsFollowUpSyncRef.current || isFirestoreQuotaCooldownActive()) {
+          if (activeOpts?.successMessage) {
+            showToast('success', activeOpts.successMessage);
+          }
+          break;
+        }
+        activeOpts = pendingSyncOptsRef.current || activeOpts;
+      }
+    } catch (err: any) {
+      const isQuota = isFirestoreQuotaExceededError(err);
+      const errDetail = isQuota
+        ? formatFirestoreQuotaErrorMessage(err)
+        : err?.message || 'Sin conexión a Firestore.';
+      if (isQuota) {
+        lastQuotaNoticeAtRef.current = Date.now();
+      }
+      showToast(
+        'error',
+        isQuota
+          ? errDetail
+          : `${activeOpts?.errorPrefix || 'Cambio guardado localmente, pero falló la sincronización en la nube'}: ${errDetail}`
+      );
+    } finally {
+      syncInFlightRef.current = false;
+      needsFollowUpSyncRef.current = false;
+      pendingSyncOptsRef.current = undefined;
+      setIsSavingCloud(false);
+    }
+  };
+
   const enqueueAutoCloudSync = (
-    snapshot: ViaticosWorkspaceData,
+    _snapshot: ViaticosWorkspaceData,
     opts?: {
       successMessage?: string;
       offlineMessage?: string;
@@ -391,31 +479,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
       }
       return;
     }
-
-    pendingCloudSavesRef.current += 1;
-    setIsSavingCloud(true);
-
-    cloudSyncQueueRef.current = cloudSyncQueueRef.current
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await onSaveToCloud(snapshot);
-          if (opts?.successMessage) {
-            showToast('success', opts.successMessage);
-          }
-        } catch (err: any) {
-          const errDetail = err?.message || 'Sin conexión a Firestore.';
-          showToast(
-            'error',
-            `${opts?.errorPrefix || 'Cambio guardado localmente, pero falló la sincronización en la nube'}: ${errDetail}`
-          );
-        } finally {
-          pendingCloudSavesRef.current = Math.max(0, pendingCloudSavesRef.current - 1);
-          if (pendingCloudSavesRef.current === 0) {
-            setIsSavingCloud(false);
-          }
-        }
-      });
+    void runCoalescedCloudSync(opts);
   };
 
   const mutateAndAutoSync = (
@@ -436,18 +500,13 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     onUpdateData(() => nextWorkspace, true);
 
     if (opts?.debounceMs && opts.debounceMs > 0) {
-      if (headerSyncTimerRef.current) {
-        clearTimeout(headerSyncTimerRef.current);
-      }
+      clearPendingAutoSyncTimer();
       headerSyncTimerRef.current = setTimeout(() => {
         headerSyncTimerRef.current = null;
         enqueueAutoCloudSync(latestDataRef.current, opts);
       }, opts.debounceMs);
     } else {
-      if (headerSyncTimerRef.current) {
-        clearTimeout(headerSyncTimerRef.current);
-        headerSyncTimerRef.current = null;
-      }
+      clearPendingAutoSyncTimer();
       enqueueAutoCloudSync(nextWorkspace, opts);
     }
   };
@@ -637,7 +696,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         return { ...prev, liquidaciones: nextList };
       },
       {
-        debounceMs: 800,
+        debounceMs: 4500,
         errorPrefix: 'Encabezado actualizado localmente, pero falló el respaldo automático',
       }
     );
@@ -771,6 +830,10 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         | 'kilometraje'
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
+        | 'odooDistributionOptionId'
+        | 'odooSplitCount'
+        | 'odooSplitCostCenters'
+        | 'odooSplitCostCentersText'
         | 'splitByEmployeesCount'
         | 'splitEmployeeNames'
       >
@@ -895,12 +958,13 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
       onSignInWithGoogle();
       return;
     }
+    clearPendingAutoSyncTimer();
     setIsSavingCloud(true);
     try {
       await onSaveToCloud(latestDataRef.current);
       showToast('success', 'Liquidación de viáticos guardada y sincronizada en la nube.');
     } catch (err: any) {
-      showToast('error', err?.message || 'No se pudo guardar en Firestore.');
+      showToast('error', formatFirestoreQuotaErrorMessage(err) || 'No se pudo guardar en Firestore.');
     } finally {
       setIsSavingCloud(false);
     }
@@ -910,6 +974,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     targetLiqId: string,
     updater: (liq: ViaticoLiquidation) => ViaticoLiquidation
   ) => {
+    clearPendingAutoSyncTimer();
     const base = latestDataRef.current;
     const nextLiquidaciones = base.liquidaciones.map((l) =>
       l.id === targetLiqId ? updater(l) : l
@@ -922,7 +987,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     latestDataRef.current = nextWorkspace;
     onUpdateData(() => nextWorkspace, true);
 
-    if (currentUser) {
+    if (currentUser && !isFirestoreQuotaCooldownActive()) {
       try {
         await onSaveToCloud(nextWorkspace);
       } catch (err) {
@@ -1235,7 +1300,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         }),
       }),
       {
-        debounceMs: 500,
+        debounceMs: 2500,
         errorPrefix: 'Clasificación Odoo guardada localmente, pero falló la sincronización',
       }
     );
@@ -1422,7 +1487,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
       : 'Alcance por empresa');
 
   return (
-    <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased overflow-x-clip max-w-full">
+    <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased overflow-x-clip max-w-full">
       <ViaticosSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -1476,10 +1541,10 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         {(toast || permissions.getModuleCompanyScope('viaticos') === 'selected') && (
           <div className="px-2 lg:px-5 pt-2.5 lg:pt-3.5 max-w-none mx-auto w-full min-w-0 space-y-2">
             {permissions.getModuleCompanyScope('viaticos') === 'selected' && (
-              <div className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs flex items-center gap-2 min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+              <div className="px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-zinc-600 text-xs flex items-center gap-2 min-w-0">
+                <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                 <span className="truncate">
-                  <strong className="font-semibold text-slate-800">
+                  <strong className="font-semibold text-zinc-800">
                     Sociedades autorizadas (Viáticos):
                   </strong>{' '}
                   {permissions.getAllowedCompaniesForModule('viaticos').length > 0
@@ -1496,7 +1561,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                     : toast.type === 'error'
                     ? 'bg-rose-50 border-rose-200 text-rose-900'
-                    : 'bg-blue-50 border-blue-200 text-blue-900'
+                    : 'bg-teal-50 border-teal-200 text-teal-900'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -1522,9 +1587,9 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
 
         <main className="flex-1 px-1.5 py-2.5 lg:px-5 lg:py-5 pb-[84px] lg:pb-6 max-w-none mx-auto w-full min-w-0 space-y-3">
           {/* Adaptive Screen Zoom Bar */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-700">
-              <ZoomIn className="w-[16px] h-[16px] text-[#1E60A8] shrink-0" />
+          <div className="bg-white rounded-2xl border border-stone-200/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-zinc-700">
+              <ZoomIn className="w-[16px] h-[16px] text-teal-700 shrink-0" />
               <span>Zoom de visualización</span>
             </div>
 
@@ -1534,7 +1599,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                 onClick={() => handleStepZoom(-1)}
                 disabled={zoomPercent <= ZOOM_STEPS[0]}
                 aria-label="Reducir zoom"
-                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
+                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-zinc-700 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <ZoomOut className="w-[16px] h-[16px]" />
               </button>
@@ -1543,7 +1608,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                 type="button"
                 onClick={() => setZoomPercent(100)}
                 title="Restablecer al 100%"
-                className="min-w-[58px] min-h-[40px] px-2.5 inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-[13px] font-extrabold font-mono text-[#132B63] tabular-nums cursor-pointer"
+                className="min-w-[58px] min-h-[40px] px-2.5 inline-flex items-center justify-center rounded-xl border border-stone-200 bg-white text-[13px] font-extrabold font-mono text-zinc-900 tabular-nums cursor-pointer"
               >
                 {zoomPercent}%
               </button>
@@ -1553,7 +1618,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                 onClick={() => handleStepZoom(1)}
                 disabled={zoomPercent >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
                 aria-label="Aumentar zoom"
-                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-[#1E60A8]/30 bg-sky-50 hover:bg-sky-100 text-[#132B63] disabled:opacity-40 transition-colors cursor-pointer"
+                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-teal-600/30 bg-teal-50 hover:bg-teal-100 text-teal-900 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <ZoomIn className="w-[16px] h-[16px]" />
               </button>
@@ -1563,7 +1628,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                   type="button"
                   onClick={() => setZoomPercent(100)}
                   aria-label="Restablecer zoom a 100%"
-                  className="min-h-[40px] px-2.5 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[12px] font-semibold text-slate-600 cursor-pointer"
+                  className="min-h-[40px] px-2.5 inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[12px] font-semibold text-zinc-600 cursor-pointer"
                 >
                   <RotateCcw className="w-[13px] h-[13px]" />
                   <span>100%</span>
@@ -1627,11 +1692,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                   setActiveTab('cerradas');
                 }
               }}
-              onOpenOdooPost={
-                permissions.canOperate
-                  ? (liq) => handleOpenOdooPostModal([liq])
-                  : undefined
-              }
               zoomPercent={zoomPercent}
             />
           ) : activeTab === 'sociedades' ? (
@@ -1707,11 +1767,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               }}
               onOpenCloseConfirmFor={(liq) => setCloseConfirmLiqId(liq.id)}
               onOpenCloseEmailFor={(liq) => setCloseModalLiqId(liq.id)}
-              onOpenOdooPost={
-                permissions.canOperate
-                  ? (liq) => handleOpenOdooPostModal([liq])
-                  : undefined
-              }
               onReopenLiquidation={
                 permissions.isAdmin
                   ? (liqId) => {
@@ -1880,15 +1935,15 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setActiveTab(item.id)}
                     className={`relative flex flex-col items-center justify-center gap-[3px] text-[11px] font-bold transition-colors cursor-pointer ${
-                      isActive ? 'text-[#132B63]' : 'text-slate-500'
+                      isActive ? 'text-teal-800' : 'text-zinc-500'
                     }`}
                   >
                     {isActive && (
-                      <span className="absolute top-0 left-3 right-3 h-[2px] rounded-b-full bg-[#1E60A8]" />
+                      <span className="absolute top-0 left-3 right-3 h-[2px] rounded-b-full bg-teal-700" />
                     )}
                     <Icon
                       className={`w-[20px] h-[20px] ${
-                        isActive ? 'text-[#1E60A8]' : 'text-slate-400'
+                        isActive ? 'text-teal-700' : 'text-zinc-400'
                       }`}
                     />
                     <span className="truncate max-w-[74px]">{item.label}</span>

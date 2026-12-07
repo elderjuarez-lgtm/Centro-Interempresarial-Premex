@@ -68,12 +68,16 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
   ).toUpperCase();
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-[#F5F8FC] text-slate-900 font-sans antialiased selection:bg-[#1E60A8] selection:text-white">
+    <div className="min-h-screen grid lg:grid-cols-12 bg-[#F6F7F5] text-zinc-900 font-sans antialiased selection:bg-teal-700 selection:text-white">
       {/* Left Brand & Corporate Governance Column */}
-      <aside className="relative hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-between bg-gradient-to-br from-[#0A193B] via-[#132B63] to-[#1A4D8F] text-white px-10 xl:px-14 py-12 overflow-hidden">
+      <aside className="relative hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-between bg-gradient-to-br from-[#10141C] via-[#161B26] to-[#1E2534] text-white px-10 xl:px-14 py-12 overflow-hidden">
+        {/* Subtle atmospheric multi-accent glows */}
+        <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-teal-500/12 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl" />
+
         {/* Subtle architectural hairline geometry */}
         <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.05]"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
@@ -101,11 +105,11 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
             <PremexBrandLogo className="h-9 w-auto" />
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-blue-200/80">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-300/90">
               Premex Corporativo
             </div>
             <div className="text-sm font-semibold text-white mt-0.5 truncate">
-              Suite Financiera Modular
+              Núcleo Financiero &amp; ERP
             </div>
           </div>
         </div>
@@ -114,37 +118,37 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
         <div className="relative z-10 my-auto py-12 max-w-md space-y-8">
           <div className="space-y-3">
             <h1 className="text-3xl xl:text-[34px] font-bold tracking-tight leading-[1.15] text-white">
-              Suite Financiera Premex
+              Premex 360
             </h1>
-            <p className="text-sm text-blue-100/80 leading-relaxed">
-              Acceso unificado con tu cuenta corporativa de Google.
+            <p className="text-sm text-zinc-300 leading-snug">
+              Acceso único con Google para tesorería, conciliaciones, viáticos y SAP.
             </p>
           </div>
 
-          <div className="border-t border-white/15 divide-y divide-white/10">
+          <div className="border-t border-white/12 divide-y divide-white/10">
             <div className="py-3.5 flex items-center gap-3.5">
-              <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <Lock className="w-4 h-4 text-sky-200" />
+              <div className="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-400/25 flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4 text-teal-300" />
               </div>
-              <h2 className="text-sm font-medium text-white">
+              <h2 className="text-sm font-medium text-zinc-100">
                 Sesión única con Google, Gmail y Tasks
               </h2>
             </div>
 
             <div className="py-3.5 flex items-center gap-3.5">
-              <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4 text-sky-200" />
+              <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/25 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 text-amber-300" />
               </div>
-              <h2 className="text-sm font-medium text-white">
+              <h2 className="text-sm font-medium text-zinc-100">
                 Permisos por correo y rol operativo
               </h2>
             </div>
 
             <div className="py-3.5 flex items-center gap-3.5">
-              <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                <Building2 className="w-4 h-4 text-sky-200" />
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4 text-emerald-300" />
               </div>
-              <h2 className="text-sm font-medium text-white">
+              <h2 className="text-sm font-medium text-zinc-100">
                 Alcance filtrado por sociedades asignadas
               </h2>
             </div>
@@ -152,24 +156,24 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
         </div>
 
         {/* Quiet Brand Footer */}
-        <div className="relative z-10 text-xs text-blue-200/70">
+        <div className="relative z-10 text-xs text-zinc-400">
           Soporte de accesos ·{' '}
-          <span className="font-mono text-blue-100/90">{SUPER_ADMIN_EMAIL}</span>
+          <span className="font-mono text-zinc-200">{SUPER_ADMIN_EMAIL}</span>
         </div>
       </aside>
 
       {/* Right Authentication Workspace Column */}
       <main className="lg:col-span-7 xl:col-span-7 flex flex-col justify-between px-5 sm:px-10 lg:px-16 py-8 sm:py-12">
         {/* Mobile Brand Header */}
-        <div className="flex lg:hidden items-center justify-between pb-6 border-b border-slate-200/80">
+        <div className="flex lg:hidden items-center justify-between pb-6 border-b border-stone-200/80">
           <div className="flex items-center gap-3">
             <PremexBrandLogo className="h-9 w-auto" />
             <div>
-              <div className="text-sm font-bold text-[#132B63] leading-tight">
-                Suite Financiera Premex
+              <div className="text-sm font-bold text-zinc-900 leading-tight">
+                Premex 360
               </div>
-              <div className="text-[11px] text-slate-500">
-                Plataforma Corporativa
+              <div className="text-[11px] text-zinc-500">
+                Núcleo Financiero
               </div>
             </div>
           </div>
@@ -177,20 +181,20 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
 
         {/* Centered Single-Elevation Auth Surface */}
         <div className="flex-1 flex items-center justify-center py-8">
-          <div className="w-full max-w-[440px] bg-white rounded-2xl border border-slate-200/90 shadow-xs p-7 sm:p-9">
+          <div className="w-full max-w-[440px] bg-white rounded-2xl border border-stone-200/90 shadow-xs p-7 sm:p-9">
             {mode === 'checking_session' && (
               <div className="py-6 text-center space-y-5">
                 <div className="flex justify-center">
                   <PremexBrandLogo className="h-11 w-auto" />
                 </div>
-                <div className="w-11 h-11 rounded-xl bg-[#EEF4FB] border border-[#D4E4F7] text-[#1E60A8] flex items-center justify-center mx-auto">
+                <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin" />
                 </div>
                 <div className="space-y-1">
-                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                  <h2 className="text-lg font-bold text-zinc-900 tracking-tight">
                     Verificando sesión
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-zinc-500">
                     Comprobando credenciales activas...
                   </p>
                 </div>
@@ -204,48 +208,48 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                 </div>
 
                 {currentUser && (
-                  <div className="flex items-center justify-center gap-3 py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-left">
+                  <div className="flex items-center justify-center gap-3 py-2.5 px-3.5 rounded-xl bg-stone-50 border border-stone-200/80 text-left">
                     {currentUser.photoURL ? (
                       <img
                         src={currentUser.photoURL}
                         alt={currentUser.displayName || 'Usuario'}
                         referrerPolicy="no-referrer"
-                        className="w-9 h-9 rounded-full border border-slate-200 shrink-0"
+                        className="w-9 h-9 rounded-full border border-stone-200 shrink-0"
                       />
                     ) : (
-                      <div className="w-9 h-9 rounded-full bg-[#132B63] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-full bg-zinc-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
                         {userInitial}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 truncate">
+                      <div className="text-xs font-semibold text-zinc-900 truncate">
                         {currentUser.displayName || 'Usuario autenticado'}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-600 truncate">
+                      <div className="text-[11px] font-mono text-zinc-600 truncate">
                         {userEmail}
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div className="w-11 h-11 rounded-xl bg-[#EEF4FB] border border-[#D4E4F7] text-[#1E60A8] flex items-center justify-center mx-auto">
+                <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center mx-auto">
                   <Loader2 className="w-5 h-5 animate-spin" />
                 </div>
 
                 <div className="space-y-1">
-                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                  <h2 className="text-lg font-bold text-zinc-900 tracking-tight">
                     Cargando permisos
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-zinc-500">
                     Validando módulos y sociedades autorizadas...
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100">
+                <div className="pt-2 border-t border-stone-100">
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#132B63] transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Cambiar de cuenta</span>
@@ -263,17 +267,17 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   <MailWarning className="w-6 h-6" />
                 </div>
                 <div className="space-y-1.5">
-                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                  <h2 className="text-lg font-bold text-zinc-900 tracking-tight">
                     Correo sin verificar
                   </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    La cuenta <strong className="font-mono text-slate-900">{userEmail}</strong> no está verificada en Google.
+                  <p className="text-xs text-zinc-600 leading-relaxed">
+                    La cuenta <strong className="font-mono text-zinc-900">{userEmail}</strong> no está verificada en Google.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#132B63] hover:bg-[#1E60A8] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Usar otra cuenta</span>
@@ -284,14 +288,14 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
             {mode === 'sign_in' && (
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E60A8]">
-                    Suite Premex
+                  <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-teal-700">
+                    Premex 360
                   </div>
-                  <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  <h2 className="text-2xl font-bold text-zinc-900 tracking-tight">
                     Iniciar sesión
                   </h2>
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    Ingresa con tu cuenta corporativa de Google para habilitar tus módulos, sociedades, Gmail y Google Tasks.
+                  <p className="text-sm text-zinc-600">
+                    Ingresa con tu cuenta corporativa de Google.
                   </p>
                 </div>
 
@@ -309,7 +313,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   type="button"
                   onClick={onSignInWithGoogle}
                   disabled={isSigningIn}
-                  className="w-full h-12 px-5 rounded-xl bg-[#132B63] hover:bg-[#1E60A8] active:bg-[#0F224D] disabled:opacity-65 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-3 transition-colors shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E60A8] focus-visible:ring-offset-2 whitespace-nowrap cursor-pointer"
+                  className="w-full h-12 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-950 disabled:opacity-65 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-3 transition-colors shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 whitespace-nowrap cursor-pointer"
                 >
                   {isSigningIn ? (
                     <>
@@ -326,9 +330,9 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   )}
                 </button>
 
-                <div className="pt-4 border-t border-slate-100 text-xs text-slate-500">
+                <div className="pt-4 border-t border-stone-100 text-xs text-zinc-500">
                   ¿Necesitas acceso? Contacta a{' '}
-                  <span className="font-mono font-medium text-[#132B63]">
+                  <span className="font-mono font-medium text-zinc-900">
                     {SUPER_ADMIN_EMAIL}
                   </span>
                 </div>
@@ -337,7 +341,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
           </div>
         </div>
 
-        <footer className="text-center lg:text-left text-[11px] text-slate-400 pt-4">
+        <footer className="text-center lg:text-left text-[11px] text-zinc-400 pt-4">
           Premex Corporativo
         </footer>
       </main>

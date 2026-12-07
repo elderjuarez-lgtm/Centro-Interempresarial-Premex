@@ -271,27 +271,27 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
   const isConfigured = Boolean(statusInfo?.configured);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white w-full max-w-5xl rounded-2xl border border-slate-200 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white w-full max-w-5xl rounded-2xl border border-stone-200 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 bg-[#132B63] text-white flex items-start justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-4 bg-[#141820] text-white flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-sky-200">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-teal-300">
               <Server className="w-3.5 h-3.5" />
               <span>Integración API REST (JSON) · Módulo de Gastos Odoo (hr.expense)</span>
             </div>
             <h3 className="text-base sm:text-lg font-extrabold mt-0.5 truncate">
               Contabilizar en Gastos Odoo — {batchTitle}
             </h3>
-            <p className="text-xs text-sky-100/90 mt-0.5">
-              Envía por API REST en formato JSON exactamente la estructura del archivo plano (Plantilla Gastos GT S-44) con campos fiscales GT, analítica y comprobantes escaneados.
+            <p className="text-xs text-zinc-300 mt-0.5">
+              Envío JSON REST a Odoo (Plantilla Gastos GT S-44) con campos fiscales, analítica y comprobantes.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-xl text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -304,7 +304,7 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
             className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
               isConfigured
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                : 'bg-sky-50 border-sky-200 text-[#132B63]'
+                : 'bg-teal-50/80 border-teal-200 text-teal-950'
             }`}
           >
             <div className="flex items-start gap-3 min-w-0">
@@ -312,7 +312,7 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   isConfigured
                     ? 'bg-emerald-200/80 text-emerald-900'
-                    : 'bg-[#1E60A8]/15 text-[#1E60A8]'
+                    : 'bg-teal-700/15 text-teal-700'
                 }`}
               >
                 {isLoadingStatus ? (
@@ -333,22 +333,22 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                       : 'Listo para conectar vía API REST JSON (Esperando URL en servidor)'}
                   </span>
                 </div>
-                <p className="text-xs leading-relaxed">
+                <p className="text-xs leading-snug">
                   {statusInfo?.probeResult?.message ? (
                     statusInfo.probeResult.message
                   ) : isConfigured ? (
-                    'El endpoint REST JSON está activo en el servidor. Al confirmar se enviarán las líneas de gastos (hr.expense) vía POST JSON.'
+                    'Endpoint REST activo. Confirma para enviar las líneas a hr.expense.'
                   ) : (
                     <>
-                      Todo el paquete JSON REST hacia{' '}
+                      Paquete listo en{' '}
                       <code className="px-1 py-0.5 rounded bg-white/80 font-mono text-[11px]">
                         /api/odoo/expenses
-                      </code>{' '}
-                      está listo. Cuando agregues la URL en{' '}
+                      </code>
+                      . Configura{' '}
                       <span className="font-mono font-bold">
-                        {(statusInfo?.missingEnvVars || ['ODOO_REST_URL (o ODOO_URL)']).join(', ')}
+                        {(statusInfo?.missingEnvVars || ['ODOO_REST_URL']).join(', ')}
                       </span>{' '}
-                      (y opcionalmente <span className="font-mono font-bold">ODOO_API_KEY</span>), quedará conectado automáticamente vía API REST.
+                      y <span className="font-mono font-bold">ODOO_API_KEY</span> para conectar.
                     </>
                   )}
                 </p>
@@ -359,12 +359,12 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
               type="button"
               onClick={handleProbeConnection}
               disabled={isProbing || isLoadingStatus}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-white hover:bg-slate-50 border border-current/20 text-slate-900 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-white hover:bg-stone-50 border border-current/20 text-zinc-900 disabled:opacity-50 cursor-pointer shrink-0 whitespace-nowrap"
             >
               {isProbing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <RefreshCw className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <RefreshCw className="w-3.5 h-3.5 text-teal-700" />
               )}
               <span>Probar Conexión Odoo</span>
             </button>
@@ -372,42 +372,42 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
 
           {/* 2. Summary Strip */}
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                 Liquidaciones
               </div>
-              <div className="text-xl font-extrabold font-mono text-[#132B63] mt-0.5 tabular-nums">
+              <div className="text-xl font-extrabold font-mono text-zinc-900 mt-0.5 tabular-nums">
                 {liquidaciones.length}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-zinc-500">
                 {liquidaciones.filter((l) => l.estado !== 'borrador').length} cerrada(s)
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                 Líneas hr.expense
               </div>
-              <div className="text-xl font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+              <div className="text-xl font-extrabold font-mono text-zinc-900 mt-0.5 tabular-nums">
                 {hrRows.length}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-zinc-500">
                 {dataset.expenseRows.length} factura(s) base
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                 Total a Contabilizar
               </div>
               <div className="mt-0.5 space-y-0.5">
                 {dataset.totalsByCurrency.length === 0 ? (
-                  <div className="text-sm font-mono text-slate-400">—</div>
+                  <div className="text-sm font-mono text-zinc-400">—</div>
                 ) : (
                   dataset.totalsByCurrency.map((t) => (
                     <div
                       key={t.moneda}
-                      className="text-sm font-extrabold font-mono text-[#132B63] tabular-nums"
+                      className="text-sm font-extrabold font-mono text-teal-900 tabular-nums"
                     >
                       {formatViaticoAmount(t.totalReintegrar, t.moneda, true)}
                     </div>
@@ -416,18 +416,18 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                 Recibos Adjuntables
               </div>
               <div className="text-xl font-extrabold font-mono text-emerald-700 mt-0.5 tabular-nums">
                 {loadedReceiptsCount}
-                <span className="text-xs font-normal text-slate-500">
+                <span className="text-xs font-normal text-zinc-500">
                   {' '}
                   / {receiptAttachmentIds.length}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500">Se anexan como ir.attachment</div>
+              <div className="text-[11px] text-zinc-500">Se anexan como ir.attachment</div>
             </div>
           </section>
 
@@ -481,27 +481,27 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
           )}
 
           {/* 4. Posting Options */}
-          <section className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <section className="rounded-xl border border-stone-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-800 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={attachReceipts}
                   onChange={(e) => setAttachReceipts(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] cursor-pointer"
+                  className="w-4 h-4 rounded border-stone-300 text-teal-700 cursor-pointer"
                 />
-                <Paperclip className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <Paperclip className="w-3.5 h-3.5 text-teal-700" />
                 <span>Adjuntar recibos escaneados (`ir.attachment`)</span>
               </label>
 
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-800 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={createExpenseSheet}
                   onChange={(e) => setCreateExpenseSheet(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] cursor-pointer"
+                  className="w-4 h-4 rounded border-stone-300 text-teal-700 cursor-pointer"
                 />
-                <FileCheck2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <FileCheck2 className="w-3.5 h-3.5 text-teal-700" />
                 <span>Crear Informe de Gastos (`hr.expense.sheet`)</span>
               </label>
             </div>
@@ -510,18 +510,18 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowRawJson((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#132B63] bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-900 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer whitespace-nowrap"
               >
-                <Code2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <Code2 className="w-3.5 h-3.5 text-teal-700" />
                 <span>{showRawJson ? 'Ver Tabla Mapeada' : 'Ver JSON API'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleDownloadJson}
                 disabled={hrRows.length === 0}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#132B63] bg-white hover:bg-slate-50 border border-slate-200 rounded-lg disabled:opacity-45 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-zinc-900 bg-white hover:bg-stone-50 border border-stone-200 rounded-lg disabled:opacity-45 cursor-pointer whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <Download className="w-3.5 h-3.5 text-teal-700" />
                 <span>Descargar JSON</span>
               </button>
             </div>
@@ -541,7 +541,7 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                 apiResponse.mode === 'posted' && apiResponse.ok
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
                   : apiResponse.mode === 'prepared_dry_run'
-                  ? 'bg-sky-50 border-sky-200 text-[#132B63]'
+                  ? 'bg-teal-50 border-teal-200 text-teal-950'
                   : 'bg-amber-50 border-amber-300 text-amber-950'
               }`}
             >
@@ -549,19 +549,19 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                 {apiResponse.mode === 'posted' && apiResponse.ok ? (
                   <BadgeCheck className="w-4 h-4 text-emerald-700" />
                 ) : (
-                  <CheckCircle2 className="w-4 h-4 text-[#1E60A8]" />
+                  <CheckCircle2 className="w-4 h-4 text-teal-700" />
                 )}
                 <span>{apiResponse.message || apiResponse.error}</span>
               </div>
 
               {apiResponse.mode === 'posted' && apiResponse.results && (
-                <div className="max-h-40 overflow-y-auto bg-white/80 rounded-lg border border-current/15 divide-y divide-slate-100">
+                <div className="max-h-40 overflow-y-auto bg-white/80 rounded-lg border border-current/15 divide-y divide-stone-100">
                   {apiResponse.results.map((r) => (
                     <div
                       key={r.rowKey}
                       className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
                     >
-                      <span className="font-mono text-slate-700 truncate max-w-[360px]">
+                      <span className="font-mono text-zinc-700 truncate max-w-[360px]">
                         {r.rowKey}
                       </span>
                       {r.status === 'created' ? (
@@ -581,14 +581,14 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
 
           {/* 6. Preview Table or Raw JSON */}
           {showRawJson ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-950 text-sky-100 p-3.5 overflow-x-auto max-h-72 text-[11px] font-mono">
+            <div className="rounded-xl border border-stone-200 bg-[#141820] text-teal-100 p-3.5 overflow-x-auto max-h-72 text-[11px] font-mono">
               <pre>{JSON.stringify(jsonPayloads, null, 2)}</pre>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="rounded-xl border border-stone-200 overflow-hidden">
               <div className="overflow-x-auto max-h-72">
                 <table className="w-full text-left border-collapse text-[11px] min-w-[1080px]">
-                  <thead className="sticky top-0 bg-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 z-10">
+                  <thead className="sticky top-0 bg-stone-100 text-[10px] font-bold uppercase tracking-wider text-zinc-600 border-b border-stone-200 z-10">
                     <tr>
                       <th className="py-2 px-2.5">Fecha Gasto / Cont.</th>
                       <th className="py-2 px-2.5">Descripción (`name`)</th>
@@ -603,64 +603,64 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                       <th className="py-2 px-2.5 text-center">Recibo</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
+                  <tbody className="divide-y divide-stone-100 bg-white">
                     {hrRows.map((row) => {
                       const hasMedia = Boolean(row.attachmentId && mediaMap[row.attachmentId]?.dataUrl);
                       return (
-                        <tr key={row.rowKey} className="hover:bg-slate-50/80">
+                        <tr key={row.rowKey} className="hover:bg-stone-50/80">
                           <td className="py-2 px-2.5 font-mono whitespace-nowrap">
-                            <div className="font-semibold text-slate-800">{row.date}</div>
+                            <div className="font-semibold text-zinc-800">{row.date}</div>
                             {row.accounting_date && row.accounting_date !== row.date && (
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[10px] text-zinc-400">
                                 Cont: {row.accounting_date}
                               </div>
                             )}
                           </td>
                           <td className="py-2 px-2.5 max-w-[200px]">
-                            <div className="font-semibold text-slate-900 truncate" title={row.name}>
+                            <div className="font-semibold text-zinc-900 truncate" title={row.name}>
                               {row.name}
                             </div>
-                            <div className="text-[10px] text-slate-400 truncate">
+                            <div className="text-[10px] text-zinc-400 truncate">
                               {row.payment_reference}
                             </div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-700 max-w-[170px] truncate" title={row.product_id}>
+                          <td className="py-2 px-2.5 text-zinc-700 max-w-[170px] truncate" title={row.product_id}>
                             {row.product_id}
                           </td>
-                          <td className="py-2 px-2.5 font-semibold text-[#132B63] max-w-[160px] truncate" title={row.employee_id}>
+                          <td className="py-2 px-2.5 font-semibold text-zinc-900 max-w-[160px] truncate" title={row.employee_id}>
                             {row.employee_id}
                           </td>
-                          <td className="py-2 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                          <td className="py-2 px-2.5 font-mono text-zinc-700 whitespace-nowrap">
                             {row.Partner_id || <span className="text-amber-600">Sin NIT</span>}
                           </td>
-                          <td className="py-2 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                          <td className="py-2 px-2.5 font-mono text-zinc-700 whitespace-nowrap">
                             {[row.serial_number, row.vendor_ref].filter(Boolean).join(' / ') || '—'}
                           </td>
-                          <td className="py-2 px-2.5 text-slate-600 max-w-[150px] truncate">
+                          <td className="py-2 px-2.5 text-zinc-600 max-w-[150px] truncate">
                             <div>{row.l10n_gt_edi_doc_type}</div>
-                            <div className="text-[10px] text-slate-400">{row.Journal}</div>
+                            <div className="text-[10px] text-zinc-400">{row.Journal}</div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-600 max-w-[150px] truncate" title={row.tax_ids}>
+                          <td className="py-2 px-2.5 text-zinc-600 max-w-[150px] truncate" title={row.tax_ids}>
                             {row.tax_ids || 'Exento'}
                           </td>
-                          <td className="py-2 px-2.5 font-mono text-[10px] text-slate-700 whitespace-nowrap">
+                          <td className="py-2 px-2.5 font-mono text-[10px] text-zinc-700 whitespace-nowrap">
                             {row.analytic_distribution || (
                               <span className="text-amber-600">Sin C.C.</span>
                             )}
                           </td>
-                          <td className="py-2 px-2.5 text-right font-mono font-bold text-[#132B63] whitespace-nowrap">
+                          <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums text-teal-900 whitespace-nowrap">
                             {row.total_amount_currency.toFixed(2)} {row.currency_id}
                           </td>
                           <td className="py-2 px-2.5 text-center">
                             {hasMedia ? (
                               <span
                                 title={row.attachmentName || 'Soporte listo'}
-                                className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-800"
+                                className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-100 text-emerald-800"
                               >
                                 <Paperclip className="w-3 h-3" />
                               </span>
                             ) : (
-                              <span className="text-slate-300">—</span>
+                              <span className="text-zinc-300">—</span>
                             )}
                           </td>
                         </tr>
@@ -674,11 +674,11 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 border-t border-stone-200 bg-stone-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl cursor-pointer whitespace-nowrap"
           >
             Cerrar
           </button>
@@ -690,12 +690,12 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                 void handleSubmit('preview');
               }}
               disabled={isSubmitting || hrRows.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#132B63] bg-white hover:bg-sky-50 border border-[#1E60A8]/30 rounded-xl disabled:opacity-45 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-teal-900 bg-white hover:bg-teal-50 border border-teal-200 rounded-xl disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               {isSubmitting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-teal-700" />
               )}
               <span>Validar Payload (Pre-envío)</span>
             </button>
@@ -706,12 +706,12 @@ export const ViaticosOdooPostModal: React.FC<ViaticosOdooPostModalProps> = ({
                 void handleSubmit('post');
               }}
               disabled={isSubmitting || hrRows.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-45 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-45 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               {isSubmitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Send className="w-4 h-4 text-emerald-300" />
+                <Send className="w-4 h-4 text-teal-200" />
               )}
               <span>
                 {isConfigured

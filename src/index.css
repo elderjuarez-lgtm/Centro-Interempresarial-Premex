@@ -1,16 +1,27 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --premex-canvas: #F6F7F5;
+    --premex-surface: #FFFFFF;
+    --premex-ink: #141820;
+    --premex-chrome: #151922;
+    --premex-chrome-deep: #0F1219;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
     overscroll-behavior-y: contain;
+    background-color: #F6F7F5;
   }
 
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
     min-height: 100dvh;
     overflow-x: clip;
+    background-color: #F6F7F5;
+    color: #18181B;
   }
 
   code, kbd, samp, pre {
@@ -39,6 +50,56 @@
 .touch-scroll-x {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+}
+
+/* Global Mouse Drag-to-Scroll affordance & clean thin scrollbars */
+[data-drag-scrollable="true"] {
+  cursor: grab;
+}
+
+[data-drag-scrollable="true"] input,
+[data-drag-scrollable="true"] textarea,
+[data-drag-scrollable="true"] select,
+[data-drag-scrollable="true"] pre,
+[data-drag-scrollable="true"] code {
+  cursor: auto;
+}
+
+[data-drag-scrollable="true"] button,
+[data-drag-scrollable="true"] a,
+[data-drag-scrollable="true"] [role="button"] {
+  cursor: pointer;
+}
+
+body.is-drag-scrolling,
+body.is-drag-scrolling * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* Sleek, unobtrusive scrollbars across tables & panels */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.32);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(71, 85, 105, 0.55);
 }
 
 @media print {

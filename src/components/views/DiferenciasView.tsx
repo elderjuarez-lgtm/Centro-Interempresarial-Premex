@@ -717,7 +717,7 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
           : `${activeEmailRows.length} línea(s) con diferencia`,
         bodyText: emailBody,
         attachmentNames: attachments.map((a) => a.filename),
-        accentHex: '#132B63',
+        accentHex: '#4338CA',
         preserveMonospace: true,
       });
 
@@ -1272,16 +1272,16 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
             className="w-full max-w-4xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[92vh] pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 sm:px-6 py-4 bg-[#132B63] text-white flex items-center justify-between gap-3">
+            <div className="px-5 sm:px-6 py-4 bg-[#141820] text-white flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="p-2 rounded-xl bg-white/10 border border-white/15 shrink-0">
-                  <Mail className="w-5 h-5 text-sky-200" />
+                  <Mail className="w-5 h-5 text-indigo-300" />
                 </div>
                 <div className="min-w-0">
                   <h4 className="font-bold text-sm text-white truncate">
                     Enviar Correo por Gmail — Saldos Intercompany
                   </h4>
-                  <p className="text-[11px] text-sky-200 truncate">
+                  <p className="text-[11px] text-zinc-400 truncate">
                     {activeEmailRows.length} línea(s) con diferencia y {activeUnreconciledDocs.length} documento(s) sin conciliar.
                   </p>
                 </div>
@@ -1289,7 +1289,7 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEmailModalOpen(false)}
-                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-200 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
                 aria-label="Cerrar ventana"
               >
                 <X className="w-5 h-5" />
@@ -1309,7 +1309,7 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
                       type="button"
                       onClick={handleAuthorizeGoogleForEmail}
                       disabled={isAuthorizingGoogle}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl shrink-0 cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shrink-0 cursor-pointer disabled:opacity-60"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${isAuthorizingGoogle ? 'animate-spin' : ''}`}
@@ -1620,7 +1620,7 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
                   href={gmailComposeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-600 hover:text-[#1E60A8] rounded-xl transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-600 hover:text-indigo-700 rounded-xl transition-colors"
                   title="Abrir borrador externo en Gmail web (sin adjunto automático)"
                 >
                   <span>Abrir en Gmail web</span>
@@ -1635,7 +1635,7 @@ export const DiferenciasView: React.FC<DiferenciasViewProps> = ({
                 className={`inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 text-xs font-bold text-white rounded-xl shadow-sm transition-colors cursor-pointer ${
                   activeEmailRows.length === 0 || isSendingGmail
                     ? 'bg-slate-400 cursor-not-allowed opacity-70'
-                    : 'bg-[#1E60A8] hover:bg-[#132B63]'
+                    : 'bg-indigo-600 hover:bg-indigo-700'
                 }`}
               >
                 {isSendingGmail ? (

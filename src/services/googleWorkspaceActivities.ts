@@ -237,7 +237,7 @@ export const buildCorporatePlainTextHtmlEmail = (params: {
         ${bodyHtml}
         ${attachmentsBlock}
         <p style="margin:20px 0 0 0;padding-top:12px;border-top:1px solid #E2E8F0;font-size:11px;color:#94A3B8;">
-          Enviado directamente desde la Suite Financiera Premex vía Gmail.
+          Enviado directamente desde Premex 360 vía Gmail.
         </p>
       </div>
     </div>
@@ -1292,7 +1292,7 @@ export const buildPeriodClosureNotificationEmail = (params: {
         }
 
         <p style="margin:18px 0 0 0;font-size:11px;color:#94A3B8;">
-          Notificación de cierre enviada desde la Suite Financiera Premex vía Gmail.
+          Notificación de cierre enviada desde Premex 360 vía Gmail.
         </p>
       </div>
     </div>

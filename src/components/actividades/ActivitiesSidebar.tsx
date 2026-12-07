@@ -93,17 +93,17 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
     <>
       {isOpenMobile && (
         <div
-          className="fixed inset-0 bg-slate-900/60 z-40 lg:hidden backdrop-blur-xs print:hidden"
+          className="fixed inset-0 bg-zinc-950/60 z-40 lg:hidden backdrop-blur-xs print:hidden"
           onClick={onCloseMobile}
         />
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#0E224D] text-white flex flex-col border-r border-blue-900/40 transition-transform duration-200 ease-out lg:translate-x-0 print:hidden ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 transition-transform duration-200 ease-out lg:translate-x-0 print:hidden ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0A1838]/70 shrink-0">
+        <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0F1219] shrink-0">
           <button
             type="button"
             onClick={() => onSwitchModule('launcher')}
@@ -126,7 +126,7 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="lg:hidden p-1.5 text-blue-200 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+              className="lg:hidden p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
               aria-label="Cerrar menú"
             >
               <X className="w-5 h-5" />
@@ -140,28 +140,28 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
             <h1 className="font-bold text-[13px] tracking-tight text-white truncate">
               Panel de Actividades
             </h1>
-            <p className="text-[11px] text-emerald-200/85 truncate">
+            <p className="text-[11px] text-emerald-300/90 truncate">
               Cierre · Gmail &amp; Tasks
             </p>
           </div>
         </div>
 
-        <div className="px-4 py-3 border-b border-white/10 bg-[#0A1838]/30 space-y-1.5">
+        <div className="px-4 py-3 border-b border-white/10 bg-[#0F1219]/40 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-white truncate">
               {formatPeriodLabel(selectedPeriod)}
             </span>
-            <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
+            <span className="text-xs font-bold text-emerald-400 tabular-nums shrink-0">
               {completionPct}%
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
               className="h-full bg-emerald-400 rounded-full transition-all duration-300"
               style={{ width: `${completionPct}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[11px] text-blue-200/80 tabular-nums">
+          <div className="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
             <span>{completedCount} realizadas</span>
             <span>
               {pendingCount} pend.{overdueCount > 0 ? ` · ${overdueCount} venc.` : ''}
@@ -184,14 +184,14 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
                 }}
                 className={`w-full group text-left px-3 py-2.5 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#1E60A8] text-white font-semibold'
-                    : 'text-blue-100/85 hover:bg-white/8 hover:text-white'
+                    ? 'bg-emerald-700 text-white font-semibold'
+                    : 'text-zinc-300 hover:bg-white/8 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-white' : 'text-sky-200/80 group-hover:text-white'
+                      isActive ? 'text-white' : 'text-zinc-400 group-hover:text-white'
                     }`}
                   />
                   <span className="text-[13px] truncate">{item.label}</span>
@@ -201,20 +201,20 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
                   {item.counter && (
                     <span
                       className={`text-[11px] font-mono font-semibold tabular-nums ${
-                        isActive ? 'text-white' : 'text-sky-200/80'
+                        isActive ? 'text-white' : 'text-zinc-400'
                       }`}
                     >
                       {item.counter}
                     </span>
                   )}
-                  {isActive && <ChevronRight className="w-3.5 h-3.5 text-sky-200" />}
+                  {isActive && <ChevronRight className="w-3.5 h-3.5 text-emerald-200" />}
                 </div>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3.5 pb-safe border-t border-white/10 bg-[#0A1838]/70 space-y-2">
+        <div className="p-3.5 pb-safe border-t border-white/10 bg-[#0F1219] space-y-2">
           <PWAInstallButton variant="sidebar" />
           <button
             type="button"
@@ -222,7 +222,7 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
               onCloseMobile();
               onSwitchModule('launcher');
             }}
-            className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs font-semibold text-sky-100 transition-colors cursor-pointer"
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Volver al Portal de Módulos</span>

@@ -1360,29 +1360,29 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
   ];
 
   return (
-    <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased">
+    <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased">
       {/* Mobile Backdrop */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/60 z-40 lg:hidden backdrop-blur-xs"
+          className="fixed inset-0 bg-zinc-950/60 z-40 lg:hidden backdrop-blur-xs"
           onClick={() => setIsMobileMenuOpen(false)}
         />
       )}
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-gradient-to-b from-[#0E224D] via-[#132E66] to-[#0B1C3F] text-white flex flex-col border-r border-blue-900/40 shadow-xl transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#141820] text-zinc-100 flex flex-col border-r border-white/10 shadow-xl transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-white/10 bg-[#0A1838]/70">
+        <div className="px-4 h-14 pt-safe flex items-center justify-between gap-2 border-b border-white/10 bg-[#0F1219] shrink-0">
           <button
             type="button"
             onClick={() => onSwitchModule('launcher')}
             title="Volver al Portal de Módulos Premex"
-            className="bg-white rounded-xl px-2.5 py-1.5 flex items-center shadow-xs hover:opacity-95 transition-opacity cursor-pointer"
+            className="bg-white rounded-lg px-2 py-1 flex items-center hover:opacity-95 transition-opacity cursor-pointer"
           >
-            <PremexBrandLogo className="h-7 w-auto" />
+            <PremexBrandLogo className="h-6 w-auto" />
           </button>
 
           <div className="flex items-center gap-1">
@@ -1398,7 +1398,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="lg:hidden p-1.5 text-blue-200 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+              className="lg:hidden p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
               aria-label="Cerrar menú"
             >
               <X className="w-5 h-5" />
@@ -1406,19 +1406,19 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
           </div>
         </div>
 
-        <div className="px-4 py-3 border-b border-white/10 flex items-center gap-2.5">
+        <div className="px-4 py-3.5 border-b border-white/10 flex items-center gap-2.5">
           <AjustesModuleLogo className="w-8 h-8 shrink-0" />
           <div className="min-w-0">
-            <h1 className="font-bold text-xs tracking-tight text-white truncate">
+            <h1 className="font-bold text-[13px] tracking-tight text-white truncate">
               Ajustes y Configuraciones
             </h1>
-            <p className="text-[11px] text-sky-200/75 truncate">
+            <p className="text-[11px] text-amber-300/90 truncate">
               RBAC y BD por Módulo
             </p>
           </div>
         </div>
 
-        <div className="px-4 pt-3 pb-1.5 text-[10px] font-semibold tracking-wider text-sky-200/55 uppercase">
+        <div className="px-4 pt-3 pb-1.5 text-[10px] font-semibold tracking-wider text-zinc-400 uppercase">
           Administración
         </div>
 
@@ -1435,16 +1435,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                   setActiveTab(item.id);
                   setIsMobileMenuOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-colors cursor-pointer ${
+                className={`w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#1E60A8] text-white font-semibold shadow-xs'
-                    : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
+                    ? 'bg-amber-700 text-white font-semibold'
+                    : 'text-zinc-300 hover:bg-white/8 hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
-                      active ? 'text-white' : 'text-sky-200/80'
+                      active ? 'text-white' : 'text-zinc-400'
                     }`}
                   />
                   <span className="text-[13px] font-medium leading-tight truncate">
@@ -1457,18 +1457,18 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       {item.counter}
                     </span>
                   )}
-                  {active && <ChevronRight className="w-3.5 h-3.5 text-sky-200" />}
+                  {active && <ChevronRight className="w-3.5 h-3.5 text-amber-200" />}
                 </div>
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-white/10 bg-[#0A1838]/70">
+        <div className="p-3.5 pb-safe border-t border-white/10 bg-[#0F1219]">
           <button
             type="button"
             onClick={() => onSwitchModule('launcher')}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs font-semibold text-sky-100 transition-colors cursor-pointer"
+            className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Volver al Portal de Módulos</span>
@@ -1479,31 +1479,31 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
       {/* Main Content */}
       <div className="lg:pl-64 flex flex-col min-h-screen">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200">
           <div className="px-4 sm:px-6 lg:px-8 min-h-[56px] py-2 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(true)}
-                className="lg:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="lg:hidden p-2 text-zinc-600 hover:bg-stone-100 rounded-lg cursor-pointer"
                 aria-label="Abrir menú"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
                   <button
                     type="button"
                     onClick={() => onSwitchModule('launcher')}
-                    className="hover:text-[#1E60A8] transition-colors cursor-pointer"
+                    className="hover:text-amber-700 transition-colors cursor-pointer"
                   >
                     Premex
                   </button>
-                  <ChevronRight className="w-3 h-3 text-slate-400" />
-                  <span className="text-[#19377B] font-semibold">Ajustes y Configuraciones</span>
+                  <ChevronRight className="w-3 h-3 text-zinc-400" />
+                  <span className="text-amber-800 font-semibold">Ajustes y Configuraciones</span>
                 </div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
+                <h2 className="text-sm sm:text-base font-bold text-zinc-900 tracking-tight truncate leading-tight">
                   {activeTab === 'usuarios'
                     ? 'Permisos por Correo, Módulos y Sociedades'
                     : activeTab === 'empresas_modulos'
@@ -1520,7 +1520,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 type="button"
                 onClick={handleSyncClick}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-amber-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1537,16 +1537,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               </button>
 
               {currentUser ? (
-                <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
+                <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-stone-200">
                   {currentUser.photoURL ? (
                     <img
                       src={currentUser.photoURL}
                       alt={currentUser.displayName || 'Admin'}
-                      className="w-7 h-7 rounded-full border border-slate-200"
+                      className="w-7 h-7 rounded-full border border-stone-200"
                       title={currentUser.email || 'Administrador'}
                     />
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-[#19377B]/10 text-[#19377B] flex items-center justify-center font-bold text-xs">
+                    <div className="w-7 h-7 rounded-full bg-amber-50 text-amber-800 flex items-center justify-center font-bold text-xs">
                       {currentUser.displayName ? currentUser.displayName[0] : 'A'}
                     </div>
                   )}
@@ -1554,7 +1554,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     type="button"
                     onClick={onSignOut}
                     title="Cerrar sesión"
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                    className="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
                   </button>
@@ -1563,7 +1563,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={onSignInWithGoogle}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Iniciar Sesión Google
                 </button>
@@ -1581,7 +1581,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : feedback.type === 'error'
                   ? 'bg-rose-50 border-rose-200 text-rose-900'
-                  : 'bg-blue-50 border-blue-200 text-blue-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
               <div className="flex items-start gap-2 min-w-0">
@@ -1611,24 +1611,24 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
           {activeTab === 'usuarios' && (
             <>
               {/* Clean Single-Elevation Stat Strip */}
-              <section className="bg-white rounded-2xl border border-slate-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+              <section className="bg-white rounded-2xl border border-stone-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-100">
                 <div className="p-5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                     Correos Configurados
                   </div>
-                  <div className="mt-1.5 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+                  <div className="mt-1.5 text-2xl font-bold text-zinc-900 font-mono tabular-nums">
                     {stats.total}
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                  <div className="mt-0.5 text-xs text-zinc-500 tabular-nums">
                     {stats.active} activos · {stats.total - stats.active} suspendidos
                   </div>
                 </div>
 
                 <div className="p-5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                     Administradores
                   </div>
-                  <div className="mt-1.5 text-2xl font-bold text-[#19377B] font-mono tabular-nums">
+                  <div className="mt-1.5 text-2xl font-bold text-amber-700 font-mono tabular-nums">
                     {stats.admins}
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">
@@ -1667,13 +1667,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={openNewUserModal}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Agregar Correo con Permisos</span>
                   </button>
 
-                  <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                  <div className="inline-flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200/70">
                     {(
                       [
                         { id: 'ALL', label: 'Todos' },
@@ -1688,8 +1688,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         onClick={() => setRoleFilter(tab.id)}
                         className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                           roleFilter === tab.id
-                            ? 'bg-white text-[#19377B] shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-zinc-900 shadow-2xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
                         }`}
                       >
                         {tab.label}
@@ -1699,13 +1699,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 </div>
 
                 <div className="relative w-full lg:w-72">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar por correo, nombre o sociedad..."
-                    className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                    className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-600/25 focus:border-amber-700"
                   />
                   {searchQuery && (
                     <button
@@ -1750,10 +1750,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         const isSuper = normalizeEmail(rec.email) === SUPER_ADMIN_EMAIL;
                         const roleColor =
                           rec.role === 'admin'
-                            ? 'text-[#19377B]'
+                            ? 'text-amber-800'
                             : rec.role === 'operador'
                             ? 'text-teal-700'
-                            : 'text-slate-600';
+                            : 'text-zinc-600';
 
                         const functionalAssigned = ALL_FUNCTIONAL_MODULES.filter((m) =>
                           rec.allowedModules.includes(m)
@@ -1812,7 +1812,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                   </div>
                                   {Array.isArray(rec.assignedEmployees) &&
                                     rec.assignedEmployees.length > 0 && (
-                                      <div className="text-[10px] font-medium text-[#132B63]">
+                                      <div className="text-[10px] font-medium text-amber-800">
                                         Empleados asignados a liquidar ({rec.assignedEmployees.length}):{' '}
                                         {rec.assignedEmployees.join(', ')}
                                       </div>
@@ -1855,21 +1855,21 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                                 Todas las sociedades ({moduleCompanyDatabases[modId].filter((c) => c.activo !== false).length})
                                               </span>
                                             ) : (
-                                              <span className="text-[#19377B]">
+                                              <span className="text-amber-800">
                                                 <strong className="tabular-nums">
                                                   {rule.companies.length}
                                                 </strong>{' '}
                                                 —{' '}
-                                                <span className="text-slate-600">
+                                                <span className="text-zinc-600">
                                                   {rule.companies.join(', ') || 'Ninguna'}
                                                 </span>
                                               </span>
                                             )}
                                           </div>
                                           {modId === 'viaticos' && grantedPanels && (
-                                            <div className="text-[11px] text-[#1E60A8] mt-0.5">
+                                            <div className="text-[11px] text-amber-700 mt-0.5">
                                               Paneles:{' '}
-                                              <span className="font-medium text-slate-600">
+                                              <span className="font-medium text-zinc-600">
                                                 {grantedPanels
                                                   .map(
                                                     (p) =>
@@ -1882,8 +1882,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                           {modId === 'viaticos' &&
                                             ((rec.assignedEmployees && rec.assignedEmployees.length > 0) ||
                                               rec.odooEmployeeName) && (
-                                              <div className="text-[11px] text-slate-600 mt-0.5">
-                                                <span className="font-semibold text-[#132B63]">
+                                              <div className="text-[11px] text-zinc-600 mt-0.5">
+                                                <span className="font-semibold text-zinc-900">
                                                   Empleados a liquidar (
                                                   {rec.assignedEmployees && rec.assignedEmployees.length > 0
                                                     ? rec.assignedEmployees.length
@@ -1915,7 +1915,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                     type="button"
                                     onClick={() => onStartPreviewAs(rec.email)}
                                     title={`Previsualizar la plataforma con los permisos de ${rec.email}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#1E60A8] hover:bg-[#1E60A8]/10 rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>Previsualizar</span>
@@ -1926,7 +1926,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                   type="button"
                                   onClick={() => openEditUserModal(rec)}
                                   title="Editar permisos"
-                                  className="p-1.5 text-slate-500 hover:text-[#19377B] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                  className="p-1.5 text-zinc-500 hover:text-zinc-900 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
@@ -2012,20 +2012,20 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       }}
                       className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-white border-[#1E60A8] ring-2 ring-[#1E60A8]/20 shadow-xs'
-                          : 'bg-white border-slate-200/90 hover:border-slate-300'
+                          ? 'bg-white border-amber-700 ring-2 ring-amber-600/20 shadow-xs'
+                          : 'bg-white border-stone-200/90 hover:border-stone-300'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-3 min-w-0">
                           <ModuleEmblem moduleId={modId} className="w-9 h-9 shrink-0" />
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-slate-900 truncate">
+                            <div className="text-sm font-bold text-zinc-900 truncate">
                               {meta.name}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                            <div className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-1.5">
                               <span>{meta.status}</span>
-                              <span className="text-slate-300">·</span>
+                              <span className="text-stone-300">·</span>
                               <span
                                 className={
                                   sync.status === 'saved'
@@ -2034,7 +2034,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                     ? 'text-amber-700 font-medium'
                                     : sync.status === 'error'
                                     ? 'text-rose-600 font-medium'
-                                    : 'text-slate-400'
+                                    : 'text-zinc-400'
                                 }
                               >
                                 {sync.status === 'saved'
@@ -2052,10 +2052,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         </div>
 
                         <div className="text-right shrink-0">
-                          <div className="text-lg font-bold font-mono tabular-nums text-[#132B63]">
+                          <div className="text-lg font-bold font-mono tabular-nums text-zinc-900">
                             {activeCount}
                           </div>
-                          <div className="text-[10px] text-slate-400">activas</div>
+                          <div className="text-[10px] text-zinc-400">activas</div>
                         </div>
                       </div>
                     </button>
@@ -2064,8 +2064,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               </section>
 
               {/* Selected Module Company Database Manager */}
-              <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-                <div className="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+                <div className="p-5 border-b border-stone-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5 min-w-0">
                     <ModuleEmblem
                       moduleId={selectedDbModule}
@@ -2073,15 +2073,15 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-[#132B63]">
+                        <h3 className="text-base font-bold text-zinc-900">
                           Base de Datos de Empresas — {activeDbDisplayName}
                         </h3>
-                        <span className="font-mono text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                        <span className="font-mono text-[11px] text-zinc-500 bg-stone-100 px-2 py-0.5 rounded-md">
                           /{activeDbFirestorePath}
                         </span>
                       </div>
                       {selectedDbSync.lastSyncedAtIso && (
-                        <div className="text-[11px] text-slate-400 mt-1">
+                        <div className="text-[11px] text-zinc-400 mt-1">
                           Sincronizado: {formatShortDate(selectedDbSync.lastSyncedAtIso)}
                           {selectedDbSync.updatedByName ? ` · ${selectedDbSync.updatedByName}` : ''}
                         </div>
@@ -2093,7 +2093,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     <button
                       type="button"
                       onClick={openAddCompanyForm}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Agregar Sociedad</span>
@@ -2107,7 +2107,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         setCopySourceModule(val);
                         if (val) void handleCopyFromAnotherModule(val);
                       }}
-                      className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl cursor-pointer focus:outline-hidden focus:border-[#1E60A8]"
+                      className="px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl cursor-pointer focus:outline-hidden focus:border-amber-700"
                     >
                       <option value="">Copiar desde otro módulo...</option>
                       {ALL_FUNCTIONAL_MODULES.filter((m) => m !== selectedDbModule).map(
@@ -2172,7 +2172,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           setIsSaving(false);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#19377B] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-colors cursor-pointer"
                     >
                       <Cloud className="w-3.5 h-3.5" />
                       <span>Guardar Nube</span>
@@ -2182,11 +2182,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                 {/* Intercompany 3-Scope Sub-Selector (Internacionales | Nacionales | Anitox) */}
                 {isIntercompanyDbSelected && (
-                  <div className="px-5 py-3 bg-[#F5F8FC] border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="text-xs font-semibold text-[#132B63]">
+                  <div className="px-5 py-3 bg-stone-50 border-b border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="text-xs font-semibold text-zinc-900">
                       Ámbito de Conciliación Intercompany:
                     </div>
-                    <div className="inline-flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200/90">
+                    <div className="inline-flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-stone-200/90">
                       {INTERCOMPANY_SCOPES.map((sc) => {
                         const meta = INTERCOMPANY_SCOPE_META[sc];
                         const count = (intercompanyScopeCompanies?.[sc] || []).length;
@@ -2204,14 +2204,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                             }}
                             className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                               isScActive
-                                ? 'bg-[#1E60A8] text-white shadow-2xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                ? 'bg-zinc-900 text-white shadow-2xs'
+                                : 'text-zinc-600 hover:bg-stone-100 hover:text-zinc-900'
                             }`}
                           >
                             <span>{meta.label}</span>
                             <span
                               className={`text-[10px] font-mono tabular-nums ${
-                                isScActive ? 'text-sky-100' : 'text-slate-400'
+                                isScActive ? 'text-amber-300' : 'text-zinc-400'
                               }`}
                             >
                               {count} · {meta.defaultCurrency}
@@ -2239,10 +2239,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 {isCompanyFormOpen && (
                   <form
                     onSubmit={handleSaveCompanyEntry}
-                    className="p-5 bg-slate-50/90 border-b border-slate-200 space-y-4"
+                    className="p-5 bg-stone-50/90 border-b border-stone-200 space-y-4"
                   >
                     <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
                         {editingCompanyId
                           ? `Editar Sociedad en ${activeDbShortName}`
                           : `Nueva Sociedad para ${activeDbDisplayName}`}
@@ -2250,7 +2250,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => setIsCompanyFormOpen(false)}
-                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        className="p-1 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -2265,7 +2265,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
                       <div className="lg:col-span-2">
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label className="block font-semibold text-zinc-700 mb-1">
                           Nombre Oficial / Sociedad *
                         </label>
                         <input
@@ -2274,12 +2274,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           value={compNombre}
                           onChange={(e) => setCompNombre(e.target.value)}
                           placeholder="Ej. Premex S.A.S."
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-hidden focus:border-[#1E60A8]"
+                          className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:border-amber-700"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label className="block font-semibold text-zinc-700 mb-1">
                           Código Interno
                         </label>
                         <input
@@ -2287,12 +2287,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           value={compCodigo}
                           onChange={(e) => setCompCodigo(e.target.value)}
                           placeholder="Ej. SOC-100"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                          className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-hidden focus:border-amber-700"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label className="block font-semibold text-zinc-700 mb-1">
                           NIT / Tax ID
                         </label>
                         <input
@@ -2300,12 +2300,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           value={compNit}
                           onChange={(e) => setCompNit(e.target.value)}
                           placeholder="Ej. 890900148-1"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                          className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white font-mono focus:outline-hidden focus:border-amber-700"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-slate-700 mb-1">
+                        <label className="block font-semibold text-zinc-700 mb-1">
                           País / Moneda
                         </label>
                         <div className="grid grid-cols-3 gap-1.5">
@@ -2314,7 +2314,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                             value={compPais}
                             onChange={(e) => setCompPais(e.target.value)}
                             placeholder="País"
-                            className="col-span-2 px-2.5 py-2 rounded-xl border border-slate-300 bg-white focus:outline-hidden focus:border-[#1E60A8]"
+                            className="col-span-2 px-2.5 py-2 rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:border-amber-700"
                           />
                           <input
                             type="text"
@@ -2322,7 +2322,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                             onChange={(e) => setCompMoneda(e.target.value.toUpperCase())}
                             placeholder="USD"
                             maxLength={10}
-                            className="px-2 py-2 rounded-xl border border-slate-300 bg-white font-mono uppercase focus:outline-hidden focus:border-[#1E60A8]"
+                            className="px-2 py-2 rounded-xl border border-stone-300 bg-white font-mono uppercase focus:outline-hidden focus:border-amber-700"
                           />
                         </div>
                       </div>
@@ -2330,17 +2330,17 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       {selectedDbModule !== 'intercompany' ? (
-                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-700 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={compActivo}
                             onChange={(e) => setCompActivo(e.target.checked)}
-                            className="rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                            className="rounded border-stone-300 text-amber-700 focus:ring-amber-600"
                           />
                           <span>Sociedad activa disponible para asignar permisos</span>
                         </label>
                       ) : (
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-zinc-500">
                           Sincronizado con {activeDbShortName}.
                         </span>
                       )}
@@ -2349,14 +2349,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         <button
                           type="button"
                           onClick={() => setIsCompanyFormOpen(false)}
-                          className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 rounded-xl cursor-pointer"
+                          className="px-3.5 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-200/70 rounded-xl cursor-pointer"
                         >
                           Cancelar
                         </button>
                         <button
                           type="submit"
                           disabled={isSaving}
-                          className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-60 rounded-xl cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 rounded-xl cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>
@@ -2369,15 +2369,15 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 )}
 
                 {/* Search & Count Strip */}
-                <div className="px-5 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/40">
+                <div className="px-5 py-3 border-b border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-stone-50/40">
                   <div className="relative w-full sm:w-80">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={dbSearchQuery}
                       onChange={(e) => setDbSearchQuery(e.target.value)}
                       placeholder={`Buscar en BD de ${activeDbShortName}...`}
-                      className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-[#1E60A8]"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs rounded-xl border border-stone-200 bg-white focus:outline-hidden focus:border-amber-700"
                     />
                     {dbSearchQuery && (
                       <button
@@ -2462,7 +2462,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                     type="button"
                                     onClick={() => openEditCompanyForm(comp)}
                                     title="Editar sociedad"
-                                    className="p-1.5 text-slate-500 hover:text-[#19377B] hover:bg-slate-100 rounded-lg cursor-pointer"
+                                    className="p-1.5 text-zinc-500 hover:text-zinc-900 hover:bg-stone-100 rounded-lg cursor-pointer"
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </button>
@@ -2541,16 +2541,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Nivel de Acceso
                         </div>
-                        <h3 className="text-lg font-bold text-[#132B63] mt-1">
+                        <h3 className="text-lg font-bold text-zinc-900 mt-1">
                           {meta.label}
                         </h3>
-                        <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                        <p className="text-xs text-zinc-600 mt-2 leading-relaxed">
                           {meta.description}
                         </p>
-                        <ul className="mt-4 pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-700">
+                        <ul className="mt-4 pt-4 border-t border-stone-100 space-y-2 text-xs text-zinc-700">
                           {meta.capabilities.map((cap, idx) => (
                             <li key={idx} className="flex items-start gap-2">
-                              <Check className="w-3.5 h-3.5 text-[#1E60A8] shrink-0 mt-0.5" />
+                              <Check className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
                               <span>{cap}</span>
                             </li>
                           ))}
@@ -2561,20 +2561,20 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                 })}
               </div>
 
-              <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100">
-                  <h4 className="text-sm font-bold text-slate-900">
+              <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+                <div className="px-5 py-4 border-b border-stone-100">
+                  <h4 className="text-sm font-bold text-zinc-900">
                     Comparativa de Permisos por Rol
                   </h4>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <tr className="border-b border-stone-200 bg-stone-50/70 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                         <th className="py-3 px-5">Acción / Funcionalidad</th>
-                        <th className="py-3 px-4 text-[#19377B]">Administrador</th>
+                        <th className="py-3 px-4 text-amber-800">Administrador</th>
                         <th className="py-3 px-4 text-teal-800">Operador</th>
-                        <th className="py-3 px-5 text-slate-700">Solo Consulta</th>
+                        <th className="py-3 px-5 text-zinc-700">Solo Consulta</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2620,12 +2620,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               <section className="bg-white rounded-2xl border border-slate-200/90 p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
-                    <Lock className="w-5 h-5 text-[#19377B] shrink-0 mt-0.5" />
+                    <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">
+                      <h3 className="text-sm font-bold text-zinc-900">
                         Modo Estricto por Lista Autorizada
                       </h3>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      <p className="text-xs text-zinc-600 mt-1 leading-relaxed">
                         Activo: solo ingresan correos registrados. Desactivado: correos no listados entran en <strong>Solo Consulta</strong>.
                       </p>
                     </div>
@@ -2658,7 +2658,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       }
                     }}
                     className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
-                      policy.strictMode ? 'bg-[#1E60A8]' : 'bg-slate-300'
+                      policy.strictMode ? 'bg-amber-700' : 'bg-stone-300'
                     }`}
                   >
                     <span
@@ -2696,12 +2696,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               <section className="bg-white rounded-2xl border border-slate-200/90 p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <Server className="w-5 h-5 text-[#1E60A8] shrink-0 mt-0.5" />
+                    <Server className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">
+                      <h3 className="text-sm font-bold text-zinc-900">
                         Conexión Activa con Firebase y Google Cloud
                       </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <p className="text-xs text-zinc-500 mt-0.5">
                         Entorno Firestore y enlace compartido de la plataforma.
                       </p>
                     </div>
@@ -2711,7 +2711,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     type="button"
                     onClick={handleSyncClick}
                     disabled={isSaving}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-60 rounded-xl transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 rounded-xl transition-colors shrink-0 cursor-pointer"
                   >
                     {isSaving ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2764,14 +2764,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                 {/* Shareable App URL */}
                 {shareableAppUrl && (
-                  <div className="p-4 rounded-xl bg-[#F5F8FC] border border-blue-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Link2 className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                      <Link2 className="w-4 h-4 text-amber-700 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-[#132B63]">
-                          Enlace para compartir la Suite con tu equipo
+                        <div className="text-[11px] font-bold text-zinc-900">
+                          Enlace para compartir Premex 360 con tu equipo
                         </div>
-                        <div className="font-mono text-[11px] text-slate-600 truncate">
+                        <div className="font-mono text-[11px] text-zinc-600 truncate">
                           {shareableAppUrl}
                         </div>
                       </div>
@@ -2783,7 +2783,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         setCopiedShareUrl(true);
                         setTimeout(() => setCopiedShareUrl(false), 2000);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#132B63] bg-white hover:bg-blue-50 border border-blue-200 rounded-lg shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg shrink-0 cursor-pointer"
                     >
                       {copiedShareUrl ? (
                         <>
@@ -2792,7 +2792,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-[#1E60A8]" />
+                          <Copy className="w-3.5 h-3.5 text-amber-700" />
                           <span>Copiar Enlace</span>
                         </>
                       )}
@@ -2802,7 +2802,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                 {/* Per-Module Firestore Sync Matrix */}
                 <div className="pt-2">
-                  <div className="text-xs font-bold text-slate-800 mb-2.5">
+                  <div className="text-xs font-bold text-zinc-800 mb-2.5">
                     Estado en Firestore de las Bases de Datos de Sociedades por Módulo
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
@@ -2815,7 +2815,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       return (
                         <div
                           key={modId}
-                          className="p-3 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2"
+                          className="p-3 rounded-xl border border-stone-200/80 flex items-center justify-between gap-2"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <ModuleEmblem
@@ -2823,10 +2823,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               className="w-6 h-6 shrink-0"
                             />
                             <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 truncate">
+                              <div className="font-semibold text-zinc-900 truncate">
                                 {meta.shortName}
                               </div>
-                              <div className="text-[10px] text-slate-500 tabular-nums">
+                              <div className="text-[10px] text-zinc-500 tabular-nums">
                                 {count} soc. ·{' '}
                                 {sync.status === 'saved'
                                   ? 'Sincronizado'
@@ -2844,7 +2844,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               setSelectedDbModule(modId);
                               setActiveTab('empresas_modulos');
                             }}
-                            className="text-[11px] font-semibold text-[#1E60A8] hover:underline shrink-0 cursor-pointer"
+                            className="text-[11px] font-semibold text-amber-700 hover:underline shrink-0 cursor-pointer"
                           >
                             Ver BD
                           </button>
@@ -2862,17 +2862,17 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
       {/* Add / Edit User Permission Modal */}
       {isEditorOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-zinc-900/55 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setIsEditorOpen(false)}
         >
           <form
             onSubmit={handleSubmitForm}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+            className="bg-white rounded-2xl border border-stone-200 max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
           >
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-stone-100 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-[#132B63]">
+                <h3 className="text-base font-bold text-zinc-900">
                   {isEditingExisting
                     ? 'Editar Permisos de Usuario'
                     : 'Asignar Permisos por Correo'}
@@ -2909,12 +2909,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     value={formEmail}
                     onChange={(e) => setFormEmail(e.target.value)}
                     placeholder="nombre.apellido@premexcorp.com"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs disabled:bg-slate-100 disabled:text-slate-500 focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono text-xs disabled:bg-stone-100 disabled:text-zinc-500 focus:outline-hidden focus:border-amber-700"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-zinc-700 mb-1">
                     Nombre Completo / Cargo
                   </label>
                   <input
@@ -2922,7 +2922,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder="Ej. María Gómez — Analista Contable"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs focus:outline-hidden focus:border-amber-700"
                   />
                 </div>
               </div>
@@ -2930,10 +2930,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               {/* User Functional Profile Type */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <label className="font-semibold text-slate-700">
+                  <label className="font-semibold text-zinc-700">
                     Tipo de Usuario / Perfil Funcional *
                   </label>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-zinc-500">
                     Preconfigura el rol y los paneles sugeridos
                   </span>
                 </div>
@@ -2950,13 +2950,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         onClick={() => handleSelectUserType(typeId)}
                         className={`text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           selected
-                            ? 'border-[#1E60A8] bg-[#1E60A8]/8 ring-1 ring-[#1E60A8]/30'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
+                            ? 'border-amber-700 bg-amber-50/70 ring-1 ring-amber-600/30'
+                            : 'border-stone-200 hover:border-stone-300 bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-bold text-slate-900">{meta.label}</span>
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#1E60A8]">
+                          <span className="font-bold text-zinc-900">{meta.label}</span>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-800">
                             {ROLE_METADATA[meta.recommendedRole].shortLabel}
                           </span>
                         </div>
@@ -3013,14 +3013,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         }}
                         className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           selected
-                            ? 'border-[#1E60A8] bg-[#1E60A8]/8 ring-1 ring-[#1E60A8]/30'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
+                            ? 'border-amber-700 bg-amber-50/70 ring-1 ring-amber-600/30'
+                            : 'border-stone-200 hover:border-stone-300 bg-white'
                         }`}
                       >
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold text-zinc-900">
                           {ROLE_METADATA[role].label}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-1 leading-snug">
+                        <div className="text-[11px] text-zinc-500 mt-1 leading-snug">
                           {role === 'admin'
                             ? 'Control total de módulos, BD de empresas y permisos.'
                             : role === 'operador'
@@ -3036,11 +3036,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               {/* Step 1: Enable Modules */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="font-semibold text-slate-700">
+                  <label className="font-semibold text-zinc-700">
                     1. Módulos Habilitados para este Correo
                   </label>
                   {formRole === 'admin' && (
-                    <span className="text-[11px] text-[#1E60A8] font-medium">
+                    <span className="text-[11px] text-amber-800 font-medium">
                       Administradores acceden a todos los módulos y a todas las sociedades
                     </span>
                   )}
@@ -3058,10 +3058,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         key={modId}
                         className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-colors ${
                           formRole === 'admin'
-                            ? 'bg-slate-50 border-slate-200 cursor-default'
+                            ? 'bg-stone-50 border-stone-200 cursor-default'
                             : checked
-                            ? 'bg-[#1E60A8]/6 border-[#1E60A8]/45 cursor-pointer'
-                            : 'bg-white border-slate-200 hover:bg-slate-50 cursor-pointer'
+                            ? 'bg-amber-50/70 border-amber-600/45 cursor-pointer'
+                            : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
                         }`}
                       >
                         <input
@@ -3069,14 +3069,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           checked={checked}
                           disabled={formRole === 'admin'}
                           onChange={() => handleToggleModule(modId)}
-                          className="rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                          className="rounded border-stone-300 text-amber-700 focus:ring-amber-600"
                         />
                         <ModuleEmblem moduleId={modId} className="w-7 h-7 shrink-0" />
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">
+                          <div className="font-semibold text-zinc-900 truncate">
                             {meta.shortName}
                           </div>
-                          <div className="text-[10px] text-slate-500 tabular-nums">
+                          <div className="text-[10px] text-zinc-500 tabular-nums">
                             {dbCount} soc. en BD · {meta.status}
                           </div>
                         </div>
@@ -3087,13 +3087,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                 {/* Granular Viáticos Lateral Panels Selector */}
                 {(formRole === 'admin' || formModules.includes('viaticos')) && (
-                  <div className="mt-3 p-4 rounded-2xl border border-[#1E60A8]/25 bg-sky-50/45 space-y-2.5">
+                  <div className="mt-3 p-4 rounded-2xl border border-amber-200 bg-stone-50/70 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="text-xs font-bold text-[#132B63]">
+                        <div className="text-xs font-bold text-zinc-900">
                           Opciones / Paneles Laterales visibles en Liquidación de Viáticos
                         </div>
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-[11px] text-zinc-600">
                           Elige exactamente qué pestañas del menú lateral verá este usuario al ingresar a Viáticos.
                         </div>
                       </div>
@@ -3102,11 +3102,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           <button
                             type="button"
                             onClick={() => setFormViaticosPanels([...ALL_VIATICOS_PANELS])}
-                            className="font-semibold text-[#1E60A8] hover:underline cursor-pointer"
+                            className="font-semibold text-amber-800 hover:underline cursor-pointer"
                           >
                             Todas
                           </button>
-                          <span className="text-slate-300">|</span>
+                          <span className="text-stone-300">|</span>
                           <button
                             type="button"
                             onClick={() =>
@@ -3117,7 +3117,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                 'correos',
                               ])
                             }
-                            className="font-semibold text-slate-700 hover:underline cursor-pointer"
+                            className="font-semibold text-zinc-700 hover:underline cursor-pointer"
                           >
                             Perfil Contabilidad
                           </button>
@@ -3135,10 +3135,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                             key={panelId}
                             className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
                               formRole === 'admin'
-                                ? 'bg-white/70 border-slate-200 cursor-default'
+                                ? 'bg-white/70 border-stone-200 cursor-default'
                                 : isChecked
-                                ? 'bg-white border-[#1E60A8]/50 shadow-2xs cursor-pointer'
-                                : 'bg-white/60 border-slate-200 hover:bg-white cursor-pointer'
+                                ? 'bg-white border-amber-600/50 shadow-2xs cursor-pointer'
+                                : 'bg-white/60 border-stone-200 hover:bg-white cursor-pointer'
                             }`}
                           >
                             <input
@@ -3146,7 +3146,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               checked={isChecked}
                               disabled={formRole === 'admin'}
                               onChange={() => handleToggleViaticosPanel(panelId)}
-                              className="mt-0.5 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                              className="mt-0.5 rounded border-stone-300 text-amber-700 focus:ring-amber-600"
                             />
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-900 leading-tight">
@@ -3162,20 +3162,20 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     </div>
 
                     {/* Employee Assignment from Empleados Catalog (No forced principal) */}
-                    <div className="pt-3 mt-2 border-t border-[#1E60A8]/15 space-y-2.5">
+                    <div className="pt-3 mt-2 border-t border-stone-200 space-y-2.5">
                       <div>
-                        <div className="text-xs font-bold text-[#132B63]">
+                        <div className="text-xs font-bold text-zinc-900">
                           Empleados asignados para liquidar (BD Empleados)
                         </div>
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-[11px] text-zinc-600">
                           Selecciona únicamente los empleados del listado oficial que este usuario podrá elegir en <strong>Nombre / Liquidador</strong> (sin empleado principal sugerido).
                         </div>
                       </div>
 
                       {/* Multi-Employee Assignment Checklist for Liquidaciones */}
-                      <div className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                      <div className="p-2.5 rounded-xl bg-white border border-stone-200 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[11px] font-bold text-[#132B63]">
+                          <div className="text-[11px] font-bold text-zinc-900">
                             Asignados ({formAssignedEmployees.length})
                           </div>
                           <div className="flex items-center gap-2">
@@ -3192,13 +3192,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         </div>
 
                         <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={employeeAssignSearch}
                             onChange={(e) => setEmployeeAssignSearch(e.target.value)}
                             placeholder="Buscar empleado en BD Empleados por nombre o centro de costo..."
-                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:outline-hidden focus:border-[#1E60A8]"
+                            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-xs focus:bg-white focus:outline-hidden focus:border-amber-700"
                           />
                         </div>
 
@@ -3222,8 +3222,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                   key={emp.id}
                                   className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] cursor-pointer transition-colors ${
                                     isChecked
-                                      ? 'bg-[#1E60A8]/8 border-[#1E60A8]/40 text-[#132B63]'
-                                      : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100/70'
+                                      ? 'bg-amber-50/70 border-amber-600/40 text-zinc-900'
+                                      : 'bg-stone-50/70 border-stone-200 text-zinc-700 hover:bg-stone-100/70'
                                   }`}
                                 >
                                   <input
@@ -3236,11 +3236,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                           : [...prev, upperName]
                                       );
                                     }}
-                                    className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-amber-700"
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                                    <div className="text-[10px] text-slate-500 truncate">
+                                    <div className="text-[10px] text-zinc-500 truncate">
                                       {emp.centroCosto || 'Sin C.C.'}
                                     </div>
                                   </div>
@@ -3253,7 +3253,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       {/* Optional Cost Center Override */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
                             Centro de Costo (Opcional / Hereda del empleado)
                           </label>
                           <select
@@ -3270,7 +3270,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                 setFormOdooAnalyticDistribution(ccEntry.analyticDistribution);
                               }
                             }}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-hidden focus:border-[#1E60A8]"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs focus:outline-hidden focus:border-amber-700"
                           >
                             <option value="">-- Heredar de cada empleado --</option>
                             {resolvedOdooCatalogs.costCenters
@@ -3284,7 +3284,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
                             C.C. Interno Odoo (`analytic_distribution`)
                           </label>
                           <input
@@ -3294,7 +3294,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               setFormOdooAnalyticDistribution(e.target.value)
                             }
                             placeholder='Opcional: {"520": 100.0}'
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono focus:outline-hidden focus:border-amber-700"
                           />
                         </div>
                       </div>
@@ -3306,8 +3306,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               {/* Step 2: Independent Per-Module Company Access */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="font-semibold text-slate-700 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <label className="font-semibold text-zinc-700 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-amber-700" />
                     <span>2. Sociedades Permitidas por Módulo</span>
                   </label>
                 </div>
@@ -3346,8 +3346,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                             }}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                               isActiveTab
-                                ? 'bg-white text-[#132B63] shadow-2xs ring-1 ring-[#1E60A8]/30'
-                                : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
+                                ? 'bg-white text-zinc-900 shadow-2xs ring-1 ring-amber-600/35'
+                                : 'text-zinc-600 hover:bg-white/60 hover:text-zinc-900'
                             }`}
                           >
                             <ModuleEmblem moduleId={modId} className="w-4 h-4 shrink-0" />
@@ -3357,8 +3357,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                 missingCompanies
                                   ? 'text-rose-600 font-bold'
                                   : rule.scope === 'selected'
-                                  ? 'text-[#1E60A8]'
-                                  : 'text-slate-400'
+                                  ? 'text-amber-700'
+                                  : 'text-zinc-400'
                               }`}
                             >
                               {rule.scope === 'all'
@@ -3373,18 +3373,18 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     {/* Selected Module's Company Picker */}
                     <div className="p-4 space-y-3 bg-white">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-[11px] text-zinc-600">
                           Configurando alcance para{' '}
-                          <strong className="text-[#132B63]">
+                          <strong className="text-zinc-900">
                             {MODULE_COMPANY_DB_META[effectiveActiveConfigModule].name}
                           </strong>{' '}
-                          <span className="font-mono text-[10px] text-slate-400">
+                          <span className="font-mono text-[10px] text-zinc-400">
                             (/{MODULE_COMPANY_DB_META[effectiveActiveConfigModule].firestorePath})
                           </span>
                         </div>
                       </div>
 
-                      <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 w-full">
+                      <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full">
                         <button
                           type="button"
                           onClick={() =>
@@ -3392,8 +3392,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           }
                           className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                             activeModuleRule.scope === 'all'
-                              ? 'bg-white text-[#19377B] shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white text-zinc-900 shadow-2xs'
+                              : 'text-zinc-600 hover:text-zinc-900'
                           }`}
                         >
                           Todas las de{' '}
@@ -3412,8 +3412,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                           }
                           className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                             activeModuleRule.scope === 'selected'
-                              ? 'bg-white text-[#19377B] shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white text-zinc-900 shadow-2xs'
+                              : 'text-zinc-600 hover:text-zinc-900'
                           }`}
                         >
                           Solo sociedades seleccionadas ({activeModuleRule.companies.length})
@@ -3424,13 +3424,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         <div className="space-y-3 pt-1">
                           <div className="flex flex-col sm:flex-row gap-2">
                             <div className="relative flex-1">
-                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                               <input
                                 type="text"
                                 value={companySearch}
                                 onChange={(e) => setCompanySearch(e.target.value)}
                                 placeholder={`Filtrar sociedades de ${MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName}...`}
-                                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                                className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 focus:bg-white border border-stone-200 rounded-lg focus:outline-hidden focus:border-amber-700"
                               />
                             </div>
                             <div className="flex gap-1.5">
@@ -3445,7 +3445,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                   }
                                 }}
                                 placeholder={`Nueva en BD ${MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName}...`}
-                                className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg w-44 focus:outline-hidden focus:border-[#1E60A8]"
+                                className="px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-lg w-44 focus:outline-hidden focus:border-amber-700"
                               />
                               <button
                                 type="button"
@@ -3453,17 +3453,17 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                   isQuickAddingCompany || !quickAddCompanyInput.trim()
                                 }
                                 onClick={() => void handleQuickAddCompanyToModuleDb()}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-[#19377B] bg-white hover:bg-slate-100 disabled:opacity-50 border border-slate-300 rounded-lg cursor-pointer whitespace-nowrap"
+                                className="px-2.5 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-100 disabled:opacity-50 border border-stone-300 rounded-lg cursor-pointer whitespace-nowrap"
                               >
                                 {isQuickAddingCompany ? 'Añadiendo...' : '+ Añadir a BD'}
                               </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <div className="flex items-center justify-between text-[11px] text-zinc-500">
                             <span>
                               Sociedades en{' '}
-                              <strong className="text-slate-700">
+                              <strong className="text-zinc-700">
                                 {MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName}
                               </strong>
                             </span>
@@ -3471,14 +3471,14 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               <button
                                 type="button"
                                 onClick={handleSelectAllCompaniesInActiveModule}
-                                className="text-[#1E60A8] font-semibold hover:underline cursor-pointer"
+                                className="text-amber-700 font-semibold hover:underline cursor-pointer"
                               >
                                 Marcar todas
                               </button>
                               <button
                                 type="button"
                                 onClick={handleClearCompaniesInActiveModule}
-                                className="text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                                className="text-zinc-500 hover:text-zinc-800 hover:underline cursor-pointer"
                               >
                                 Limpiar
                               </button>
@@ -3487,7 +3487,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
                           <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
                             {activeModuleCompanyOptions.length === 0 ? (
-                              <div className="col-span-2 py-4 text-center text-slate-400">
+                              <div className="col-span-2 py-4 text-center text-zinc-400">
                                 No se encontraron sociedades en la BD de este módulo. Usa
                                 &ldquo;+ Añadir a BD&rdquo; para crear una.
                               </div>
@@ -3503,8 +3503,8 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                     key={opt.id}
                                     className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
                                       checked
-                                        ? 'bg-[#1E60A8]/8 border-[#1E60A8]/40 text-[#132B63] font-semibold'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        ? 'bg-amber-50/70 border-amber-600/40 text-zinc-900 font-semibold'
+                                        : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50'
                                     }`}
                                   >
                                     <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer py-0.5">
@@ -3514,11 +3514,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                         onChange={() =>
                                           handleToggleCompanyForActiveModule(opt.nombre)
                                         }
-                                        className="rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                                        className="rounded border-stone-300 text-amber-700 focus:ring-amber-600"
                                       />
                                       <span className="truncate flex-1">{opt.nombre}</span>
                                       {(opt.codigo || opt.pais) && (
-                                        <span className="text-[10px] font-normal text-slate-400 shrink-0 font-mono">
+                                        <span className="text-[10px] font-normal text-zinc-400 shrink-0 font-mono">
                                           {opt.codigo || opt.pais}
                                         </span>
                                       )}
@@ -3529,7 +3529,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                       onClick={() => void handleQuickRemoveCompanyFromModuleDb(opt)}
                                       title={`Quitar "${opt.nombre}" de la BD de ${MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName}`}
                                       aria-label={`Quitar ${opt.nombre}`}
-                                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer shrink-0 disabled:opacity-40"
+                                      className="p-1 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer shrink-0 disabled:opacity-40"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -3548,7 +3548,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               {/* Status & Notes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-zinc-700 mb-1">
                     Notas Administrativas (Opcional)
                   </label>
                   <input
@@ -3556,7 +3556,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                     value={formNotes}
                     onChange={(e) => setFormNotes(e.target.value)}
                     placeholder="Ej. Acceso temporal cierre Q3"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs focus:outline-hidden focus:border-amber-700"
                   />
                 </div>
 
@@ -3567,9 +3567,9 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       checked={isEditingSuperAdmin ? true : formActive}
                       disabled={isEditingSuperAdmin}
                       onChange={(e) => setFormActive(e.target.checked)}
-                      className="rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                      className="rounded border-stone-300 text-amber-700 focus:ring-amber-600"
                     />
-                    <span className="font-semibold text-slate-700">
+                    <span className="font-semibold text-zinc-700">
                       Acceso habilitado (activo)
                     </span>
                   </label>
@@ -3577,18 +3577,18 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 bg-stone-50 border-t border-stone-200/80 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsEditorOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:bg-stone-200/60 rounded-xl cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-60 rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 rounded-xl cursor-pointer"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

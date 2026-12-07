@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  Bot,
   Check,
   CheckCircle2,
   Code2,
@@ -25,6 +26,7 @@ import {
   Trash2,
   Upload,
   Users,
+  Workflow,
   X,
 } from 'lucide-react';
 import {
@@ -43,10 +45,12 @@ import {
 } from '../../types';
 import {
   applyExtractedInvoiceToTransaction,
+  buildN8nPendingContextPayload,
   buildSapBotDispatchPackage,
   detectIsForeignExpense,
   detectPendingVendorCandidates,
   downloadClaraImportTemplate,
+  downloadN8nPendingContextJson,
   downloadSapBotPackageJson,
   downloadSapBotPackageTxt,
   downloadWmPendingForPythonJson,
@@ -58,15 +62,19 @@ import {
   findBestTxForExtractedInvoice,
   findMatchingVendor,
   formatClaraMoney,
+  mergeN8nReconciliationPayload,
   normalizeTextKey,
+  parseClaraN8nPayload,
   parseClaraPythonPayload,
   parseClaraSpreadsheetFile,
   parseWorkManagerSpreadsheetFile,
   reconcileClaraState,
 } from '../../utils/clara';
 import {
+  ackN8nQueuedBatch,
   dispatchSapPackageToLocalAgent,
   extractClaraInvoiceFile,
+  fetchN8nQueuedBatches,
   LocalAgentHealthResponse,
   openLocalAgentSession,
   pingLocalAgent,
@@ -74,12 +82,18 @@ import {
   runLocalAgentClaraExtract,
   runLocalAgentWmCheck,
   ServerConnectivityProbeResult,
+  StagedN8nIngestBatch,
 } from '../../services/claraAi';
 import {
   AgentDownloadKey,
   downloadAgentTemplateFile,
   getAgentTemplateSpec,
 } from '../../utils/claraAgentTemplates';
+import {
+  CLARA_N8N_AGENT_PROMPT,
+  CLARA_N8N_JSON_SCHEMA_EXAMPLE,
+  CLARA_N8N_WORKFLOW_GUIDE,
+} from '../../utils/claraN8nPrompt';
 import { ClaraSidebar } from './ClaraSidebar';
 import { ClaraHeader } from './ClaraHeader';
 
@@ -187,12 +201,22 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
   const [selectedPythonKey, setSelectedPythonKey] = useState<AgentDownloadKey>('python_agent_py');
   const [copiedPythonCode, setCopiedPythonCode] = useState(false);
 
+  // Agente n8n Hub, Webhook Queue & Official Prompt Modal
+  const [showN8nModal, setShowN8nModal] = useState(false);
+  const [n8nModalTab, setN8nModalTab] = useState<'ingesta' | 'prompt' | 'esquema'>('ingesta');
+  const [n8nQueueBatches, setN8nQueueBatches] = useState<StagedN8nIngestBatch[]>([]);
+  const [n8nSecretConfigured, setN8nSecretConfigured] = useState(false);
+  const [n8nLoadingQueue, setN8nLoadingQueue] = useState(false);
+  const [n8nRawJsonInput, setN8nRawJsonInput] = useState('');
+  const [n8nCopiedKey, setN8nCopiedKey] = useState<'prompt' | 'url' | 'schema' | 'context' | 'guide' | null>(null);
+
   const claraFileInputRef = useRef<HTMLInputElement>(null);
   const wmFileInputRef = useRef<HTMLInputElement>(null);
   const batchInvoicesInputRef = useRef<HTMLInputElement>(null);
   const singleInvoiceInputRef = useRef<HTMLInputElement>(null);
   const sapResultsInputRef = useRef<HTMLInputElement>(null);
   const pythonJsonInputRef = useRef<HTMLInputElement>(null);
+  const n8nJsonFileInputRef = useRef<HTMLInputElement>(null);
 
   const actorName = permissions.displayName || currentUser?.email || 'Usuario Premex';
 
@@ -897,6 +921,179 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
     });
   };
 
+  // Agente n8n Queue, Ingestion, Merge & Prompt Handlers
+  const n8nWebhookUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/clara/n8n-ingest`
+      : '/api/clara/n8n-ingest';
+
+  const loadN8nQueue = async (silent = false) => {
+    if (!silent) setN8nLoadingQueue(true);
+    try {
+      const res = await fetchN8nQueuedBatches();
+      setN8nQueueBatches(res.batches);
+      setN8nSecretConfigured(res.secretConfigured);
+    } catch (err: any) {
+      if (!silent) {
+        setBannerFeedback({
+          type: 'error',
+          text: err?.message || 'No se pudo consultar la cola Webhook de n8n.',
+        });
+      }
+    } finally {
+      if (!silent) setN8nLoadingQueue(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadN8nQueue(true);
+  }, []);
+
+  useEffect(() => {
+    if (showN8nModal || activeTab === 'conectores') {
+      void loadN8nQueue(true);
+    }
+  }, [showN8nModal, activeTab]);
+
+  const n8nPreview = useMemo(() => {
+    if (!n8nRawJsonInput.trim()) return null;
+    try {
+      const parsed = parseClaraN8nPayload(n8nRawJsonInput, {
+        defaultSociedad: moduleCompanies[0]?.nombre || 'PREMEX',
+        detectExteriorAuto: data.connectorConfig.detectarExteriorAutomatico,
+      });
+      const totalItems =
+        parsed.transactions.length +
+        parsed.workManagerInvoices.length +
+        parsed.wmResults.length +
+        parsed.vendors.length;
+      return {
+        valid: totalItems > 0,
+        parsed,
+        totalItems,
+      };
+    } catch {
+      return {
+        valid: false,
+        parsed: null,
+        totalItems: 0,
+      };
+    }
+  }, [n8nRawJsonInput, moduleCompanies, data.connectorConfig.detectarExteriorAutomatico]);
+
+  const handleApplyN8nPayload = async (
+    rawPayload: unknown,
+    sourceLabel: string,
+    stagedBatchId?: string
+  ) => {
+    try {
+      const parsed = parseClaraN8nPayload(rawPayload, {
+        defaultSociedad: moduleCompanies[0]?.nombre || 'PREMEX',
+        detectExteriorAuto: data.connectorConfig.detectarExteriorAutomatico,
+      });
+
+      const totalParsed =
+        parsed.transactions.length +
+        parsed.workManagerInvoices.length +
+        parsed.wmResults.length +
+        parsed.vendors.length;
+
+      if (totalParsed === 0) {
+        setBannerFeedback({
+          type: 'error',
+          text: 'El payload de n8n no contiene movimientos (transactions[]), facturas WM ni terceros válidos.',
+        });
+        return;
+      }
+
+      let summaryResult: ReturnType<typeof mergeN8nReconciliationPayload>['summary'] | null = null;
+
+      onUpdateData((prev) => {
+        const { nextData, summary } = mergeN8nReconciliationPayload({
+          current: prev,
+          parsed,
+        });
+        summaryResult = summary;
+
+        const newLog: ClaraBatchExportLog = {
+          id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          createdAtIso: new Date().toISOString(),
+          createdBy: actorName,
+          erp: summary.addedWmInvoices > 0 && summary.addedTxs === 0 ? 'WorkManager' : 'Clara',
+          tipo: summary.addedWmInvoices > 0 && summary.addedTxs === 0 ? 'rpa_wm' : 'rpa_clara',
+          cantidadRegistros:
+            summary.addedTxs +
+            summary.updatedTxs +
+            summary.addedWmInvoices +
+            summary.wmUpdatesApplied,
+          totalMonto: parsed.transactions.reduce((s, t) => s + (Number(t.valor) || 0), 0),
+          moneda: parsed.transactions[0]?.moneda || 'COP',
+          archivoNombre: sourceLabel,
+          estado: 'ok',
+          detalle: `Agente n8n: +${summary.addedTxs} nuevos, ${summary.updatedTxs} actualizados, +${summary.addedWmInvoices} facturas WM, ${summary.cuadreOkCount} con cuadre OK.`,
+        };
+
+        return {
+          ...nextData,
+          batchLogs: [newLog, ...nextData.batchLogs].slice(0, 180),
+        };
+      }, true);
+
+      if (stagedBatchId) {
+        await ackN8nQueuedBatch(stagedBatchId).catch(() => {});
+        setN8nQueueBatches((prev) => prev.filter((b) => b.batchId !== stagedBatchId));
+      } else {
+        setN8nRawJsonInput('');
+      }
+
+      if (summaryResult) {
+        const s = summaryResult as ReturnType<typeof mergeN8nReconciliationPayload>['summary'];
+        setBannerFeedback({
+          type: 'ok',
+          text: `Ingesta n8n conciliada (${sourceLabel}): +${s.addedTxs} movimientos nuevos, ${s.updatedTxs} enriquecidos, +${s.addedWmInvoices} facturas WM, ${s.addedVendors} terceros, ${s.readySapCount} listos para Bot SAP.`,
+        });
+      }
+    } catch (err: any) {
+      setBannerFeedback({
+        type: 'error',
+        text: err?.message || 'Error procesando el JSON del Agente n8n.',
+      });
+    }
+  };
+
+  const handleImportN8nFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setN8nRawJsonInput(text);
+      await handleApplyN8nPayload(text, file.name);
+    } catch {
+      setBannerFeedback({
+        type: 'error',
+        text: 'No se pudo leer el archivo JSON de n8n.',
+      });
+    }
+  };
+
+  const handleCopyN8nText = async (
+    key: 'prompt' | 'url' | 'schema' | 'context' | 'guide',
+    text: string
+  ) => {
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    setN8nCopiedKey(key);
+    setTimeout(() => setN8nCopiedKey((cur) => (cur === key ? null : cur)), 2200);
+  };
+
+  const handleDownloadN8nContext = () => {
+    const res = downloadN8nPendingContextJson(data, scopedTransactions);
+    setBannerFeedback({
+      type: 'ok',
+      text: `Contexto descargado (${res.fileName}) con ${res.count} gasto(s) pendientes, reglas de CECO y catálogo de terceros para n8n.`,
+    });
+  };
+
   // SAP Bot Dispatch Builders & Exporters
   const readySapTxs = useMemo(() => {
     return scopedTransactions.filter((t) => {
@@ -1158,7 +1355,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex font-sans antialiased">
+    <div className="min-h-screen bg-[#F6F7F5] text-zinc-900 flex font-sans antialiased">
       <ClaraSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -1248,6 +1445,13 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
           className="hidden"
           onChange={handleImportPythonJson}
         />
+        <input
+          ref={n8nJsonFileInputRef}
+          type="file"
+          accept=".json,application/json,.txt"
+          className="hidden"
+          onChange={handleImportN8nFile}
+        />
 
         <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-5 pb-16">
           {bannerFeedback && (
@@ -1281,30 +1485,30 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar comercio, NIT, factura, titular o ID Clara..."
-                  className="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full pl-9 pr-8 py-2 bg-white border border-stone-200 rounded-xl text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-violet-600/25 focus:border-violet-600"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2 text-xs text-zinc-500">
                 <span className="font-medium">
                   Modo activo:{' '}
-                  <strong className="text-slate-800">
+                  <strong className="text-zinc-800">
                     {agentHealth?.ok ? 'Agente Local Playwright + IA' : 'Web Híbrido + Gemini IA'}
                   </strong>
                 </span>
                 <button
                   type="button"
                   onClick={() => setActiveTab('conectores')}
-                  className="text-[#1E60A8] hover:underline font-semibold cursor-pointer"
+                  className="text-violet-700 hover:underline font-semibold cursor-pointer"
                 >
                   Configurar conectores
                 </button>
@@ -1332,8 +1536,8 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   </div>
                 </button>
                 <div className="p-4">
-                  <div className="text-xs font-medium text-slate-500">Con Factura IA Leída</div>
-                  <div className="mt-1 text-2xl font-bold text-[#19377B] tabular-nums">
+                  <div className="text-xs font-medium text-zinc-500">Con Factura IA Leída</div>
+                  <div className="mt-1 text-2xl font-bold text-violet-700 tabular-nums">
                     {metrics.withInvoice}
                   </div>
                 </div>
@@ -1341,10 +1545,10 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   type="button"
                   onClick={() => setStatusFilter('CUADRA')}
                   className={`p-4 text-left transition-colors cursor-pointer ${
-                    statusFilter === 'CUADRA' ? 'bg-emerald-50/60' : 'hover:bg-slate-50/40'
+                    statusFilter === 'CUADRA' ? 'bg-emerald-50/60' : 'hover:bg-stone-50/60'
                   }`}
                 >
-                  <div className="text-xs font-medium text-slate-500">Cuadre OK (Clara = Factura)</div>
+                  <div className="text-xs font-medium text-zinc-500">Cuadre OK (Clara = Factura)</div>
                   <div className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
                     {metrics.cuadreOk}
                   </div>
@@ -1353,10 +1557,10 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   type="button"
                   onClick={() => setStatusFilter('ALERTA')}
                   className={`p-4 text-left transition-colors cursor-pointer ${
-                    statusFilter === 'ALERTA' ? 'bg-amber-50/60' : 'hover:bg-slate-50/40'
+                    statusFilter === 'ALERTA' ? 'bg-amber-50/60' : 'hover:bg-stone-50/60'
                   }`}
                 >
-                  <div className="text-xs font-medium text-slate-500">Diferencias / Inconsistencias</div>
+                  <div className="text-xs font-medium text-zinc-500">Diferencias / Inconsistencias</div>
                   <div className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
                     {metrics.alerts}
                   </div>
@@ -1364,15 +1568,15 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               </div>
 
               {/* Action & AI Batch Extraction Panel */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 lg:p-5 space-y-4">
+              <div className="bg-white rounded-xl border border-stone-200 p-4 lg:p-5 space-y-4">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#1E60A8]" />
+                    <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-violet-700" />
                       <span>Motor de Extracción Clara y Lectura Inteligente de Facturas</span>
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Importa movimientos de Clara (Excel/CSV o vía Agente RPA) y carga múltiples fotos o PDFs de facturas para extraer número, CUFE, NIT, subtotal, IVA y cuadre automático.
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Importa Clara (Excel/CSV o RPA) y sube facturas para lectura y cuadre automático.
                     </p>
                   </div>
 
@@ -1381,9 +1585,9 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!permissions.canOperate}
                       onClick={() => claraFileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
                     >
-                      <Upload className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Upload className="w-3.5 h-3.5 text-violet-700" />
                       <span>Importar Excel Clara</span>
                     </button>
 
@@ -1391,7 +1595,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!permissions.canOperate}
                       onClick={() => pythonJsonInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
                       title="Importar JSON generado por clara_wm_standalone.py"
                     >
                       <FileJson className="w-3.5 h-3.5 text-amber-600" />
@@ -1401,10 +1605,28 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPythonKitModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-900 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl transition-colors cursor-pointer"
                     >
-                      <Code2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Code2 className="w-3.5 h-3.5 text-violet-700" />
                       <span>Programar / Kit Python</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setN8nModalTab('ingesta');
+                        setShowN8nModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer"
+                      title="Configurar e ingresar información descargada por Agente n8n + Prompt oficial"
+                    >
+                      <Workflow className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Agente n8n</span>
+                      {n8nQueueBatches.length > 0 && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-600 text-white rounded-md tabular-nums">
+                          {n8nQueueBatches.length}
+                        </span>
+                      )}
                     </button>
 
                     <button
@@ -1421,9 +1643,9 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         }
                         void handleAgentExtractClaraRows();
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
                     >
-                      <Cpu className="w-3.5 h-3.5 text-indigo-600" />
+                      <Cpu className="w-3.5 h-3.5 text-violet-700" />
                       <span>Leer Clara vía Agente</span>
                     </button>
 
@@ -1431,7 +1653,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!permissions.canOperate}
                       onClick={() => setShowAddTxModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl transition-colors cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Nuevo Gasto</span>
@@ -1440,9 +1662,9 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                 </div>
 
                 {/* Multi-file Invoice AI Dropzone Strip */}
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-[#1E60A8]/10 text-[#1E60A8] flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
                       {isScanningInvoices ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
@@ -1450,12 +1672,12 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800">
+                      <div className="text-xs font-bold text-zinc-800">
                         {scanProgress
                           ? `Analizando con Gemini IA (${scanProgress.current}/${scanProgress.total}): ${scanProgress.file}`
                           : 'Lector Masivo de Facturas IA (JPG, PNG, WebP o PDF)'}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-zinc-500">
                         {batchTargetTxId === 'AUTO'
                           ? 'Auto-empareja cada factura contra movimientos Clara existentes (por monto, NIT o nombre) o crea una fila nueva.'
                           : 'Adjuntará la factura escaneada directamente al movimiento seleccionado.'}
@@ -1468,7 +1690,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       aria-label="Destino de factura IA"
                       value={batchTargetTxId}
                       onChange={(e) => setBatchTargetTxId(e.target.value)}
-                      className="max-w-[220px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-700"
+                      className="max-w-[220px] px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-lg text-zinc-700"
                     >
                       <option value="AUTO">Auto-emparejar movimientos</option>
                       {scopedTransactions.map((t) => (
@@ -1482,7 +1704,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!permissions.canOperate || isScanningInvoices}
                       onClick={() => batchInvoicesInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl transition-colors cursor-pointer disabled:opacity-45"
                     >
                       {isScanningInvoices ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1554,7 +1776,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                               <td className="py-3 px-3.5 whitespace-nowrap">
                                 {tx.facturaNumero ? (
                                   <div>
-                                    <div className="font-semibold text-[#132B63] font-mono">
+                                    <div className="font-semibold text-violet-900 font-mono">
                                       {tx.facturaNumero}
                                     </div>
                                     <div className="text-[11px] text-slate-500 tabular-nums">
@@ -1615,7 +1837,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setEditingTxId(tx.id)}
-                                  className="px-2.5 py-1.5 text-xs font-semibold text-[#1E60A8] hover:bg-sky-50 rounded-lg cursor-pointer"
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50 rounded-lg cursor-pointer"
                                 >
                                   Revisar / Factura
                                 </button>
@@ -1668,7 +1890,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     Motor de Validación en Work Manager ({data.connectorConfig.workManagerUrl || 'pan.iluma.bio:8037'})
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Cruza automáticamente por número de factura, CUFE, NIT emisor y monto; o consulta directamente en vivo contra el puerto :8037 mediante el Agente Puente Local.
+                    Cruza factura, CUFE, NIT y monto contra Work Manager (:8037).
                   </p>
                 </div>
 
@@ -1678,7 +1900,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     onClick={handleReconcileAll}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#1E60A8]" />
+                    <RefreshCw className="w-3.5 h-3.5 text-violet-700" />
                     <span>Cruzar vs Base WM</span>
                   </button>
 
@@ -1715,6 +1937,24 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setN8nModalTab('ingesta');
+                      setShowN8nModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl cursor-pointer"
+                    title="Ingresar resultados o copiar prompt del Agente n8n para Work Manager (:8037)"
+                  >
+                    <Workflow className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Agente n8n / Prompt</span>
+                    {n8nQueueBatches.length > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-600 text-white rounded-md tabular-nums">
+                        {n8nQueueBatches.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={!permissions.canOperate || agentBusyAction === 'wm_check'}
                     onClick={() => {
                       if (!agentHealth?.ok) {
@@ -1727,7 +1967,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       }
                       void handleAgentCheckWorkManager();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl cursor-pointer disabled:opacity-45"
                   >
                     {agentBusyAction === 'wm_check' ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1764,7 +2004,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                               </div>
                             </td>
                             <td className="py-3 px-3.5">
-                              <div className="font-mono font-semibold text-[#132B63]">
+                              <div className="font-mono font-semibold text-violet-900">
                                 {tx.facturaNumero || tx.wmRadicacionNumero || tx.workManagerNumeroFactura || 'Sin N° factura'}
                               </div>
                               <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
@@ -1826,11 +2066,11 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                                 </div>
                               )}
                             </td>
-                            <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                              <td className="py-3 px-3.5 text-right whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => setEditingTxId(tx.id)}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-[#1E60A8] hover:bg-sky-50 rounded-lg cursor-pointer"
+                                className="px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50 rounded-lg cursor-pointer"
                               >
                                 Editar / Soporte
                               </button>
@@ -1850,16 +2090,16 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
           {/* ================================================================ */}
           {activeTab === 'contabilizacion' && (
             <div className="space-y-5">
-              <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+              <div className="bg-white rounded-xl border border-stone-200 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-stone-100">
                 <div className="p-4">
-                  <div className="text-xs font-medium text-slate-500">Listos para Bot SAP</div>
+                  <div className="text-xs font-medium text-zinc-500">Listos para Bot SAP</div>
                   <div className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
                     {metrics.sapReady}
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-xs font-medium text-slate-500">Contabilizados en SAP</div>
-                  <div className="mt-1 text-2xl font-bold text-[#132B63] tabular-nums">
+                  <div className="text-xs font-medium text-zinc-500">Contabilizados en SAP</div>
+                  <div className="mt-1 text-2xl font-bold text-violet-700 tabular-nums">
                     {metrics.sapPosted}
                   </div>
                 </div>
@@ -1886,7 +2126,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       Despacho Estructurado hacia Bot SAP Independiente o Contabilización Asistida
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Solo los gastos con factura radicada (o exenta exterior), tercero homologado y cuenta/CC asignados pasan al paquete final de contabilización FB60/OData.
+                      Incluye solo gastos con factura radicada, tercero homologado y CC/cuenta SAP asignados.
                     </p>
                   </div>
 
@@ -1894,7 +2134,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadSapJson}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl cursor-pointer"
                     >
                       <FileJson className="w-3.5 h-3.5" />
                       <span>Descargar Paquete Bot SAP (JSON)</span>
@@ -1903,7 +2143,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadSapExcel}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
                       <span>Excel FB60</span>
@@ -1912,9 +2152,9 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadSapTxt}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5 text-slate-600" />
+                      <FileText className="w-3.5 h-3.5 text-zinc-600" />
                       <span>Plano TXT</span>
                     </button>
 
@@ -1932,7 +2172,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         }
                         void handleDispatchSapToLocalAgent();
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-violet-900 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl cursor-pointer disabled:opacity-45"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>Enviar a Agente Local</span>
@@ -1942,34 +2182,34 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!permissions.canOperate}
                       onClick={() => sapResultsInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer disabled:opacity-45"
                     >
-                      <Upload className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Upload className="w-3.5 h-3.5 text-violet-700" />
                       <span>Importar sap_results.json</span>
                     </button>
                   </div>
                 </div>
 
                 {/* SAP Bot Download Templates Strip */}
-                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-600">
+                <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-zinc-600">
                     Plantillas ejecutables para tu bot independiente SAP:
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => downloadAgentTemplateFile('sap_python_bot')}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 bg-stone-50 hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Download className="w-3.5 h-3.5 text-violet-700" />
                       <span>sap_posting_bot.py (SAP GUI FB60)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => downloadAgentTemplateFile('sap_odata_bot')}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 bg-stone-50 hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Download className="w-3.5 h-3.5 text-violet-700" />
                       <span>sap_odata_poster.mjs (OData REST)</span>
                     </button>
                   </div>
@@ -2081,7 +2321,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                               {tx.sapDespachoEstado === 'contabilizado' ? (
                                 <span className="font-semibold text-emerald-700">Contabilizado SAP</span>
                               ) : canDispatch ? (
-                                <span className="font-semibold text-[#132B63]">
+                                <span className="font-semibold text-violet-800">
                                   {tx.sapDespachoEstado === 'enviado_agente'
                                     ? 'En cola local Bot'
                                     : tx.sapDespachoEstado === 'en_paquete'
@@ -2150,7 +2390,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         <span>Terceros Detectados Pendientes de Creación / Homologación ({missingVendors.length})</span>
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Detectados automáticamente en movimientos Clara o facturas escaneadas sin código de acreedor SAP.
+                        Detectados sin código de acreedor SAP.
                       </p>
                     </div>
                     <button
@@ -2183,7 +2423,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                           type="button"
                           disabled={!permissions.canOperate}
                           onClick={() => handleQuickCreateVendor(c)}
-                          className="px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg shrink-0 cursor-pointer disabled:opacity-45"
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg shrink-0 cursor-pointer disabled:opacity-45"
                         >
                           Registrar
                         </button>
@@ -2194,10 +2434,10 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               )}
 
               {/* Vendors Catalog */}
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Users className="w-4 h-4 text-[#1E60A8]" />
+              <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-stone-100 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                    <Users className="w-4 h-4 text-violet-700" />
                     <span>Catálogo de Proveedores / Terceros SAP</span>
                   </h3>
                   <span className="text-xs text-slate-500 tabular-nums">{data.vendors.length} registrados</span>
@@ -2297,7 +2537,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     Reglas de Homologación: Centro de Costo Clara → Centro de Costo & Cuenta SAP
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Asigna automáticamente la sociedad SAP, centro de costo y cuenta mayor cuando se importan movimientos de Clara.
+                    Asigna sociedad, centro de costo y cuenta SAP al importar movimientos.
                   </p>
                 </div>
 
@@ -2337,7 +2577,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     />
                     <button
                       type="submit"
-                      className="px-3 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg cursor-pointer"
+                      className="px-3 py-2 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-lg cursor-pointer"
                     >
                       Agregar Regla
                     </button>
@@ -2347,7 +2587,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      <tr className="border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                         <th className="py-2 px-3">Sociedad</th>
                         <th className="py-2 px-3">Centro de Costo Clara</th>
                         <th className="py-2 px-3">Código CC SAP</th>
@@ -2356,12 +2596,12 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         <th className="py-2 px-3 text-right">Eliminar</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
+                    <tbody className="divide-y divide-stone-100 text-xs">
                       {data.costCenterRules.map((rule) => (
                         <tr key={rule.id}>
                           <td className="py-2 px-3 font-semibold">{rule.sociedad}</td>
                           <td className="py-2 px-3">{rule.centroCostoClara}</td>
-                          <td className="py-2 px-3 font-mono font-semibold text-[#132B63]">
+                          <td className="py-2 px-3 font-mono font-semibold text-violet-800">
                             {rule.codigoCentroCostoErp}
                           </td>
                           <td className="py-2 px-3 font-mono">{rule.sociedadSap || '1000'}</td>
@@ -2409,7 +2649,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       </div>
                       <h3 className="text-sm font-bold text-slate-900 mt-0.5">Portal Clara</h3>
                     </div>
-                    <Globe className="w-4 h-4 text-[#1E60A8]" />
+                    <Globe className="w-4 h-4 text-violet-700" />
                   </div>
                   <input
                     type="url"
@@ -2423,14 +2663,14 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         true
                       )
                     }
-                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-lg bg-slate-50"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-stone-200 rounded-lg bg-stone-50"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <a
                       href={data.connectorConfig.claraUrl || 'https://colombia.clara.com/auth/login'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-lg"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Abrir Clara</span>
@@ -2439,7 +2679,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!agentHealth?.ok || agentBusyAction === 'open_clara'}
                       onClick={() => void handleOpenAgentBrowserSession('clara')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer disabled:opacity-45"
                     >
                       <span>Abrir Sesión RPA</span>
                     </button>
@@ -2447,13 +2687,13 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                 </div>
 
                 {/* Work Manager Card */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                         Origen 2 · Puerto :8037
                       </div>
-                      <h3 className="text-sm font-bold text-slate-900 mt-0.5">Work Manager (WM)</h3>
+                      <h3 className="text-sm font-bold text-zinc-900 mt-0.5">Work Manager (WM)</h3>
                     </div>
                     <ShieldCheck className="w-4 h-4 text-emerald-700" />
                   </div>
@@ -2475,7 +2715,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         true
                       )
                     }
-                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-lg bg-slate-50"
+                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-stone-200 rounded-lg bg-stone-50"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -2485,7 +2725,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-lg"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Abrir WM</span>
@@ -2494,7 +2734,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={!agentHealth?.ok || agentBusyAction === 'open_workmanager'}
                       onClick={() => void handleOpenAgentBrowserSession('workmanager')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg cursor-pointer disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer disabled:opacity-45"
                     >
                       <span>Abrir Sesión RPA</span>
                     </button>
@@ -2502,17 +2742,17 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                 </div>
 
                 {/* Local Playwright Agent Bridge Card */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                         Puente Local Playwright
                       </div>
-                      <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                      <h3 className="text-sm font-bold text-zinc-900 mt-0.5">
                         Agente Conector ({agentHealth?.ok ? 'Conectado' : 'No conectado'})
                       </h3>
                     </div>
-                    <Link2 className={`w-4 h-4 ${agentHealth?.ok ? 'text-emerald-600' : 'text-slate-400'}`} />
+                    <Link2 className={`w-4 h-4 ${agentHealth?.ok ? 'text-emerald-600' : 'text-zinc-400'}`} />
                   </div>
                   <div className="grid grid-cols-1 gap-2">
                     <input
@@ -2528,14 +2768,14 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         )
                       }
                       placeholder="http://127.0.0.1:4780"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-lg bg-slate-50"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-stone-200 rounded-lg bg-stone-50"
                     />
                     <input
                       type="password"
                       value={agentBearerToken}
                       onChange={(e) => setAgentBearerToken(e.target.value)}
                       placeholder="AGENT_TOKEN (solo en memoria de sesión)"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-stone-200 rounded-lg"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -2543,7 +2783,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       type="button"
                       disabled={agentBusyAction === 'health'}
                       onClick={handleTestLocalAgent}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-lg cursor-pointer disabled:opacity-50"
                     >
                       {agentBusyAction === 'health' ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2551,6 +2791,119 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         <Cpu className="w-3.5 h-3.5" />
                       )}
                       <span>Probar Agente Local</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Agente n8n Webhook & Conciliación Card */}
+              <div className="bg-white rounded-xl border border-emerald-200 p-4 lg:p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                      <Workflow className="w-3.5 h-3.5" />
+                      <span>Integración Agente n8n · Extracción y Conciliación Automática</span>
+                    </div>
+                    <h3 className="text-sm font-bold text-zinc-900 mt-0.5">
+                      Recepción por Webhook JSON, Carga Manual de Salida n8n y Prompt Oficial
+                    </h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Endpoint POST JSON para tu nodo HTTP Request en n8n con cruce y cuadre automático.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setN8nModalTab('prompt');
+                        setShowN8nModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
+                    >
+                      <Bot className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Ver / Copiar Prompt n8n</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleDownloadN8nContext}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-violet-700" />
+                      <span>Contexto Pendiente JSON</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setN8nModalTab('ingesta');
+                        setShowN8nModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Ingresar / Sincronizar n8n ({n8nQueueBatches.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 text-xs">
+                  <div className="lg:col-span-2 p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-zinc-700">
+                        Endpoint Webhook Receptor (POST / GET):
+                      </span>
+                      <span
+                        className={`text-[11px] font-semibold ${
+                          n8nSecretConfigured ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {n8nSecretConfigured
+                          ? 'Protegido con CLARA_N8N_WEBHOOK_SECRET en servidor'
+                          : 'Opcional: define CLARA_N8N_WEBHOOK_SECRET en servidor'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg font-mono text-[11px] text-zinc-800 truncate">
+                        {n8nWebhookUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyN8nText('url', n8nWebhookUrl)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer shrink-0"
+                      >
+                        {n8nCopiedKey === 'url' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-violet-700" />
+                        )}
+                        <span>{n8nCopiedKey === 'url' ? 'Copiado' : 'Copiar URL'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-emerald-900">Cola Webhook en espera</div>
+                      <div className="text-[11px] text-emerald-700 mt-0.5">
+                        {n8nQueueBatches.length > 0
+                          ? `${n8nQueueBatches.length} lote(s) listos para conciliar`
+                          : 'Sin lotes pendientes en cola'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={n8nLoadingQueue}
+                      onClick={() => void loadN8nQueue(false)}
+                      className="p-2 text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                      title="Actualizar cola de recepción n8n"
+                    >
+                      {n8nLoadingQueue ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -2565,7 +2918,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                         Diagnóstico de Red Cloud vs Red Interna (:8037)
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Verifica si los servidores cloud alcanzan Clara y Work Manager o si :8037 requiere ejecutarse vía Agente Local en tu equipo/VPN.
+                        Prueba conectividad cloud vs Agente Local para el puerto :8037.
                       </p>
                     </div>
                     <button
@@ -2577,7 +2930,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       {isProbingServer ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <RefreshCw className="w-3.5 h-3.5 text-[#1E60A8]" />
+                        <RefreshCw className="w-3.5 h-3.5 text-violet-700" />
                       )}
                       <span>Probar Red Servidor</span>
                     </button>
@@ -2707,18 +3060,18 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                 <div className="bg-white rounded-xl border border-slate-200 p-4 lg:p-5 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <Code2 className="w-4 h-4 text-[#1E60A8]" />
+                      <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                        <Code2 className="w-4 h-4 text-violet-700" />
                         <span>Automatización en Python (Clara + Work Manager :8037) y Bots SAP</span>
                       </h3>
-                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Programa y ejecuta tu extractor directamente en <strong>Python</strong> (igual a tu acceso a WM): usa <code className="font-mono">clara_wm_agent.py</code> como puente en vivo en <code className="font-mono">:4780</code> o <code className="font-mono">clara_wm_standalone.py</code> para generar el JSON e importarlo.
+                      <p className="text-xs text-zinc-500 mt-1">
+                        Usa <code className="font-mono">clara_wm_agent.py</code> (<code className="font-mono">:4780</code>) o <code className="font-mono">clara_wm_standalone.py</code> (JSON).
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowPythonKitModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer shrink-0"
                     >
                       <Code2 className="w-3.5 h-3.5" />
                       <span>Ver / Copiar Código Python</span>
@@ -2726,7 +3079,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                       Kit Python RPA (Playwright + Requests · Clara & Work Manager)
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2744,10 +3097,10 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                           key={item.key}
                           type="button"
                           onClick={() => downloadAgentTemplateFile(item.key)}
-                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-slate-800 bg-sky-50/70 hover:bg-sky-100/80 border border-sky-200 rounded-xl cursor-pointer text-left"
+                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-zinc-800 bg-violet-50/60 hover:bg-violet-100/70 border border-violet-200 rounded-xl cursor-pointer text-left"
                         >
                           <span className="truncate">{item.label}</span>
-                          <Download className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                          <Download className="w-3.5 h-3.5 text-violet-700 shrink-0" />
                         </button>
                       ))}
                     </div>
@@ -2879,7 +3232,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                       href={invoicePreviewUrls[editingTx.id]}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-[#1E60A8] bg-white border border-slate-200 rounded-lg"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-violet-700 bg-white border border-stone-200 rounded-lg"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Ver Archivo</span>
@@ -2889,7 +3242,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     type="button"
                     disabled={!permissions.canOperate || isScanningInvoices}
                     onClick={() => singleInvoiceInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer disabled:opacity-45"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-lg cursor-pointer disabled:opacity-45"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Escanear Factura IA</span>
@@ -3094,7 +3447,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingTxId(null)}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
               >
                 Listo
               </button>
@@ -3228,7 +3581,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer"
               >
                 Guardar Gasto
               </button>
@@ -3239,32 +3592,32 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
       {/* Python RPA Code Viewer & Downloader Modal */}
       {showPythonKitModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-zinc-900/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setShowPythonKitModal(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            className="bg-white rounded-2xl border border-stone-200 max-w-4xl w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-3">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#1E60A8]">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-violet-700">
                   Automatización Python · Clara + Work Manager (:8037)
                 </div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-zinc-900">
                   Scripts Python Listos para Usar y Personalizar
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPythonKitModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-3 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
@@ -3284,8 +3637,8 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     }}
                     className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                       selectedPythonKey === tab.key
-                        ? 'bg-[#132B63] text-white'
-                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-white text-zinc-700 border border-stone-200 hover:bg-stone-100'
                     }`}
                   >
                     {tab.label}
@@ -3302,19 +3655,19 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     setCopiedPythonCode(true);
                     setTimeout(() => setCopiedPythonCode(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
                 >
                   {copiedPythonCode ? (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#1E60A8]" />
+                    <Copy className="w-3.5 h-3.5 text-violet-700" />
                   )}
                   <span>{copiedPythonCode ? 'Copiado' : 'Copiar código'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => downloadAgentTemplateFile(selectedPythonKey)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-lg cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Descargar archivo</span>
@@ -3322,13 +3675,13 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               </div>
             </div>
 
-            <div className="p-4 overflow-auto bg-[#0B1736] text-slate-100 flex-1">
+            <div className="p-4 overflow-auto bg-[#141820] text-zinc-100 flex-1">
               <pre className="text-[11px] leading-relaxed font-mono whitespace-pre-wrap">
                 {getAgentTemplateSpec(selectedPythonKey).content}
               </pre>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="px-5 py-3 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
               <span>
                 Tip: Puedes usar <strong>clara_wm_agent.py</strong> en vivo en{' '}
                 <code className="font-mono">http://127.0.0.1:4780</code> o importar el JSON generado con{' '}
@@ -3343,10 +3696,380 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   downloadAgentTemplateFile('python_env_example');
                   downloadAgentTemplateFile('python_readme');
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-[#132B63] bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-violet-900 bg-violet-100 hover:bg-violet-200 rounded-lg cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Descargar los 5 archivos Python</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agente n8n Hub Modal (Webhook Queue, Paste/Upload JSON, Context Export & Official Prompt) */}
+      {showN8nModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowN8nModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                  <Workflow className="w-3.5 h-3.5" />
+                  <span>Agente n8n · Clara → Facturas → Work Manager (:8037) → SAP/Odoo</span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Centro de Ingesta, Conciliación y Prompt Oficial para n8n
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowN8nModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      key: 'ingesta',
+                      label: `Ingresar y Conciliar Datos (${n8nQueueBatches.length})`,
+                    },
+                    { key: 'prompt', label: 'Prompt Oficial para n8n' },
+                    { key: 'esquema', label: 'Esquema JSON & Webhook HTTP' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setN8nModalTab(t.key)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                      n8nModalTab === t.key
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-white text-zinc-700 border border-stone-200 hover:bg-stone-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadN8nContext}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
+                  title="Descarga gastos pendientes, reglas de CECO y terceros para alimentar a n8n"
+                >
+                  <Download className="w-3.5 h-3.5 text-violet-700" />
+                  <span>Descargar Contexto Pendiente</span>
+                </button>
+              </div>
+            </div>
+
+            {n8nModalTab === 'ingesta' && (
+              <div className="p-5 overflow-y-auto space-y-5 flex-1 text-xs">
+                {/* 1. Live Webhook Queue */}
+                <div className="rounded-xl border border-stone-200 p-4 space-y-3 bg-stone-50/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-zinc-900">
+                        1. Lotes recibidos en Cola Webhook (POST {n8nWebhookUrl})
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5">
+                        Cuando tu flujo n8n ejecute el nodo HTTP Request hacia la app, los lotes aparecerán aquí listos para fusionar y conciliar.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={n8nLoadingQueue}
+                      onClick={() => void loadN8nQueue(false)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
+                    >
+                      {n8nLoadingQueue ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5 text-violet-700" />
+                      )}
+                      <span>Actualizar Cola</span>
+                    </button>
+                  </div>
+
+                  {n8nQueueBatches.length === 0 ? (
+                    <div className="p-3 rounded-lg bg-white border border-stone-200 text-zinc-500">
+                      No hay lotes pendientes en el Webhook todavía. Puedes enviar uno desde n8n o pegar/subir el JSON abajo.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {n8nQueueBatches.map((batch) => (
+                        <div
+                          key={batch.batchId}
+                          className="p-3 rounded-xl bg-white border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="font-bold text-zinc-900 font-mono">
+                              {batch.batchId} · <span className="text-emerald-700">{batch.source}</span>
+                            </div>
+                            <div className="text-[11px] text-zinc-600 mt-0.5">
+                              Recibido: {batch.receivedAtIso.replace('T', ' ').slice(0, 19)} ·{' '}
+                              <strong>{batch.counts.transactions}</strong> gastos Clara,{' '}
+                              <strong>{batch.counts.workManagerInvoices}</strong> facturas WM,{' '}
+                              <strong>{batch.counts.wmResults}</strong> estados WM,{' '}
+                              <strong>{batch.counts.vendors}</strong> terceros
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={!permissions.canOperate}
+                              onClick={() =>
+                                void handleApplyN8nPayload(
+                                  batch.payload,
+                                  `Webhook n8n (${batch.batchId})`,
+                                  batch.batchId
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer disabled:opacity-45"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Ingresar y Conciliar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await ackN8nQueuedBatch(batch.batchId).catch(() => {});
+                                setN8nQueueBatches((prev) =>
+                                  prev.filter((b) => b.batchId !== batch.batchId)
+                                );
+                              }}
+                              className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                              title="Descartar lote"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Direct Paste or Upload JSON */}
+                <div className="rounded-xl border border-stone-200 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-zinc-900">
+                        2. Pegar Salida JSON de n8n o Subir Archivo (.json)
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5">
+                        Acepta el JSON unificado (<code className="font-mono">premex-clara-n8n-v1</code>), arreglos directos de ítems n8n (<code className="font-mono">[{'{ json: {...} }'}]</code>) o salidas de AI Agent.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!permissions.canOperate}
+                      onClick={() => n8nJsonFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-violet-900 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-lg cursor-pointer disabled:opacity-45"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-violet-700" />
+                      <span>Subir Archivo JSON n8n</span>
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={8}
+                    value={n8nRawJsonInput}
+                    onChange={(e) => setN8nRawJsonInput(e.target.value)}
+                    placeholder='Pega aquí el JSON devuelto por tu agente n8n (ej. { "schemaVersion": "premex-clara-n8n-v1", "transactions": [...], "workManagerInvoices": [...] })'
+                    className="w-full p-3 font-mono text-[11px] border border-stone-200 rounded-xl bg-stone-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-600/30"
+                  />
+
+                  {n8nPreview && (
+                    <div
+                      className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+                        n8nPreview.valid
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-900'
+                      }`}
+                    >
+                      {n8nPreview.valid && n8nPreview.parsed ? (
+                        <span>
+                          Vista previa válida: <strong>{n8nPreview.parsed.transactions.length}</strong> movimientos Clara ·{' '}
+                          <strong>{n8nPreview.parsed.workManagerInvoices.length}</strong> facturas WM ·{' '}
+                          <strong>{n8nPreview.parsed.wmResults.length}</strong> validaciones WM ·{' '}
+                          <strong>{n8nPreview.parsed.vendors.length}</strong> terceros.
+                        </span>
+                      ) : (
+                        <span>
+                          JSON inválido o sin registros reconocibles. Verifica el esquema en la pestaña "Esquema JSON & Webhook HTTP".
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setN8nRawJsonInput(JSON.stringify(CLARA_N8N_JSON_SCHEMA_EXAMPLE, null, 2))}
+                      className="text-[11px] font-semibold text-violet-700 hover:underline cursor-pointer"
+                    >
+                      Cargar JSON de ejemplo para probar
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      {n8nRawJsonInput && (
+                        <button
+                          type="button"
+                          onClick={() => setN8nRawJsonInput('')}
+                          className="px-3 py-1.5 font-semibold text-zinc-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+                        >
+                          Limpiar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!permissions.canOperate || !n8nPreview?.valid}
+                        onClick={() => void handleApplyN8nPayload(n8nRawJsonInput, 'Pegado JSON n8n')}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl cursor-pointer disabled:opacity-45"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Ingresar y Conciliar en Clara WM</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {n8nModalTab === 'prompt' && (
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <div className="px-5 py-3 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-emerald-950">
+                    Copia este <strong>System Prompt</strong> en tu nodo <strong>AI Agent</strong> de n8n para garantizar 100% de compatibilidad con la conciliación de Clara WM.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyN8nText('prompt', CLARA_N8N_AGENT_PROMPT)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+                    >
+                      {n8nCopiedKey === 'prompt' ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{n8nCopiedKey === 'prompt' ? 'Prompt Copiado' : 'Copiar Prompt Completo'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadAgentTemplateFile('n8n_prompt_md')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-violet-700" />
+                      <span>Descargar .md</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 overflow-auto bg-[#141820] text-zinc-100 flex-1">
+                  <pre className="text-[11px] leading-relaxed font-mono whitespace-pre-wrap">
+                    {CLARA_N8N_AGENT_PROMPT}
+                  </pre>
+                </div>
+              </div>
+            )}
+
+            {n8nModalTab === 'esquema' && (
+              <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+                <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-zinc-900">
+                      Configuración Nodo HTTP Request en n8n
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadAgentTemplateFile('n8n_guide_md')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-violet-700 bg-white border border-stone-200 rounded-lg cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Descargar Guía n8n (.md)</span>
+                    </button>
+                  </div>
+                  <pre className="p-3 rounded-lg bg-white border border-stone-200 font-mono text-[11px] text-zinc-700 whitespace-pre-wrap">
+                    {CLARA_N8N_WORKFLOW_GUIDE}
+                  </pre>
+                </div>
+
+                <div className="rounded-xl border border-stone-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
+                    <span className="font-bold text-zinc-800">
+                      Ejemplo JSON Oficial (premex-clara-n8n-v1)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyN8nText(
+                            'schema',
+                            JSON.stringify(CLARA_N8N_JSON_SCHEMA_EXAMPLE, null, 2)
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-zinc-700 bg-white border border-stone-200 rounded-lg cursor-pointer"
+                      >
+                        {n8nCopiedKey === 'schema' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-violet-700" />
+                        )}
+                        <span>{n8nCopiedKey === 'schema' ? 'Copiado' : 'Copiar JSON'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadAgentTemplateFile('n8n_schema_json')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-white bg-zinc-900 rounded-lg cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Descargar .json</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="p-4 bg-[#141820] text-zinc-100 overflow-auto max-h-80">
+                    <pre className="text-[11px] font-mono whitespace-pre-wrap">
+                      {JSON.stringify(CLARA_N8N_JSON_SCHEMA_EXAMPLE, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="px-5 py-3 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+              <span>
+                También puedes copiar el JSON de contexto pendiente directo al portapapeles para pegarlo como input de prueba en n8n.
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopyN8nText(
+                    'context',
+                    JSON.stringify(buildN8nPendingContextPayload(data, scopedTransactions), null, 2)
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-violet-900 bg-violet-100 hover:bg-violet-200 rounded-lg cursor-pointer"
+              >
+                {n8nCopiedKey === 'context' ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{n8nCopiedKey === 'context' ? 'Contexto Copiado' : 'Copiar Contexto Pendiente'}</span>
               </button>
             </div>
           </div>

@@ -15,6 +15,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import {
@@ -617,11 +621,16 @@ export const saveBankReconciliationToCloud = async (params: {
     );
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(
+      const rawMsg =
         errBody?.error?.message ||
-          `Error HTTP ${res.status} al guardar conciliación bancaria (bank_reconciliations/${targetDocId})`
-      );
+        `Error HTTP ${res.status} al guardar conciliación bancaria (bank_reconciliations/${targetDocId})`;
+      if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+        markFirestoreQuotaExceeded();
+        throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+      }
+      throw new Error(rawMsg);
     }
+    clearFirestoreQuotaCooldown();
     return { id: targetDocId, updatedAtIso: new Date().toISOString() };
   };
 
@@ -698,6 +707,7 @@ export const saveBankReconciliationToCloud = async (params: {
       8500,
       `bank_reconciliations/${docId}`
     );
+    clearFirestoreQuotaCooldown();
     return { id: docId, updatedAtIso: new Date().toISOString() };
   } catch (error) {
     if (isRecoverableFirestoreSdkError(error)) return saveViaRest(docId, false);

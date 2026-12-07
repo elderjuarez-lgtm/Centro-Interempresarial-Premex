@@ -180,17 +180,17 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[92dvh] flex flex-col overflow-hidden"
+        className="bg-white rounded-2xl border border-stone-200 shadow-2xl max-w-lg w-full max-h-[92dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#132B63] text-white flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#141820] text-white flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-200">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
               Liquidación de Viáticos · Premex
             </div>
             <h3 className="text-base font-bold mt-0.5 truncate">
@@ -201,7 +201,7 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -210,11 +210,11 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto">
           {/* Parallel open liquidations reassurance */}
           {openLiquidacionesCount > 0 && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/80 border border-sky-200/80 text-xs text-slate-700 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#1E60A8] shrink-0" />
+            <div className="px-3.5 py-2.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs text-zinc-700 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-teal-700 shrink-0" />
               <span>
                 Liquidaciones abiertas actualmente:{' '}
-                <strong className="font-bold text-[#132B63] tabular-nums">
+                <strong className="font-bold text-teal-900 tabular-nums">
                   {openLiquidacionesCount}
                 </strong>
                 .
@@ -230,7 +230,7 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
 
           {/* Línea de Liquidación */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
               Línea / Descripción de Liquidación *
             </label>
             <input
@@ -240,15 +240,15 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
               value={lineaLiquidacion}
               onChange={(e) => setLineaLiquidacion(e.target.value)}
               placeholder="Ej. Visita Premicol Honduras, Gira Occidente..."
-              className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-medium text-slate-900 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+              className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-medium text-zinc-900 rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
             />
           </div>
 
           {/* Semana + Moneda */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
+                <Calendar className="w-3.5 h-3.5 text-teal-700" />
                 <span>Semana # *</span>
               </label>
               <input
@@ -258,13 +258,13 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                 value={semana}
                 onChange={(e) => setSemana(e.target.value)}
                 placeholder="Ej. 32"
-                className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-mono font-semibold text-slate-900 tabular-nums rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-mono font-semibold text-zinc-900 tabular-nums rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               />
             </div>
 
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                <Coins className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
+                <Coins className="w-3.5 h-3.5 text-teal-700" />
                 <span>Moneda de Liquidación *</span>
               </label>
               <select
@@ -276,7 +276,7 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                     setTipoCambioLiquidacion('1.00');
                   }
                 }}
-                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-900 bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-zinc-900 bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               >
                 {VIATICO_CURRENCIES.map((cur) => (
                   <option key={cur} value={cur}>
@@ -288,12 +288,12 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
           </div>
 
           {monedaBase === 'Dólares' && (
-            <div className="p-3 rounded-xl bg-sky-50/70 border border-[#1E60A8]/25 space-y-1.5">
+            <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-200 space-y-1.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#132B63]">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-teal-900">
                   Tipo de Cambio de Liquidación ($) *
                 </label>
-                <span className="text-[11px] font-medium text-slate-600">
+                <span className="text-[11px] font-medium text-zinc-600">
                   Se aplicará a todo el documento
                 </span>
               </div>
@@ -306,22 +306,22 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                 value={tipoCambioLiquidacion}
                 onChange={(e) => setTipoCambioLiquidacion(e.target.value)}
                 placeholder="Ej. 7.75 o 1.00"
-                className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-base sm:text-xs font-mono font-bold text-right tabular-nums text-[#132B63] bg-white rounded-xl border border-[#1E60A8]/40 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-base sm:text-xs font-mono font-bold text-right tabular-nums text-teal-900 bg-white rounded-xl border border-teal-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               />
             </div>
           )}
 
           {/* Nombre (Empleado Liquidador) */}
           <div>
-            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-[#1E60A8]" />
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-teal-700" />
               <span>Nombre (Empleado Liquidador) *</span>
             </label>
             <select
               value={consultorId}
               disabled={isLockedToOwnConsultor && availableConsultores.length <= 1}
               onChange={(e) => handleConsultorChange(e.target.value)}
-              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-900 bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] disabled:bg-slate-50 disabled:text-slate-600"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-zinc-900 bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700 disabled:bg-stone-50 disabled:text-zinc-600"
             >
               {availableConsultores.length === 0 && (
                 <option value="">Sin empleados asignados en Permisos</option>
@@ -338,15 +338,15 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
           {/* Sociedad / Empresa + Centro de Costo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                <Building2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
+                <Building2 className="w-3.5 h-3.5 text-teal-700" />
                 <span>Sociedad / Empresa</span>
               </label>
               {moduleCompanies.length > 0 ? (
                 <select
                   value={empresa}
                   onChange={(e) => setEmpresa(e.target.value)}
-                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-900 bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-zinc-900 bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 >
                   {moduleCompanies.map((c) => (
                     <option key={c.id} value={c.nombre}>
@@ -360,14 +360,14 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                   value={empresa}
                   onChange={(e) => setEmpresa(e.target.value)}
                   placeholder="Premex Corp"
-                  className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-medium text-slate-900 rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-medium text-zinc-900 rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
               )}
             </div>
 
             <div>
-              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                <Layers className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1.5">
+                <Layers className="w-3.5 h-3.5 text-teal-700" />
                 <span>Centro de Costo</span>
               </label>
               <input
@@ -376,7 +376,7 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                 value={centroCosto}
                 onChange={(e) => setCentroCosto(e.target.value)}
                 placeholder="Cargado desde consultor / Odoo"
-                className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-[#132B63] rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-zinc-900 rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               />
               <datalist id="viaticos-new-liq-cc-list">
                 {(odooCatalogs?.costCenters || [])
@@ -388,7 +388,7 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
                   ))}
               </datalist>
               {(matchedEmpPreview || matchedCostCenterPreview) && (
-                <div className="mt-1 text-[10px] font-mono text-slate-500 truncate">
+                <div className="mt-1 text-[10px] font-mono text-zinc-500 truncate">
                   {matchedEmpPreview ? `Odoo: ${matchedEmpPreview.nombreCompleto}` : ''}
                   {matchedEmpPreview && matchedCostCenterPreview ? ' · ' : ''}
                   {matchedCostCenterPreview ? matchedCostCenterPreview.analyticDistribution : ''}
@@ -398,17 +398,17 @@ export const ViaticosNewLiquidationModal: React.FC<ViaticosNewLiquidationModalPr
           </div>
 
           {/* Actions */}
-          <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+          <div className="pt-3 border-t border-stone-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[46px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[46px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span>Crear y Abrir Liquidación</span>

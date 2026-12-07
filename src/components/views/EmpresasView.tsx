@@ -415,7 +415,7 @@ export const EmpresasView: React.FC<EmpresasViewProps> = ({
               onClick={onGoToConciliacion}
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
             >
-              <Grid3X3 className="w-4 h-4 text-blue-300" />
+              <Grid3X3 className="w-4 h-4 text-indigo-300" />
               <span>Ver Matriz ({entities.length} x {entities.length})</span>
             </button>
           )}
@@ -424,8 +424,8 @@ export const EmpresasView: React.FC<EmpresasViewProps> = ({
 
       {/* Independent Company Directory Cloud Sync Strip */}
       {isDirectoryLocked ? (
-        <div className="px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-600 text-xs flex items-center gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-[#1E60A8] shrink-0" />
+        <div className="px-4 py-3 rounded-2xl border border-stone-200 bg-white text-zinc-600 text-xs flex items-center gap-2.5">
+          <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
           <span>
             <strong className="font-semibold text-slate-800">Directorio maestro en modo consulta:</strong>{' '}
             {readOnly
@@ -537,7 +537,7 @@ export const EmpresasView: React.FC<EmpresasViewProps> = ({
         <div className="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200 text-blue-900 text-xs flex items-start gap-2.5">
           <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
           <span>
-            Hay <strong>{missingNitCount}</strong> sociedad(es) sin <strong>NIT</strong> registrado. Puedes editarlo aquí o usar <strong>Carga Masiva</strong> para que al importar movimientos el sistema identifique cada sociedad automáticamente por su NIT.
+            <strong>{missingNitCount}</strong> sociedad(es) sin <strong>NIT</strong>. Edítalo o usa <strong>Carga Masiva</strong> para mapearlas automáticamente.
           </span>
         </div>
       )}
@@ -550,10 +550,10 @@ export const EmpresasView: React.FC<EmpresasViewProps> = ({
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <div className="font-bold text-sm text-amber-900">
-                  Se detectaron {missingInMovements.length} empresa(s) o NIT en tus movimientos que no están en la matriz
+                  {missingInMovements.length} empresa(s) o NIT en movimientos fuera de la matriz
                 </div>
                 <p className="text-amber-800 mt-0.5">
-                  Agrégalas a "Empresas a Conciliar" para que sus saldos aparezcan reflejados en las matrices bilaterales.
+                  Agrégalas para incluir sus saldos en las matrices bilaterales.
                 </p>
               </div>
             </div>

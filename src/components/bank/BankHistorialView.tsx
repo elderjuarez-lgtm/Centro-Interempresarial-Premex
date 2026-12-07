@@ -600,7 +600,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
             </button>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                <span className="inline-flex items-center gap-1 font-semibold text-[#132B63]">
+                <span className="inline-flex items-center gap-1 font-semibold text-teal-800">
                   <Lock className="w-3.5 h-3.5" />
                   Conciliación Cerrada
                 </span>
@@ -631,10 +631,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                 })
               }
               disabled={selectedClosed.accounts.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
               title="Descargar o imprimir PDF (individual o masivo)"
             >
-              <Printer className="w-3.5 h-3.5 text-[#132B63]" />
+              <Printer className="w-3.5 h-3.5 text-zinc-900" />
               <span>Descargar PDF</span>
             </button>
             <button
@@ -649,7 +649,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                 })
               }
               disabled={selectedClosed.accounts.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#0E224D] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               title="Descargar Excel entregable (individual o masivo)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -665,10 +665,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                 })
               }
               disabled={selectedClosed.accounts.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               title="Enviar conciliación cerrada por correo Gmail (PDF, Excel o ambos)"
             >
-              <Send className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <Send className="w-3.5 h-3.5 text-teal-700" />
               <span>Enviar Correo</span>
             </button>
           </div>
@@ -676,10 +676,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
 
         {/* Frozen Society Filter Buttons */}
         {closedSocietyButtons.length > 0 && (
-          <section className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3 print:hidden">
+          <section className="bg-white rounded-2xl border border-stone-200/90 p-4 space-y-3 print:hidden">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <Building2 className="w-4 h-4 text-[#1E60A8]" />
+                <Building2 className="w-4 h-4 text-teal-700" />
                 <span>Sociedades archivadas en {selectedClosed.period}</span>
               </div>
               <span className="text-xs text-slate-500 font-mono tabular-nums">
@@ -694,8 +694,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                 onClick={() => setDetailSocietyKey('ALL')}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   detailSocietyKey === 'ALL'
-                    ? 'bg-[#132B63] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                    ? 'bg-[#141820] text-white'
+                    : 'bg-stone-100 text-slate-700 hover:bg-stone-200/80'
                 }`}
               >
                 Todas ({closedSummaries.length})
@@ -709,8 +709,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                     onClick={() => setDetailSocietyKey(soc.key)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-[#1E60A8] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-stone-100 text-slate-700 hover:bg-stone-200/80'
                     }`}
                   >
                     {soc.codigoSociedad ? `${soc.codigoSociedad} · ` : ''}
@@ -733,8 +733,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                     onClick={() => setDetailAccountId(account.id)}
                     className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-gradient-to-br from-[#0E224D] via-[#132E66] to-[#1E60A8] text-white border-[#132B63] shadow-sm'
-                        : 'bg-white text-slate-800 border-slate-200 hover:border-[#1E60A8]/60'
+                        ? 'bg-gradient-to-br from-[#141820] via-zinc-900 to-teal-900 text-white border-[#141820] shadow-sm'
+                        : 'bg-white text-slate-800 border-stone-200 hover:border-teal-600/60'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -752,7 +752,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                           <div className="text-xs font-bold truncate">{account.banco}</div>
                           <div
                             className={`text-[11px] truncate ${
-                              isSelected ? 'text-sky-200' : 'text-slate-500'
+                              isSelected ? 'text-teal-200' : 'text-slate-500'
                             }`}
                           >
                             {account.sociedad} · {account.numeroCuenta}
@@ -776,8 +776,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                     <div
                       className={`mt-2.5 pt-2 border-t flex items-center justify-between text-[11px] font-mono tabular-nums ${
                         isSelected
-                          ? 'border-white/15 text-sky-100'
-                          : 'border-slate-100 text-slate-600'
+                          ? 'border-white/15 text-teal-100'
+                          : 'border-stone-100 text-slate-600'
                       }`}
                     >
                       <span>Libros: {formatBankMoney(summary.saldoLibros, account.moneda)}</span>
@@ -941,9 +941,9 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Action & Filter Bar */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-[#1E60A8]" />
+          <History className="w-4 h-4 text-teal-700" />
           <h3 className="text-sm font-bold text-slate-900">
             Historial de Conciliaciones Cerradas
           </h3>
@@ -974,10 +974,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                     records: checkedRecords.length > 0 ? checkedRecords : closedReconciliations,
                   })
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title="Enviar conciliaciones cerradas por correo Gmail"
               >
-                <Send className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <Send className="w-3.5 h-3.5 text-teal-700" />
                 <span>Enviar Correo</span>
               </button>
             </>
@@ -986,7 +986,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
             <button
               type="button"
               onClick={onRequestCloseCurrent}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#132B63] bg-slate-100 hover:bg-slate-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-900 bg-stone-100 hover:bg-stone-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Cerrar {openPeriod}</span>
@@ -998,8 +998,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
               onClick={onRequestOpenReconciliation}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 openPeriod
-                  ? 'bg-slate-100 text-slate-500 hover:bg-slate-200/70 border border-slate-200'
-                  : 'bg-[#1E60A8] hover:bg-[#132B63] text-white'
+                  ? 'bg-stone-100 text-slate-500 hover:bg-stone-200/70 border border-stone-200'
+                  : 'bg-teal-700 hover:bg-teal-800 text-white'
               }`}
               title={
                 openPeriod
@@ -1020,8 +1020,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
 
       {/* Search & Empty / List State */}
       {closedReconciliations.length === 0 ? (
-        <section className="bg-white rounded-2xl border border-slate-200/90 p-10 text-center space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#132B63] flex items-center justify-center mx-auto">
+        <section className="bg-white rounded-2xl border border-stone-200/90 p-10 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-800 flex items-center justify-center mx-auto">
             <History className="w-6 h-6" />
           </div>
           <div className="space-y-1 max-w-md mx-auto">
@@ -1038,16 +1038,16 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
             <button
               type="button"
               onClick={onGoToCentroCuadre}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Landmark className="w-3.5 h-3.5 text-[#132B63]" />
+              <Landmark className="w-3.5 h-3.5 text-teal-700" />
               <span>Ir al Centro de Cuadre</span>
             </button>
             {!isReadOnly && openPeriod && (
               <button
                 type="button"
                 onClick={onRequestCloseCurrent}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#0E224D] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Cerrar {openPeriod}</span>
@@ -1056,9 +1056,9 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
           </div>
         </section>
       ) : (
-        <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
+        <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
           {/* Search toolbar */}
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="px-5 py-3.5 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -1066,7 +1066,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar por periodo, usuario, sociedad, banco u observación..."
-                className="w-full pl-9 pr-3 py-2 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:bg-white focus:border-[#1E60A8]"
+                className="w-full pl-9 pr-3 py-2 text-xs text-slate-800 bg-stone-50 border border-stone-200 rounded-xl focus:outline-hidden focus:bg-white focus:border-teal-700"
               />
             </div>
             <div className="text-xs text-slate-500 font-mono tabular-nums">
@@ -1076,8 +1076,8 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
 
           {/* Contextual Multi-Period Bulk Selection Strip */}
           {checkedRecords.length > 0 && (
-            <div className="px-5 py-2.5 bg-blue-50/70 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-[#132B63] font-semibold">
+            <div className="px-5 py-2.5 bg-teal-50/70 border-b border-teal-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-teal-900 font-semibold">
                 <Layers className="w-4 h-4 shrink-0" />
                 <span>
                   {checkedRecords.length} periodo(s) seleccionado(s) ·{' '}
@@ -1109,7 +1109,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                       mode: 'masivo',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>PDF Masivo</span>
@@ -1121,9 +1121,9 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                       records: checkedRecords,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#132B63] bg-white hover:bg-sky-50 border border-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-900 bg-white hover:bg-teal-50 border border-teal-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Send className="w-3.5 h-3.5 text-teal-700" />
                   <span>Enviar Correo</span>
                 </button>
                 <button
@@ -1145,14 +1145,14 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                  <tr className="bg-stone-50 border-b border-stone-200 text-[11px] font-semibold text-slate-600">
                     <th className="py-3 pl-4 pr-2 w-9">
                       <input
                         type="checkbox"
                         checked={allVisibleChecked}
                         onChange={toggleCheckAllVisible}
                         aria-label="Seleccionar todos los periodos visibles para descarga masiva"
-                        className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8] cursor-pointer"
+                        className="w-4 h-4 rounded border-stone-300 text-teal-700 focus:ring-teal-700 cursor-pointer"
                       />
                     </th>
                     <th className="py-3 px-3">Periodo</th>
@@ -1163,7 +1163,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                     <th className="py-3 px-4 text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-100">
                   {filteredHistory.map((rec) => {
                     const allSquared = rec.diffAccountsCount === 0;
                     const isChecked = checkedClosedIds.has(rec.id);
@@ -1171,7 +1171,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                       <tr
                         key={rec.id}
                         className={`transition-colors ${
-                          isChecked ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'
+                          isChecked ? 'bg-teal-50/45' : 'hover:bg-stone-50/70'
                         }`}
                       >
                         <td className="py-3.5 pl-4 pr-2 align-top">
@@ -1180,12 +1180,12 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                             checked={isChecked}
                             onChange={() => toggleCheckRecord(rec.id)}
                             aria-label={`Seleccionar ${rec.period} para descarga masiva`}
-                            className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8] cursor-pointer mt-0.5"
+                            className="w-4 h-4 rounded border-stone-300 text-teal-700 focus:ring-teal-700 cursor-pointer mt-0.5"
                           />
                         </td>
                         <td className="py-3.5 px-3 align-top">
                           <div className="flex items-center gap-2 font-bold text-slate-900">
-                            <Calendar className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                            <Calendar className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                             <span>{rec.period}</span>
                           </div>
                           {rec.notes && (
@@ -1237,7 +1237,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setSelectedClosedId(rec.id)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>Consultar</span>
@@ -1251,7 +1251,7 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                                   mode: 'masivo',
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               title="Descargar Excel individual o masivo de este periodo"
                             >
                               <Download className="w-3.5 h-3.5 text-teal-700" />
@@ -1266,10 +1266,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                                   mode: 'masivo',
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               title="Descargar o imprimir PDF individual o masivo de este periodo"
                             >
-                              <Printer className="w-3.5 h-3.5 text-[#132B63]" />
+                              <Printer className="w-3.5 h-3.5 text-zinc-900" />
                               <span>PDF</span>
                             </button>
                             <button
@@ -1279,10 +1279,10 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
                                   records: [rec],
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               title="Enviar este periodo cerrado por correo Gmail"
                             >
-                              <Send className="w-3.5 h-3.5 text-[#1E60A8]" />
+                              <Send className="w-3.5 h-3.5 text-teal-700" />
                               <span>Correo</span>
                             </button>
                           </div>

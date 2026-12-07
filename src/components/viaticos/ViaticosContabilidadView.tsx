@@ -645,13 +645,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* 1. Executive Header + Odoo Export Toolbar */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
         <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#1E60A8]">
-            Contabilidad · Consolidado Multi-Liquidador para Odoo
+          <div className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
+            Contabilidad Odoo
           </div>
-          <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
-            Descarga Contable y Distribución por Centro de Costo
+          <h2 className="text-base sm:text-lg font-bold text-zinc-900 mt-0.5">
+            Consolidado y Centros de Costo
           </h2>
         </div>
 
@@ -662,7 +662,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
               onClick={() => onOpenOdooPost(selectedLiquidaciones)}
               disabled={dataset.hrExpenseRows.length === 0}
               title="Enviar esta carga plana (hr.expense) directamente al módulo de Gastos de Odoo"
-              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Server className="w-4 h-4 text-emerald-200" />
               <span>Contabilizar en Odoo (API)</span>
@@ -675,9 +675,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
               void handleExportOdooExcel();
             }}
             disabled={dataset.expenseRows.length === 0 || isExportingExcel}
-            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-[#141820] hover:bg-zinc-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             <span>
               {isExportingExcel ? 'Generando Excel...' : 'Descargar Excel Odoo (.xlsx)'}
             </span>
@@ -687,10 +687,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             type="button"
             onClick={() => handleExportOdooCsv('gastos')}
             disabled={dataset.hrExpenseRows.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-[#132B63] bg-white hover:bg-slate-50 border border-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-stone-50 border border-stone-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
             title="CSV Hoja 1 exacto para importación en Odoo (Plantilla Gastos GT S-44)"
           >
-            <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+            <Download className="w-3.5 h-3.5 text-teal-700" />
             <span>CSV Carga Odoo</span>
           </button>
 
@@ -698,7 +698,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             type="button"
             onClick={() => handleExportOdooCsv('facturas')}
             disabled={dataset.expenseRows.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
             title="CSV plano consolidado con todas las facturas y centros de costo"
           >
             <Download className="w-3.5 h-3.5 text-emerald-700" />
@@ -709,7 +709,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             type="button"
             onClick={handleExportContabilidadPdf}
             disabled={dataset.expenseRows.length === 0 || isExportingPdf}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
             title="Descargar reporte PDF resumido para archivo contable"
           >
             <FileText className="w-3.5 h-3.5 text-rose-700" />
@@ -749,24 +749,21 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     ? 'Alerta de Contabilizado (Ya descargado previamente)'
                     : 'Alerta de Contabilizado'}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/80 border border-current/15 font-semibold">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/80 border border-current/15 font-semibold">
                   {accountingDownloadAlert.formatLabel}
                 </span>
               </div>
-              <p className="text-xs leading-relaxed">
+              <p className="text-xs">
                 {accountingDownloadAlert.variant === 'warning' ? (
                   <>
-                    Atención: <strong>{accountingDownloadAlert.alreadyCount}</strong> de{' '}
-                    <strong>{accountingDownloadAlert.exportedCount}</strong> liquidación(es)
-                    descargada(s) (<strong>{accountingDownloadAlert.summaryLabel}</strong>) ya
-                    tenían marca de <strong>Contabilizado</strong>. Verifica en Odoo antes de
-                    reimportar para evitar duplicados.
+                    <strong>{accountingDownloadAlert.alreadyCount}</strong> de{' '}
+                    <strong>{accountingDownloadAlert.exportedCount}</strong> ya estaban contabilizadas (
+                    <strong>{accountingDownloadAlert.summaryLabel}</strong>). Revisa en Odoo para evitar duplicados.
                   </>
                 ) : (
                   <>
-                    Se descargó <strong>{accountingDownloadAlert.filename}</strong> y se
-                    marcó automáticamente como <strong>Contabilizado</strong> (
-                    <strong>{accountingDownloadAlert.exportedCount}</strong> liquidación(es):{' '}
+                    <strong>{accountingDownloadAlert.filename}</strong> ·{' '}
+                    <strong>{accountingDownloadAlert.exportedCount}</strong> marcada(s) como Contabilizado (
                     <strong>{accountingDownloadAlert.summaryLabel}</strong>).
                   </>
                 )}
@@ -780,7 +777,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 <button
                   type="button"
                   onClick={() => setContabilizadoFilter('pendientes')}
-                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-white hover:bg-slate-50 border border-current/20 text-slate-900 cursor-pointer whitespace-nowrap"
+                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-white hover:bg-stone-50 border border-current/20 text-zinc-900 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Ver solo pendientes ({contabilizadoCounts.pendientes})
                 </button>
@@ -798,62 +795,62 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
       )}
 
       {/* 3. KPI Summary Bar */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+      <section className="bg-white rounded-2xl border border-stone-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-100">
         <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
             Liquidaciones en Lote
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-[#132B63] font-mono tabular-nums">
+          <div className="mt-1.5 text-2xl font-bold text-zinc-900 font-mono tabular-nums">
             {selectedLiquidaciones.length}
-            <span className="text-sm font-normal text-slate-400">
+            <span className="text-sm font-normal text-stone-400">
               {' '}
               / {filteredLiquidaciones.length}
             </span>
           </div>
-          <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
+          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
             {distinctSelectedLiquidadores}{' '}
             {distinctSelectedLiquidadores === 1 ? 'liquidador' : 'liquidadores'} consolidados
           </div>
         </div>
 
         <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
             Facturas / Líneas Odoo
           </div>
-          <div className="mt-1.5 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+          <div className="mt-1.5 text-2xl font-bold text-zinc-900 font-mono tabular-nums">
             {dataset.expenseRows.length}
           </div>
-          <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
+          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
             {taxableInvoicesCount} con IVA · {dataset.expenseRows.length - taxableInvoicesCount}{' '}
-            exentas · contabilización por producto
+            exentas
           </div>
         </div>
 
         <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
             IVA Crédito Fiscal
           </div>
           {dataset.totalsByCurrency.length === 0 ? (
-            <div className="mt-1.5 text-sm font-mono text-slate-400">—</div>
+            <div className="mt-1.5 text-sm font-mono text-stone-400">—</div>
           ) : (
             <div className="mt-1.5 space-y-0.5">
               {dataset.totalsByCurrency.map((t) => (
                 <div
                   key={t.moneda}
-                  className="text-sm font-bold text-[#1E60A8] font-mono tabular-nums"
+                  className="text-sm font-bold text-teal-700 font-mono tabular-nums"
                 >
                   {formatViaticoAmount(t.totalImpuesto, t.moneda, true)}
                 </div>
               ))}
             </div>
           )}
-          <div className="mt-0.5 text-xs text-slate-500">
+          <div className="mt-0.5 text-xs text-stone-500">
             Cuenta {odooConfig.cuentaIvaCodigo}
           </div>
         </div>
 
         <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center justify-between gap-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 flex items-center justify-between gap-2">
             <span>Total a Contabilizar</span>
             {allBalanced && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 normal-case">
@@ -863,20 +860,20 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             )}
           </div>
           {dataset.totalsByCurrency.length === 0 ? (
-            <div className="mt-1.5 text-sm font-mono text-slate-400">—</div>
+            <div className="mt-1.5 text-sm font-mono text-stone-400">—</div>
           ) : (
             <div className="mt-1.5 space-y-0.5">
               {dataset.totalsByCurrency.map((t) => (
                 <div
                   key={t.moneda}
-                  className="text-base font-extrabold text-[#132B63] font-mono tabular-nums"
+                  className="text-base font-extrabold text-teal-900 font-mono tabular-nums"
                 >
                   {formatViaticoAmount(t.totalReintegrar, t.moneda, true)}
                 </div>
               ))}
             </div>
           )}
-          <div className="mt-0.5 text-xs text-slate-500 tabular-nums">
+          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
             {dataset.costCenterSummary.length}{' '}
             {dataset.costCenterSummary.length === 1 ? 'centro de costo' : 'centros de costo'}
           </div>
@@ -938,9 +935,8 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <div className="flex items-center gap-2 min-w-0">
               <BadgeCheck className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
-                <strong>Alerta de Contabilizado:</strong>{' '}
-                {alreadyContabilizedInBatch.length} liquidación(es) visible(s) ya fueron
-                descargadas y marcadas como <strong>Contabilizadas</strong>.
+                <strong>{alreadyContabilizedInBatch.length}</strong> ya marcadas como{' '}
+                <strong>Contabilizadas</strong>.
               </span>
             </div>
             <button
@@ -954,17 +950,17 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
         )}
 
       {/* 5. Filter Toolbar & Sub-View Navigation */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-3.5 space-y-3">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-3 sm:p-3.5 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           {/* Sub-Tab Switcher */}
-          <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70 w-full lg:w-auto gap-0.5">
+          <div className="flex flex-wrap items-center bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full lg:w-auto gap-0.5">
             <button
               type="button"
               onClick={() => setSubTab('carga_odoo')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-colors cursor-pointer truncate ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 subTab === 'carga_odoo'
-                  ? 'bg-white text-[#132B63] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-zinc-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-zinc-900'
               }`}
             >
               Carga Odoo Hoja 1 ({dataset.hrExpenseRows.length})
@@ -972,10 +968,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <button
               type="button"
               onClick={() => setSubTab('facturas')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer truncate ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 subTab === 'facturas'
-                  ? 'bg-white text-[#132B63] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-zinc-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-zinc-900'
               }`}
             >
               Facturas ({dataset.expenseRows.length})
@@ -983,10 +979,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <button
               type="button"
               onClick={() => setSubTab('centros')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer truncate ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 subTab === 'centros'
-                  ? 'bg-white text-[#132B63] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-zinc-900 shadow-2xs'
+                  : 'text-stone-600 hover:text-zinc-900'
               }`}
             >
               Lote y C.C. ({selectedLiquidaciones.length})
@@ -994,10 +990,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <button
               type="button"
               onClick={() => setSubTab('bases_datos')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 truncate ${
+              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                 subTab === 'bases_datos'
-                  ? 'bg-[#132B63] text-white shadow-2xs'
-                  : 'text-[#1E60A8] hover:text-[#132B63]'
+                  ? 'bg-[#141820] text-white shadow-2xs'
+                  : 'text-teal-700 hover:text-teal-900'
               }`}
             >
               <Database className="w-3.5 h-3.5 shrink-0" />
@@ -1007,20 +1003,20 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
           {/* Search */}
           <div className="relative w-full lg:w-64">
-            <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar proveedor, NIT, consultor, C.C..."
-              className="w-full min-h-[44px] lg:min-h-0 pl-9 lg:pl-8 pr-8 py-2 lg:py-1.5 text-base lg:text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+              className="w-full min-h-[44px] lg:min-h-0 pl-9 lg:pl-8 pr-8 py-2 lg:py-1.5 text-base lg:text-xs rounded-xl border border-stone-200 bg-stone-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-zinc-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1038,20 +1034,20 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
           return (
             <>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
                 {/* Contabilizado Quick Filter */}
                 <div
                   role="group"
                   aria-label="Filtrar por estado de contabilización"
-                  className="col-span-2 sm:col-span-1 inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 gap-0.5"
+                  className="col-span-2 sm:col-span-1 inline-flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200 gap-0.5"
                 >
                   <button
                     type="button"
                     onClick={() => setContabilizadoFilter('ALL')}
-                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       contabilizadoFilter === 'ALL'
-                        ? 'bg-white text-[#132B63] shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-zinc-900 shadow-2xs'
+                        : 'text-stone-600 hover:text-zinc-900'
                     }`}
                   >
                     Todas ({contabilizadoCounts.total})
@@ -1059,10 +1055,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   <button
                     type="button"
                     onClick={() => setContabilizadoFilter('pendientes')}
-                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       contabilizadoFilter === 'pendientes'
                         ? 'bg-amber-100 text-amber-950 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-stone-600 hover:text-zinc-900'
                     }`}
                   >
                     Pendientes ({contabilizadoCounts.pendientes})
@@ -1070,10 +1066,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   <button
                     type="button"
                     onClick={() => setContabilizadoFilter('contabilizadas')}
-                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1 ${
+                    className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1 ${
                       contabilizadoFilter === 'contabilizadas'
                         ? 'bg-emerald-100 text-emerald-950 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        : 'text-stone-600 hover:text-zinc-900'
                     }`}
                   >
                     <BadgeCheck className="w-3 h-3" />
@@ -1081,13 +1077,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   </button>
                 </div>
 
-                <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5 col-span-2 sm:col-span-1">
-                  <Users className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5 col-span-2 sm:col-span-1">
+                  <Users className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                   <select
                     value={consultorFilter}
                     aria-label="Filtrar por consultor o liquidador"
                     onChange={(e) => setConsultorFilter(e.target.value)}
-                    className="w-full text-sm lg:text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[200px]"
+                    className="w-full text-sm lg:text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[200px]"
                   >
                     <option value="ALL">Consultor: Todos</option>
                     {filterOptions.consultores.map((name) => (
@@ -1098,13 +1094,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   </select>
                 </div>
 
-                <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                   <select
                     value={weekFilter}
                     aria-label="Filtrar por semana"
                     onChange={(e) => setWeekFilter(e.target.value)}
-                    className="w-full text-sm lg:text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                    className="w-full text-sm lg:text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
                   >
                     <option value="ALL">Semana: Todas</option>
                     {filterOptions.weeks.map((w) => (
@@ -1118,20 +1114,20 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 <button
                   type="button"
                   onClick={() => setShowMoreFilters((v) => !v)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     showMoreFilters || secondaryActiveCount > 0
-                      ? 'bg-[#132B63]/5 text-[#132B63] border-[#132B63]/25'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      ? 'bg-teal-50 text-teal-900 border-teal-200'
+                      : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
                   }`}
                 >
-                  <Filter className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Filter className="w-3.5 h-3.5 text-teal-700" />
                   <span>
                     Más filtros{secondaryActiveCount > 0 ? ` (${secondaryActiveCount})` : ''}
                   </span>
                   {showMoreFilters ? (
-                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronUp className="w-3.5 h-3.5 text-stone-400" />
                   ) : (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
                   )}
                 </button>
 
@@ -1148,7 +1144,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                       setCurrencyFilter('ALL');
                       setSearchQuery('');
                     }}
-                    className="col-span-2 sm:col-span-1 min-h-[36px] lg:min-h-0 text-xs font-semibold text-[#1E60A8] hover:text-[#132B63] px-2 py-1 cursor-pointer whitespace-nowrap text-left sm:text-center"
+                    className="col-span-2 sm:col-span-1 min-h-[36px] lg:min-h-0 text-xs font-semibold text-teal-700 hover:text-teal-900 px-2 py-1 cursor-pointer whitespace-nowrap shrink-0 text-left sm:text-center"
                   >
                     Limpiar filtros
                   </button>
@@ -1157,12 +1153,12 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
               {/* Secondary Collapsible Filters Drawer */}
               {(showMoreFilters || secondaryActiveCount > 0) && (
-                <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
                   <select
                     value={statusFilter}
                     aria-label="Filtrar por estado de liquidación"
                     onChange={(e) => setStatusFilter(e.target.value as StatusScopeFilter)}
-                    className="min-h-[40px] lg:min-h-0 text-sm lg:text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 cursor-pointer"
+                    className="min-h-[40px] lg:min-h-0 text-sm lg:text-xs font-semibold text-zinc-700 bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 cursor-pointer"
                   >
                     <option value="ALL">Todos los estados</option>
                     <option value="CLOSED_AND_SENT">Solo Cerradas y Enviadas</option>
@@ -1171,15 +1167,15 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     <option value="borrador">Solo Abiertas (Borrador)</option>
                   </select>
 
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
-                    <Coins className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
+                    <Coins className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                     <select
                       value={currencyFilter}
                       aria-label="Filtrar por moneda"
                       onChange={(e) =>
                         setCurrencyFilter(e.target.value as 'ALL' | ViaticoCurrency)
                       }
-                      className="w-full text-sm lg:text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                      className="w-full text-sm lg:text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
                     >
                       <option value="ALL">Todas las monedas</option>
                       {filterOptions.currencies.map((cur) => (
@@ -1190,13 +1186,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     </select>
                   </div>
 
-                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
+                    <Layers className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                     <select
                       value={costCenterFilter}
                       aria-label="Filtrar por centro de costo"
                       onChange={(e) => setCostCenterFilter(e.target.value)}
-                      className="w-full text-sm lg:text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[200px]"
+                      className="w-full text-sm lg:text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[200px]"
                     >
                       <option value="ALL">Todos los Centros de Costo</option>
                       <option value="__UNASSIGNED__">Sin Centro de Costo</option>
@@ -1209,13 +1205,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   </div>
 
                   {filterOptions.companies.length > 1 && (
-                    <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                    <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 min-h-[40px] lg:min-h-0 lg:py-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                       <select
                         value={companyFilter}
                         aria-label="Filtrar por sociedad"
                         onChange={(e) => setCompanyFilter(e.target.value)}
-                        className="w-full text-sm lg:text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[170px]"
+                        className="w-full text-sm lg:text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer sm:max-w-[170px]"
                       >
                         <option value="ALL">Todas las sociedades</option>
                         {filterOptions.companies.map((comp) => (
@@ -1235,27 +1231,24 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
       {/* 6.0 SUB-TAB 0: CARGA ODOO HOJA 1 (FORMATO PLANTILLA GASTOS GT S-44) */}
       {subTab === 'carga_odoo' && (
-        <section className="bg-white rounded-2xl border border-slate-200/90 overflow-clip">
-          <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <section className="bg-white rounded-2xl border border-stone-200/90 overflow-clip">
+          <div className="px-4 sm:px-5 py-3 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
-              <span className="font-bold text-slate-900">
-                Hoja 1 Odoo (hr.expense · Plantilla Gastos GT S-44) —{' '}
+              <span className="font-bold text-zinc-900">
+                Hoja 1 Odoo (hr.expense) —{' '}
                 {groupByLiquidation
-                  ? `${filteredLiquidaciones.length} liquidación(es) · ${dataset.hrExpenseRows.length} líneas seleccionadas`
+                  ? `${filteredLiquidaciones.length} liq. · ${dataset.hrExpenseRows.length} líneas`
                   : `${dataset.hrExpenseRows.length} líneas`}
               </span>
-              <div className="text-[11px] text-slate-500">
-                Agrupa por liquidación para revisar y descargar una liquidación individual o un lote consolidado. Al descargar se marca automáticamente como Contabilizado.
-              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setGroupByLiquidation((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl border cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   groupByLiquidation
-                    ? 'bg-[#132B63] text-white border-[#132B63]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    ? 'bg-[#141820] text-white border-[#141820]'
+                    : 'bg-white text-zinc-700 border-stone-300 hover:bg-stone-50'
                 }`}
               >
                 <FolderOpen className="w-3.5 h-3.5" />
@@ -1269,14 +1262,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   <button
                     type="button"
                     onClick={expandAllLiquidations}
-                    className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                    className="px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:text-zinc-900 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Expandir
                   </button>
                   <button
                     type="button"
                     onClick={collapseAllLiquidations}
-                    className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                    className="px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:text-zinc-900 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Colapsar
                   </button>
@@ -1286,7 +1279,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
               <button
                 type="button"
                 onClick={() => setSubTab('bases_datos')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#1E60A8] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Database className="w-3.5 h-3.5" />
                 <span>Administrar Catálogos Odoo</span>
@@ -1295,9 +1288,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
           </div>
 
           {groupByLiquidation ? (
-            <div className="p-3 sm:p-4 space-y-3 bg-slate-50/60">
+            <div className="p-3 sm:p-4 space-y-3 bg-stone-50/70">
               {groupedLiquidations.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
+                <div className="py-12 text-center text-xs text-stone-500 bg-white rounded-xl border border-stone-200">
                   No hay liquidaciones para mostrar con los filtros actuales.
                 </div>
               ) : (
@@ -1320,8 +1313,8 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         isContab
                           ? 'border-emerald-300/90'
                           : isIncluded
-                          ? 'border-slate-200'
-                          : 'border-slate-200 opacity-70'
+                          ? 'border-stone-200'
+                          : 'border-stone-200 opacity-70'
                       }`}
                     >
                       {/* Liquidation Group Header */}
@@ -1329,7 +1322,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         className={`px-3.5 sm:px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b ${
                           isContab
                             ? 'bg-emerald-50/75 border-emerald-200/80'
-                            : 'bg-slate-50/90 border-slate-200/80'
+                            : 'bg-stone-50/90 border-stone-200/80'
                         }`}
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
@@ -1339,14 +1332,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             onChange={() => toggleLiquidationSelection(liq.id)}
                             aria-label={`Incluir liquidación ${liq.lineaLiquidacion}`}
                             title="Incluir o excluir del lote consolidado"
-                            className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1E60A8] cursor-pointer shrink-0"
+                            className="mt-1 w-4 h-4 rounded border-stone-300 text-teal-700 cursor-pointer shrink-0"
                           />
 
                           <button
                             type="button"
                             onClick={() => toggleLiquidationCollapse(liq.id)}
                             aria-label={isCollapsed ? 'Expandir liquidación' : 'Colapsar liquidación'}
-                            className="mt-0.5 p-1 rounded-lg text-slate-600 hover:bg-white/80 hover:text-[#132B63] cursor-pointer shrink-0"
+                            className="mt-0.5 p-1 rounded-lg text-stone-600 hover:bg-white/80 hover:text-zinc-900 cursor-pointer shrink-0"
                           >
                             {isCollapsed ? (
                               <ChevronDown className="w-4 h-4" />
@@ -1360,16 +1353,16 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             className="min-w-0 cursor-pointer"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#132B63] text-white font-mono text-[11px] font-bold">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#141820] text-white font-mono text-[11px] font-bold">
                                 Sem #{liq.semana || '-'}
                               </span>
-                              <span className="text-sm font-bold text-slate-900 break-words">
+                              <span className="text-sm font-bold text-zinc-900 break-words">
                                 {liq.lineaLiquidacion || 'Liquidación de Viáticos'}
                               </span>
 
                               {isContab ? (
                                 <span
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold"
                                   title={
                                     liq.contabilizadaPorNombre
                                       ? `Contabilizado por ${liq.contabilizadaPorNombre}${contabDateLabel ? ` el ${contabDateLabel}` : ''}`
@@ -1386,19 +1379,19 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                   </span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/90 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 border border-amber-200 text-amber-900 text-[11px] font-semibold">
                                   <Filter className="w-3 h-3 text-amber-700" />
                                   <span>Pendiente</span>
                                 </span>
                               )}
 
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                                   liq.estado === 'enviada'
-                                    ? 'bg-sky-100 text-sky-800'
+                                    ? 'bg-emerald-100 text-emerald-900'
                                     : liq.estado === 'cerrada'
-                                    ? 'bg-indigo-100 text-indigo-800'
-                                    : 'bg-slate-200 text-slate-700'
+                                    ? 'bg-teal-100 text-teal-900'
+                                    : 'bg-amber-100 text-amber-900'
                                 }`}
                               >
                                 {liq.estado === 'enviada'
@@ -1409,14 +1402,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               </span>
                             </div>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
-                              <span className="font-semibold text-slate-800">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-stone-600">
+                              <span className="font-semibold text-zinc-800">
                                 {liq.consultorNombre}
                               </span>
                               <span>· {liq.empresa}</span>
                               <span
                                 className={
-                                  resolvedCC ? 'font-mono text-[#1E60A8]' : 'text-amber-700 italic'
+                                  resolvedCC ? 'font-mono text-teal-700' : 'text-amber-700 italic'
                                 }
                               >
                                 · C.C.: {resolvedCC || 'Sin asignar'}
@@ -1424,7 +1417,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               <span>
                                 · {liq.items.length} fact. ({liqDataset.hrExpenseRows.length} líneas Odoo)
                               </span>
-                              <span className="font-mono font-bold text-[#132B63]">
+                              <span className="font-mono font-bold text-zinc-900">
                                 · {formatViaticoAmount(liq.totalLiquidacion, liq.monedaBase, true)}
                               </span>
                             </div>
@@ -1439,7 +1432,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               onClick={() => onOpenOdooPost([liq])}
                               disabled={liqDataset.hrExpenseRows.length === 0}
                               title="Contabilizar esta liquidación directamente en el módulo de Gastos de Odoo (hr.expense)"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <Server className="w-3.5 h-3.5 text-emerald-200" />
                               <span>
@@ -1456,10 +1449,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               void handleExportOdooExcel([liq]);
                             }}
                             disabled={liqDataset.hrExpenseRows.length === 0 || isExportingExcel}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#141820] hover:bg-zinc-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                             title="Descargar Excel Odoo (.xlsx) solo de esta liquidación y marcar como Contabilizado"
                           >
-                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                             <span>Excel Odoo</span>
                           </button>
 
@@ -1467,10 +1460,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             type="button"
                             onClick={() => handleExportOdooCsv('gastos', [liq])}
                             disabled={liqDataset.hrExpenseRows.length === 0}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 border border-sky-200 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-200 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                             title="Descargar CSV Hoja 1 Odoo solo de esta liquidación y marcar como Contabilizado"
                           >
-                            <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+                            <Download className="w-3.5 h-3.5 text-teal-700" />
                             <span>CSV Odoo</span>
                           </button>
 
@@ -1486,9 +1479,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                     : `Liquidación "${liq.lineaLiquidacion}" marcada como Contabilizada.`
                                 );
                               }}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border cursor-pointer whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border cursor-pointer whitespace-nowrap shrink-0 ${
                                 isContab
-                                  ? 'bg-white text-slate-600 hover:text-slate-900 border-slate-300'
+                                  ? 'bg-white text-stone-600 hover:text-zinc-900 border-stone-300'
                                   : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-emerald-200'
                               }`}
                               title={
@@ -1509,32 +1502,12 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         <StickyHorizontalScrollContainer>
                           <table className="w-full text-left border-collapse text-xs min-w-[2140px]">
                             <thead>
-                              <tr className="border-b border-slate-200 bg-[#132B63] text-[10px] font-bold uppercase tracking-wider text-white">
-                                <th className="py-2.5 px-3">name</th>
-                                <th className="py-2.5 px-3">product_id</th>
-                                <th className="py-2.5 px-2.5 text-right">total_amount_currency</th>
-                                <th className="py-2.5 px-2.5 text-center">currency_id</th>
-                                <th className="py-2.5 px-3">tax_ids</th>
-                                <th className="py-2.5 px-3">employee_id</th>
-                                <th className="py-2.5 px-2.5">expense_type</th>
-                                <th className="py-2.5 px-2.5 text-center">date</th>
-                                <th className="py-2.5 px-2.5">Partner_id</th>
-                                <th className="py-2.5 px-3">Journal</th>
-                                <th className="py-2.5 px-2.5">vendor_ref</th>
-                                <th className="py-2.5 px-2.5">serial_number</th>
-                                <th className="py-2.5 px-3">payment_reference</th>
-                                <th className="py-2.5 px-3">l10n_gt_edi_doc_type</th>
-                                <th className="py-2.5 px-3">analytic_distribution</th>
-                                <th className="py-2.5 px-3">Operado por</th>
-                                <th className="py-2.5 px-3">Distribuir gastos</th>
-                                <th className="py-2.5 px-3">Dividir cant. / Valor</th>
-                                <th className="py-2.5 px-3">Cecos (Dividir)</th>
-                              </tr>
+                              <OdooCargaTableHeaderRow />
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-stone-100">
                               {liqDataset.hrExpenseRows.length === 0 ? (
                                 <tr>
-                                  <td colSpan={19} className="py-6 text-center text-slate-400">
+                                  <td colSpan={19} className="py-6 text-center text-stone-400">
                                     Esta liquidación aún no tiene comprobantes registrados.
                                   </td>
                                 </tr>
@@ -1564,32 +1537,12 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <StickyHorizontalScrollContainer>
               <table className="w-full text-left border-collapse text-xs min-w-[2140px]">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-[#132B63] text-[10px] font-bold uppercase tracking-wider text-white">
-                    <th className="py-2.5 px-3">name</th>
-                    <th className="py-2.5 px-3">product_id</th>
-                    <th className="py-2.5 px-2.5 text-right">total_amount_currency</th>
-                    <th className="py-2.5 px-2.5 text-center">currency_id</th>
-                    <th className="py-2.5 px-3">tax_ids</th>
-                    <th className="py-2.5 px-3">employee_id</th>
-                    <th className="py-2.5 px-2.5">expense_type</th>
-                    <th className="py-2.5 px-2.5 text-center">date</th>
-                    <th className="py-2.5 px-2.5">Partner_id</th>
-                    <th className="py-2.5 px-3">Journal</th>
-                    <th className="py-2.5 px-2.5">vendor_ref</th>
-                    <th className="py-2.5 px-2.5">serial_number</th>
-                    <th className="py-2.5 px-3">payment_reference</th>
-                    <th className="py-2.5 px-3">l10n_gt_edi_doc_type</th>
-                    <th className="py-2.5 px-3">analytic_distribution</th>
-                    <th className="py-2.5 px-3">Operado por</th>
-                    <th className="py-2.5 px-3">Distribuir gastos</th>
-                    <th className="py-2.5 px-3">Dividir cant. / Valor</th>
-                    <th className="py-2.5 px-3">Cecos (Dividir)</th>
-                  </tr>
+                  <OdooCargaTableHeaderRow />
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-100">
                   {dataset.hrExpenseRows.length === 0 ? (
                     <tr>
-                      <td colSpan={19} className="py-12 text-center text-slate-500">
+                      <td colSpan={19} className="py-12 text-center text-stone-500">
                         No hay líneas de gasto para exportar con los filtros actuales.
                       </td>
                     </tr>
@@ -1613,9 +1566,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
       {/* 6A. SUB-TAB 1: CONSOLIDADO DE FACTURAS (TODOS LOS LIQUIDADORES) */}
       {subTab === 'facturas' && (
-        <section className="bg-white rounded-2xl border border-slate-200/90 overflow-clip">
-          <div className="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-slate-900">
+        <section className="bg-white rounded-2xl border border-stone-200/90 overflow-clip">
+          <div className="px-4 sm:px-5 py-3 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-zinc-900">
               Detalle Consolidado de Gastos (
               {groupByLiquidation
                 ? `${filteredLiquidaciones.length} liquidación(es) · ${dataset.expenseRows.length} comprobantes seleccionados`
@@ -1625,10 +1578,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <button
               type="button"
               onClick={() => setGroupByLiquidation((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl border cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-xl border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 groupByLiquidation
-                  ? 'bg-[#132B63] text-white border-[#132B63]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-[#141820] text-white border-[#141820]'
+                  : 'bg-white text-zinc-700 border-stone-300 hover:bg-stone-50'
               }`}
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -1639,9 +1592,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
           </div>
 
           {groupByLiquidation ? (
-            <div className="p-3 sm:p-4 space-y-3 bg-slate-50/60">
+            <div className="p-3 sm:p-4 space-y-3 bg-stone-50/70">
               {groupedLiquidations.length === 0 ? (
-                <div className="py-12 px-5 text-center text-sm text-slate-500 bg-white rounded-xl border border-slate-200">
+                <div className="py-12 px-5 text-center text-sm text-stone-500 bg-white rounded-xl border border-stone-200">
                   No hay liquidaciones para mostrar con los filtros actuales.
                 </div>
               ) : (
@@ -1652,14 +1605,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     <div
                       key={liq.id}
                       className={`rounded-2xl border overflow-clip bg-white ${
-                        isContab ? 'border-emerald-300/90' : 'border-slate-200'
+                        isContab ? 'border-emerald-300/90' : 'border-stone-200'
                       }`}
                     >
                       <div
                         className={`px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b ${
                           isContab
                             ? 'bg-emerald-50/75 border-emerald-200/80'
-                            : 'bg-slate-50/90 border-slate-200/80'
+                            : 'bg-stone-50/90 border-stone-200/80'
                         }`}
                       >
                         <div className="flex items-start gap-2 min-w-0">
@@ -1667,7 +1620,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             type="button"
                             onClick={() => toggleLiquidationCollapse(liq.id)}
                             aria-label={isCollapsed ? 'Expandir liquidación' : 'Colapsar liquidación'}
-                            className="mt-0.5 p-1 rounded-lg text-slate-600 hover:bg-white/80 cursor-pointer shrink-0"
+                            className="mt-0.5 p-1 rounded-lg text-stone-600 hover:bg-white/80 cursor-pointer shrink-0"
                           >
                             {isCollapsed ? (
                               <ChevronDown className="w-4 h-4" />
@@ -1680,31 +1633,31 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             className="min-w-0 cursor-pointer"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-0.5 rounded-md bg-[#132B63] text-white font-mono text-[11px] font-bold">
+                              <span className="px-2 py-0.5 rounded-md bg-[#141820] text-white font-mono text-[11px] font-bold">
                                 Sem #{liq.semana || '-'}
                               </span>
-                              <span className="text-sm font-bold text-slate-900">
+                              <span className="text-sm font-bold text-zinc-900">
                                 {liq.lineaLiquidacion || 'Liquidación de Viáticos'}
                               </span>
                               {isContab ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold">
                                   <BadgeCheck className="w-3.5 h-3.5 text-emerald-700" />
                                   <span>Contabilizado</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/90 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 border border-amber-200 text-amber-900 text-[11px] font-semibold">
                                   <span>Pendiente</span>
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 text-[11px] text-slate-600 flex flex-wrap gap-x-2.5">
-                              <span className="font-semibold text-slate-800">
+                            <div className="mt-0.5 text-[11px] text-stone-600 flex flex-wrap gap-x-2.5">
+                              <span className="font-semibold text-zinc-800">
                                 {liq.consultorNombre}
                               </span>
                               <span>· {liq.empresa}</span>
                               <span>· C.C.: {resolvedCC || 'Sin asignar'}</span>
                               <span>· {liqDataset.expenseRows.length} comprobantes</span>
-                              <span className="font-mono font-bold text-[#132B63]">
+                              <span className="font-mono font-bold text-zinc-900">
                                 · {formatViaticoAmount(liq.totalLiquidacion, liq.monedaBase, true)}
                               </span>
                             </div>
@@ -1718,7 +1671,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               onClick={() => onOpenOdooPost([liq])}
                               disabled={liqDataset.hrExpenseRows.length === 0}
                               title="Contabilizar esta liquidación en el módulo de Gastos de Odoo"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                             >
                               <Server className="w-3.5 h-3.5 text-emerald-200" />
                               <span>Contabilizar Odoo</span>
@@ -1730,18 +1683,18 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               void handleExportOdooExcel([liq]);
                             }}
                             disabled={liqDataset.hrExpenseRows.length === 0 || isExportingExcel}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-45 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#141820] hover:bg-zinc-800 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                           >
-                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-300" />
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
                             <span>Excel Odoo</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleExportOdooCsv('gastos', [liq])}
                             disabled={liqDataset.hrExpenseRows.length === 0}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 border border-sky-200 disabled:opacity-45 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-200 disabled:opacity-45 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                           >
-                            <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+                            <Download className="w-3.5 h-3.5 text-teal-700" />
                             <span>CSV Odoo</span>
                           </button>
                         </div>
@@ -1751,7 +1704,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         <StickyHorizontalScrollContainer>
                           <table className="w-full text-left border-collapse text-xs min-w-[1160px]">
                             <thead>
-                              <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-stone-500">
                                 <th className="py-2.5 px-3">Fecha Doc.</th>
                                 <th className="py-2.5 px-2.5">Doc / NIT</th>
                                 <th className="py-2.5 px-3">Proveedor / Descripción</th>
@@ -1762,51 +1715,51 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 <th className="py-2.5 px-2.5 text-center">Soporte</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-stone-100">
                               {liqDataset.expenseRows.length === 0 ? (
                                 <tr>
-                                  <td colSpan={8} className="py-6 text-center text-slate-400">
+                                  <td colSpan={8} className="py-6 text-center text-stone-400">
                                     Sin comprobantes registrados en esta liquidación.
                                   </td>
                                 </tr>
                               ) : (
                                 liqDataset.expenseRows.map((row) => (
-                                  <tr key={row.rowKey} className="hover:bg-slate-50/80">
-                                    <td className="py-2.5 px-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                                  <tr key={row.rowKey} className="hover:bg-stone-50/80">
+                                    <td className="py-2.5 px-3 font-mono tabular-nums text-zinc-700 whitespace-nowrap">
                                       {row.fechaDoc || '—'}
                                     </td>
-                                    <td className="py-2.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                    <td className="py-2.5 px-2.5 font-mono text-zinc-700 whitespace-nowrap">
                                       <div>{row.documentoCompleto}</div>
                                       {row.nit && (
-                                        <div className="text-[10px] text-slate-400">NIT {row.nit}</div>
+                                        <div className="text-[10px] text-stone-400">NIT {row.nit}</div>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-3">
-                                      <div className="font-medium text-slate-900 truncate max-w-[220px]">
+                                      <div className="font-medium text-zinc-900 truncate max-w-[220px]">
                                         {row.proveedor}
                                       </div>
                                       {row.descripcionGasto && (
-                                        <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
+                                        <div className="text-[11px] text-stone-500 truncate max-w-[220px]">
                                           {row.descripcionGasto}
                                         </div>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-3">
-                                      <div className="text-slate-800 font-medium">{row.categoria}</div>
-                                      <div className="text-[11px] font-mono text-[#1E60A8]">
+                                      <div className="text-zinc-800 font-medium">{row.categoria}</div>
+                                      <div className="text-[11px] font-mono text-teal-700">
                                         {row.cuentaGastoCodigo}{' '}
-                                        <span className="font-sans text-slate-500">
+                                        <span className="font-sans text-stone-500">
                                           · {row.cuentaGastoNombre}
                                         </span>
                                       </div>
                                     </td>
-                                    <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                                    <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-zinc-700 whitespace-nowrap">
                                       {formatViaticoAmount(row.baseReintegrar)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                                       {formatViaticoAmount(row.impuestoReintegrar)}
                                     </td>
-                                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-[#132B63] whitespace-nowrap">
+                                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-zinc-900 whitespace-nowrap">
                                       {formatViaticoAmount(row.valorReintegrar, row.monedaBase, true)}
                                     </td>
                                     <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
@@ -1840,14 +1793,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                                 );
                                               }
                                             }}
-                                            className="p-1.5 text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                                            className="p-1.5 text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer"
                                             title="Cargar factura escaneada"
                                           >
                                             <Eye className="w-4 h-4" />
                                           </button>
                                         )
                                       ) : (
-                                        <span className="text-slate-300">—</span>
+                                        <span className="text-stone-300">—</span>
                                       )}
                                     </td>
                                   </tr>
@@ -1865,58 +1818,58 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
           ) : (
             <>
               {/* Mobile Native Cards (< lg) */}
-              <div className="lg:hidden divide-y divide-slate-200">
+              <div className="lg:hidden divide-y divide-stone-200">
                 {dataset.expenseRows.length === 0 ? (
-                  <div className="py-12 px-5 text-center text-sm text-slate-500">
-                    No hay facturas en las liquidaciones seleccionadas. Ajusta los filtros o selecciona liquidaciones en &ldquo;Lote y C.C.&rdquo;.
+                  <div className="py-10 px-5 text-center text-sm text-stone-500">
+                    Sin facturas con los filtros actuales.
                   </div>
                 ) : (
               dataset.expenseRows.map((row) => (
                 <div key={row.rowKey} className="p-4 space-y-2.5 bg-white">
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
-                        <span className="font-bold text-[#1E60A8]">S{row.semana}</span>
+                      <div className="text-[11px] font-mono text-stone-500 flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-teal-700">S{row.semana}</span>
                         <span>·</span>
                         <span>{row.fechaDoc || 'Sin fecha'}</span>
                         <span>·</span>
                         <span>{row.documentoCompleto}</span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-900 mt-0.5 break-words">
+                      <h4 className="text-sm font-bold text-zinc-900 mt-0.5 break-words">
                         {row.proveedor}
                       </h4>
-                      <div className="text-xs text-slate-600">
+                      <div className="text-xs text-stone-600">
                         {row.consultorNombre} · {row.empresa}
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="text-base font-extrabold font-mono tabular-nums text-[#132B63]">
+                      <div className="text-base font-extrabold font-mono tabular-nums text-zinc-900">
                         {formatViaticoAmount(row.valorReintegrar, row.monedaBase, true)}
                       </div>
                       {row.impuestoReintegrar > 0 && (
-                        <div className="text-[11px] font-mono text-[#1E60A8]">
+                        <div className="text-[11px] font-mono text-teal-700">
                           IVA {formatViaticoAmount(row.impuestoReintegrar)}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="text-xs text-slate-700 bg-slate-50 rounded-xl p-2.5 space-y-1">
+                  <div className="text-xs text-zinc-700 bg-stone-50 rounded-xl p-2.5 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-[#132B63]">
+                      <span className="font-semibold text-zinc-900">
                         {row.categoria} ({row.cuentaGastoCodigo})
                       </span>
                       <span
                         className={`font-semibold ${
-                          row.centroCosto ? 'text-slate-700' : 'text-amber-700 italic'
+                          row.centroCosto ? 'text-zinc-700' : 'text-amber-700 italic'
                         }`}
                       >
                         {row.centroCosto || 'Sin C.C.'}
                       </span>
                     </div>
                     {row.descripcionGasto && (
-                      <div className="text-[11px] text-slate-600">{row.descripcionGasto}</div>
+                      <div className="text-[11px] text-stone-600">{row.descripcionGasto}</div>
                     )}
                   </div>
 
@@ -1933,7 +1886,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             centroCosto: row.centroCosto,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-stone-100 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         <span>{row.centroCosto ? 'Editar C.C.' : 'Asignar C.C.'}</span>
@@ -1950,13 +1903,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               media: mediaMap[row.attachmentId!],
                             })
                           }
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Ver Factura</span>
                         </button>
                       ) : loadingMediaIds?.has(row.attachmentId) ? (
-                        <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs text-[#1E60A8]">
+                        <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs text-teal-700">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           <span>Cargando...</span>
                         </span>
@@ -1975,14 +1928,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               );
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-[#1E60A8] bg-sky-50 border border-sky-200 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Cargar Factura</span>
                         </button>
                       )
                     ) : (
-                      <span className="text-xs text-slate-400">Sin imagen</span>
+                      <span className="text-xs text-stone-400">Sin imagen</span>
                     )}
                   </div>
                 </div>
@@ -1993,7 +1946,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
           <StickyHorizontalScrollContainer className="hidden lg:block">
             <table className="w-full text-left border-collapse text-xs min-w-[1260px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-stone-500">
                   <th className="py-3 px-3">Consultor / Sociedad</th>
                   <th className="py-3 px-3">Centro de Costo</th>
                   <th className="py-3 px-2.5 text-center">Sem</th>
@@ -2007,21 +1960,21 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   <th className="py-3 px-2.5 text-center">Soporte</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {dataset.expenseRows.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-12 text-center text-slate-500">
-                      No hay facturas en las liquidaciones seleccionadas. Ajusta los filtros o selecciona liquidaciones en la pestaña &ldquo;Centros de Costo y Lote&rdquo;.
+                    <td colSpan={11} className="py-10 text-center text-stone-500">
+                      Sin facturas con los filtros actuales.
                     </td>
                   </tr>
                 ) : (
                   dataset.expenseRows.map((row) => (
-                    <tr key={row.rowKey} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={row.rowKey} className="hover:bg-stone-50/80 transition-colors">
                       <td className="py-2.5 px-3">
-                        <div className="font-semibold text-slate-900 truncate max-w-[180px]">
+                        <div className="font-semibold text-zinc-900 truncate max-w-[180px]">
                           {row.consultorNombre}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                        <div className="text-[11px] text-stone-500 truncate max-w-[180px]">
                           {row.empresa}
                         </div>
                       </td>
@@ -2029,7 +1982,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`font-semibold truncate max-w-[170px] ${
-                              row.centroCosto ? 'text-[#132B63]' : 'text-amber-700 italic'
+                              row.centroCosto ? 'text-zinc-900' : 'text-amber-700 italic'
                             }`}
                           >
                             {row.centroCosto || 'Sin asignar'}
@@ -2047,59 +2000,59 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 })
                               }
                               title="Asignar o editar Centro de Costo de este consultor"
-                              className="p-1 text-slate-400 hover:text-[#1E60A8] hover:bg-slate-100 rounded cursor-pointer shrink-0"
+                              className="p-1 text-stone-400 hover:text-teal-700 hover:bg-stone-100 rounded cursor-pointer shrink-0"
                             >
                               <Pencil className="w-3 h-3" />
                             </button>
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 px-2.5 text-center font-mono font-semibold text-[#1E60A8] tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-center font-mono font-semibold text-teal-700 tabular-nums whitespace-nowrap">
                         S{row.semana}
                       </td>
-                      <td className="py-2.5 px-2.5 text-center font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-center font-mono tabular-nums text-zinc-700 whitespace-nowrap">
                         {row.fechaDoc || '—'}
                       </td>
-                      <td className="py-2.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 font-mono text-zinc-700 whitespace-nowrap">
                         <div>{row.documentoCompleto}</div>
                         {row.nit && (
-                          <div className="text-[10px] text-slate-400">NIT {row.nit}</div>
+                          <div className="text-[10px] text-stone-400">NIT {row.nit}</div>
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-medium text-slate-900 truncate max-w-[200px]">
+                        <div className="font-medium text-zinc-900 truncate max-w-[200px]">
                           {row.proveedor}
                         </div>
                         {row.descripcionGasto && (
-                          <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                          <div className="text-[11px] text-stone-500 truncate max-w-[200px]">
                             {row.descripcionGasto}
                           </div>
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="text-slate-800 font-medium">{row.categoria}</div>
-                        <div className="text-[11px] font-mono text-[#1E60A8]">
+                        <div className="text-zinc-800 font-medium">{row.categoria}</div>
+                        <div className="text-[11px] font-mono text-teal-700">
                           {row.cuentaGastoCodigo}{' '}
-                          <span className="font-sans text-slate-500">
+                          <span className="font-sans text-stone-500">
                             · {row.cuentaGastoNombre}
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-zinc-700 whitespace-nowrap">
                         {formatViaticoAmount(row.baseReintegrar)}
                       </td>
                       <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                         <span
                           className={
                             row.impuestoReintegrar > 0
-                              ? 'text-[#1E60A8] font-semibold'
-                              : 'text-slate-400'
+                              ? 'text-teal-700 font-semibold'
+                              : 'text-stone-400'
                           }
                         >
                           {formatViaticoAmount(row.impuestoReintegrar)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-[#132B63] whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-zinc-900 whitespace-nowrap">
                         {formatViaticoAmount(row.valorReintegrar, row.monedaBase, true)}
                       </td>
                       <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
@@ -2121,7 +2074,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                           ) : loadingMediaIds?.has(row.attachmentId) ? (
                             <span
                               title="Descargando factura escaneada..."
-                              className="p-1.5 text-[#1E60A8] inline-flex"
+                              className="p-1.5 text-teal-700 inline-flex"
                             >
                               <Loader2 className="w-4 h-4 animate-spin" />
                             </span>
@@ -2141,13 +2094,13 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 }
                               }}
                               title={`Cargar y ver factura escaneada: ${row.attachmentName || row.documentoCompleto}`}
-                              className="p-1.5 text-[#1E60A8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                              className="p-1.5 text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Eye className="w-4 h-4" />
                             </button>
                           )
                         ) : (
-                          <span className="text-slate-300">—</span>
+                          <span className="text-stone-300">—</span>
                         )}
                       </td>
                     </tr>
@@ -2165,16 +2118,16 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
       {subTab === 'centros' && (
         <div className="space-y-5">
           {/* Cost Center Distribution Table */}
-          <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900">
+          <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-stone-100">
+              <h3 className="text-sm font-bold text-zinc-900">
                 Distribución Analítica por Centro de Costo
               </h3>
             </div>
             {/* Mobile Cards for Cost Centers (< lg) */}
-            <div className="lg:hidden divide-y divide-slate-200">
+            <div className="lg:hidden divide-y divide-stone-200">
               {dataset.costCenterSummary.length === 0 ? (
-                <div className="py-10 px-5 text-center text-sm text-slate-500">
+                <div className="py-10 px-5 text-center text-sm text-stone-500">
                   Sin datos para agrupar por Centro de Costo.
                 </div>
               ) : (
@@ -2186,20 +2139,20 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                           className={`text-sm font-bold ${
                             cc.centroCosto === 'Sin Centro de Costo'
                               ? 'text-amber-700 italic'
-                              : 'text-[#132B63]'
+                              : 'text-zinc-900'
                           }`}
                         >
                           {cc.centroCosto}
                         </div>
-                        <div className="text-xs text-slate-600 mt-0.5">
+                        <div className="text-xs text-stone-600 mt-0.5">
                           {cc.consultores.join(', ')}
                         </div>
                       </div>
-                      <div className="text-right font-mono font-extrabold text-sm text-[#132B63] shrink-0">
+                      <div className="text-right font-mono font-extrabold text-sm text-zinc-900 shrink-0">
                         {formatViaticoAmount(cc.totalReintegrar, cc.monedaBase, true)}
                       </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3">
+                    <div className="text-[11px] text-stone-500 flex flex-wrap gap-x-3">
                       <span>{cc.liquidacionesCount} liq.</span>
                       <span>{cc.facturasCount} fact.</span>
                       <span>IVA: {formatViaticoAmount(cc.totalImpuesto, cc.monedaBase, true)}</span>
@@ -2212,7 +2165,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-stone-500">
                     <th className="py-3 px-4">Centro de Costo</th>
                     <th className="py-3 px-4">Consultores</th>
                     <th className="py-3 px-3 text-center">Liquidaciones</th>
@@ -2222,10 +2175,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     <th className="py-3 px-4 text-right">Total Contabilizar</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-100">
                   {dataset.costCenterSummary.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-slate-500">
+                      <td colSpan={7} className="py-10 text-center text-stone-500">
                         Sin datos para agrupar por Centro de Costo.
                       </td>
                     </tr>
@@ -2233,36 +2186,36 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     dataset.costCenterSummary.map((cc) => (
                       <tr
                         key={`${cc.centroCosto}-${cc.monedaBase}`}
-                        className="hover:bg-slate-50/80"
+                        className="hover:bg-stone-50/80"
                       >
                         <td className="py-3 px-4">
                           <span
                             className={`font-bold ${
                               cc.centroCosto === 'Sin Centro de Costo'
                                 ? 'text-amber-700 italic'
-                                : 'text-[#132B63]'
+                                : 'text-zinc-900'
                             }`}
                           >
                             {cc.centroCosto}
                           </span>
-                          <div className="text-[11px] text-slate-500">{cc.monedaBase}</div>
+                          <div className="text-[11px] text-stone-500">{cc.monedaBase}</div>
                         </td>
-                        <td className="py-3 px-4 text-slate-700">
+                        <td className="py-3 px-4 text-zinc-700">
                           {cc.consultores.join(', ')}
                         </td>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums text-slate-700">
+                        <td className="py-3 px-3 text-center font-mono tabular-nums text-zinc-700">
                           {cc.liquidacionesCount}
                         </td>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums text-slate-700">
+                        <td className="py-3 px-3 text-center font-mono tabular-nums text-zinc-700">
                           {cc.facturasCount}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-700 whitespace-nowrap">
                           {formatViaticoAmount(cc.baseSinImpuesto, cc.monedaBase, true)}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono tabular-nums text-[#1E60A8] whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-teal-700 whitespace-nowrap">
                           {formatViaticoAmount(cc.totalImpuesto, cc.monedaBase, true)}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold tabular-nums text-[#132B63] whitespace-nowrap">
+                        <td className="py-3 px-4 text-right font-mono font-bold tabular-nums text-zinc-900 whitespace-nowrap">
                           {formatViaticoAmount(cc.totalReintegrar, cc.monedaBase, true)}
                         </td>
                       </tr>
@@ -2274,9 +2227,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
           </section>
 
           {/* Liquidation Batch Selector Table */}
-          <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
+          <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-zinc-900">
                 Liquidaciones en Lote ({selectedLiquidaciones.length} de{' '}
                 {filteredLiquidaciones.length} seleccionadas)
               </h3>
@@ -2284,14 +2237,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 <button
                   type="button"
                   onClick={selectAllFiltered}
-                  className="px-2.5 py-1 text-xs font-semibold text-[#1E60A8] hover:bg-sky-50 rounded-lg cursor-pointer"
+                  className="px-2.5 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Seleccionar todas
                 </button>
                 <button
                   type="button"
                   onClick={unselectAllFiltered}
-                  className="px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  className="px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Quitar todas
                 </button>
@@ -2299,14 +2252,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             </div>
 
             {/* Mobile Batch Selector Cards (< lg) */}
-            <div className="lg:hidden divide-y divide-slate-200">
+            <div className="lg:hidden divide-y divide-stone-200">
               {filteredLiquidaciones.map((liq) => {
                 const isChecked = !excludedLiqIds.has(liq.id);
                 const cc = resolveLiquidationCostCenter(liq, consultores);
                 return (
                   <div
                     key={liq.id}
-                    className={`p-4 space-y-2.5 ${isChecked ? 'bg-white' : 'bg-slate-50/70 opacity-65'}`}
+                    className={`p-4 space-y-2.5 ${isChecked ? 'bg-white' : 'bg-stone-50/70 opacity-65'}`}
                   >
                     <div className="flex items-start gap-3">
                       <input
@@ -2314,34 +2267,34 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                         checked={isChecked}
                         onChange={() => toggleLiquidationSelection(liq.id)}
                         aria-label={`Incluir liquidación ${liq.lineaLiquidacion}`}
-                        className="mt-1 w-5 h-5 rounded border-slate-300 text-[#1E60A8] cursor-pointer shrink-0"
+                        className="mt-1 w-5 h-5 rounded border-stone-300 text-teal-700 cursor-pointer shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="font-bold text-sm text-slate-900 break-words flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono text-[#1E60A8]">
+                            <div className="font-bold text-sm text-zinc-900 break-words flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-teal-700">
                                 Sem #{liq.semana || '-'}
                               </span>
                               <span>{liq.lineaLiquidacion || 'Sin título'}</span>
                               {liq.contabilizada && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[10px] font-bold">
                                   <BadgeCheck className="w-3 h-3 text-emerald-700" />
                                   <span>Contabilizado</span>
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-600">
+                            <div className="text-xs text-stone-600">
                               {liq.consultorNombre} · {liq.empresa}
                             </div>
                           </div>
-                          <div className="text-right font-mono font-bold text-sm text-[#132B63] shrink-0">
+                          <div className="text-right font-mono font-bold text-sm text-zinc-900 shrink-0">
                             {formatViaticoAmount(liq.totalLiquidacion, liq.monedaBase, true)}
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                          <span className={cc ? 'text-xs font-semibold text-[#132B63]' : 'text-xs text-amber-700 italic'}>
+                          <span className={cc ? 'text-xs font-semibold text-zinc-900' : 'text-xs text-amber-700 italic'}>
                             C.C.: {cc || 'Sin asignar'}
                           </span>
                           <div className="flex items-center gap-1.5">
@@ -2350,7 +2303,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 type="button"
                                 onClick={() => onOpenOdooPost([liq])}
                                 disabled={liq.items.length === 0}
-                                className="min-h-[38px] px-2.5 py-1 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-40 cursor-pointer"
+                                className="min-h-[38px] px-2.5 py-1 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 Odoo API
                               </button>
@@ -2361,7 +2314,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 void handleExportOdooExcel([liq]);
                               }}
                               disabled={liq.items.length === 0 || isExportingExcel}
-                              className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-white bg-[#132B63] rounded-lg disabled:opacity-40 cursor-pointer"
+                              className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-white bg-[#141820] hover:bg-zinc-800 rounded-lg disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               Excel Odoo
                             </button>
@@ -2377,7 +2330,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                     centroCosto: cc,
                                   })
                                 }
-                                className="min-h-[38px] px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg cursor-pointer"
+                                className="min-h-[38px] px-2.5 py-1 text-xs font-semibold bg-stone-100 text-zinc-700 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 C.C.
                               </button>
@@ -2386,7 +2339,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               type="button"
                               onClick={() => onDownloadLiquidationExcel(liq)}
                               disabled={liq.items.length === 0}
-                              className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 rounded-lg disabled:opacity-40 cursor-pointer"
+                              className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 rounded-lg disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                             >
                               Excel
                             </button>
@@ -2395,7 +2348,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 type="button"
                                 onClick={() => onDownloadLiquidationPdf(liq)}
                                 disabled={liq.items.length === 0}
-                                className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-50 rounded-lg disabled:opacity-40 cursor-pointer"
+                                className="min-h-[38px] px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-50 rounded-lg disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 PDF
                               </button>
@@ -2412,7 +2365,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
             <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-stone-500">
                     <th className="py-3 px-4 w-10 text-center">Incluir</th>
                     <th className="py-3 px-3">Semana / Liquidación</th>
                     <th className="py-3 px-3">Consultor</th>
@@ -2423,7 +2376,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     <th className="py-3 px-4 text-right">Planilla</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-100">
                   {filteredLiquidaciones.map((liq) => {
                     const isChecked = !excludedLiqIds.has(liq.id);
                     const cc = resolveLiquidationCostCenter(liq, consultores);
@@ -2431,7 +2384,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                       <tr
                         key={liq.id}
                         className={`transition-colors ${
-                          isChecked ? 'bg-white hover:bg-slate-50/80' : 'bg-slate-50/60 opacity-60'
+                          isChecked ? 'bg-white hover:bg-stone-50/80' : 'bg-stone-50/60 opacity-60'
                         }`}
                       >
                         <td className="py-3 px-4 text-center">
@@ -2440,23 +2393,23 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             checked={isChecked}
                             onChange={() => toggleLiquidationSelection(liq.id)}
                             aria-label={`Incluir liquidación ${liq.lineaLiquidacion}`}
-                            className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] cursor-pointer"
+                            className="w-4 h-4 rounded border-stone-300 text-teal-700 cursor-pointer"
                           />
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-bold text-slate-900">
-                            <span className="font-mono text-[#1E60A8] mr-1.5">
+                          <div className="font-bold text-zinc-900">
+                            <span className="font-mono text-teal-700 mr-1.5">
                               Sem #{liq.semana || '-'}
                             </span>
                             {liq.lineaLiquidacion || 'Sin título'}
                           </div>
-                          <div className="text-[11px] text-slate-500">{liq.empresa}</div>
+                          <div className="text-[11px] text-stone-500">{liq.empresa}</div>
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-semibold text-slate-800">
+                          <div className="font-semibold text-zinc-800">
                             {liq.consultorNombre}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500">
+                          <div className="text-[11px] font-mono text-stone-500">
                             {liq.consultorEmail}
                           </div>
                         </td>
@@ -2464,7 +2417,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                           <div className="flex items-center gap-1.5">
                             <span
                               className={
-                                cc ? 'font-semibold text-[#132B63]' : 'text-amber-700 italic'
+                                cc ? 'font-semibold text-zinc-900' : 'text-amber-700 italic'
                               }
                             >
                               {cc || 'Sin asignar'}
@@ -2482,7 +2435,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                   })
                                 }
                                 title="Editar Centro de Costo"
-                                className="p-1 text-slate-400 hover:text-[#1E60A8] rounded cursor-pointer"
+                                className="p-1 text-stone-400 hover:text-teal-700 rounded cursor-pointer"
                               >
                                 <Pencil className="w-3 h-3" />
                               </button>
@@ -2496,7 +2449,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 liq.estado === 'enviada'
                                   ? 'text-emerald-700'
                                   : liq.estado === 'cerrada'
-                                  ? 'text-sky-700'
+                                  ? 'text-teal-700'
                                   : 'text-amber-700'
                               }`}
                             >
@@ -2507,7 +2460,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                                 : 'Abierta'}
                             </span>
                             {liq.contabilizada ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[10px] font-bold">
                                 <BadgeCheck className="w-3 h-3 text-emerald-700" />
                                 <span>Contabilizado</span>
                               </span>
@@ -2518,10 +2471,10 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums text-slate-700">
+                        <td className="py-3 px-3 text-center font-mono tabular-nums text-zinc-700">
                           {liq.items.length}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono font-bold tabular-nums text-[#132B63] whitespace-nowrap">
+                        <td className="py-3 px-3 text-right font-mono font-bold tabular-nums text-zinc-900 whitespace-nowrap">
                           {formatViaticoAmount(liq.totalLiquidacion, liq.monedaBase, true)}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -2531,7 +2484,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               onClick={() => onPreviewPlanillaPdf(liq)}
                               disabled={liq.items.length === 0}
                               title="Vista PDF / Imprimir Planilla"
-                              className="p-1.5 text-[#1E60A8] hover:bg-sky-50 disabled:opacity-40 rounded-lg cursor-pointer"
+                              className="p-1.5 text-teal-700 hover:bg-teal-50 disabled:opacity-40 rounded-lg cursor-pointer"
                             >
                               <Printer className="w-4 h-4" />
                             </button>
@@ -2553,7 +2506,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                               }}
                               disabled={liq.items.length === 0 || isExportingExcel}
                               title="Descargar Excel Odoo (.xlsx) y marcar Contabilizado"
-                              className="p-1.5 text-[#132B63] hover:bg-sky-50 disabled:opacity-40 rounded-lg cursor-pointer"
+                              className="p-1.5 text-zinc-800 hover:bg-stone-100 disabled:opacity-40 rounded-lg cursor-pointer"
                             >
                               <FileSpreadsheet className="w-4 h-4" />
                             </button>
@@ -2606,16 +2559,16 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
       {/* Quick Inline Cost Center Assignment Modal */}
       {editingCC && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setEditingCC(null)}
         >
           <div
-            className="bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden pb-safe"
+            className="bg-white rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-w-md w-full overflow-hidden pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#132B63] text-white flex items-center justify-between">
+            <div className="px-5 py-4 bg-[#141820] text-white flex items-center justify-between">
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-200">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
                   Centro de Costo Analítico · Odoo
                 </div>
                 <h3 className="text-sm sm:text-base font-bold mt-0.5">{editingCC.consultorNombre}</h3>
@@ -2624,22 +2577,22 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 type="button"
                 onClick={() => setEditingCC(null)}
                 aria-label="Cerrar"
-                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-blue-200 hover:text-white rounded-xl cursor-pointer"
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white rounded-xl cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveCostCenterEdit} className="p-4 sm:p-5 space-y-4">
-              <div className="text-xs text-slate-600">
+              <div className="text-xs text-stone-600">
                 Centro de Costo para{' '}
-                <strong className="text-slate-900">{editingCC.consultorNombre}</strong> (
+                <strong className="text-zinc-900">{editingCC.consultorNombre}</strong> (
                 <span className="font-mono">{editingCC.consultorEmail || editingCC.empresa}</span>
                 ).
               </div>
 
               <div>
-                <label className="block text-xs sm:text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                <label className="block text-xs sm:text-[11px] font-bold uppercase tracking-wider text-stone-600 mb-1.5">
                   Centro de Costo *
                 </label>
                 <input
@@ -2664,7 +2617,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     });
                   }}
                   placeholder="Ej. GT10000601 CONTABILIDAD"
-                  className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2 text-base sm:text-xs font-semibold rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full min-h-[44px] sm:min-h-0 px-3.5 py-2 text-base sm:text-xs font-semibold rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
                 <datalist id="contabilidad-cost-centers-list">
                   {costCenterSuggestions.map((cc) => (
@@ -2675,7 +2628,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                     Empleado Odoo (employee_id)
                   </label>
                   <input
@@ -2689,7 +2642,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                       })
                     }
                     placeholder="ELDER YOVANI JUAREZ..."
-                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:border-teal-700"
                   />
                   <datalist id="contabilidad-odoo-emp-list">
                     {resolvedCatalogs.employees
@@ -2700,7 +2653,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                     C.C. Interno Odoo (JSON)
                   </label>
                   <input
@@ -2713,22 +2666,22 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                       })
                     }
                     placeholder='{"520": 100.0}'
-                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
+              <div className="pt-2 border-t border-stone-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingCC(null)}
-                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Centro de Costo</span>
@@ -2741,14 +2694,14 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
       {/* Scanned Invoice Lightbox Viewer (Admin / Contabilidad) */}
       {receiptLightbox && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-zinc-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setReceiptLightbox(null)}
         >
           <div
-            className="bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col pb-safe"
+            className="bg-white rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-w-4xl w-full max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 sm:px-5 py-3.5 bg-[#132B63] text-white flex items-center justify-between gap-3">
+            <div className="px-4 sm:px-5 py-3.5 bg-[#141820] text-white flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-bold truncate">
                   {receiptLightbox.row.proveedor} ·{' '}
@@ -2758,7 +2711,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                     true
                   )}
                 </div>
-                <div className="text-[11px] text-sky-200 truncate">
+                <div className="text-[11px] text-teal-300 truncate">
                   {receiptLightbox.row.consultorNombre} · Fecha:{' '}
                   {receiptLightbox.row.fechaDoc || '-'} · Doc:{' '}
                   {receiptLightbox.row.documentoCompleto}
@@ -2768,7 +2721,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 <a
                   href={receiptLightbox.media.dataUrl}
                   download={receiptLightbox.media.fileName || 'factura.jpg'}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-white/15 hover:bg-white/25 text-white rounded-xl transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-white/15 hover:bg-white/25 text-white rounded-xl transition-colors whitespace-nowrap shrink-0"
                   title="Descargar factura escaneada"
                 >
                   <Download className="w-4 h-4" />
@@ -2777,7 +2730,7 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                 <button
                   type="button"
                   onClick={() => setReceiptLightbox(null)}
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer"
                   aria-label="Cerrar vista previa"
                 >
                   <X className="w-5 h-5" />
@@ -2785,23 +2738,23 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-900/5 overflow-auto flex items-center justify-center p-3 sm:p-4 min-h-[320px] sm:min-h-[420px]">
+            <div className="flex-1 bg-stone-900/5 overflow-auto flex items-center justify-center p-3 sm:p-4 min-h-[320px] sm:min-h-[420px]">
               {receiptLightbox.media.mimeType === 'application/pdf' ? (
                 <>
                   <iframe
                     src={receiptLightbox.media.dataUrl}
                     title={receiptLightbox.media.fileName}
-                    className="hidden md:block w-full h-[70vh] rounded-lg border border-slate-200 bg-white"
+                    className="hidden md:block w-full h-[70vh] rounded-lg border border-stone-200 bg-white"
                   />
-                  <div className="md:hidden bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-3 w-full">
+                  <div className="md:hidden bg-white rounded-2xl border border-stone-200 p-6 text-center space-y-3 w-full">
                     <FileText className="w-10 h-10 text-rose-700 mx-auto" />
-                    <div className="text-sm font-bold text-slate-900">
+                    <div className="text-sm font-bold text-zinc-900">
                       Comprobante PDF ({receiptLightbox.media.fileName})
                     </div>
                     <a
                       href={receiptLightbox.media.dataUrl}
                       download={receiptLightbox.media.fileName || 'factura.pdf'}
-                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-[#1E60A8] rounded-xl"
+                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl"
                     >
                       <Download className="w-4 h-4" />
                       <span>Descargar PDF</span>
@@ -2986,25 +2939,22 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
   const origAmount = row.originalTotalAmountCurrency ?? row.total_amount_currency;
   const distMode = selectedDistOption?.mode || row.odooDistributionMode;
 
+  const stickyCellBg = isSubRow
+    ? 'bg-[#f0fdfa] group-hover:bg-[#ccfbf1]'
+    : 'bg-white group-hover:bg-[#fafaf9]';
+
   return (
     <tr
-      className={
+      className={`group ${
         isSubRow
-          ? 'bg-sky-50/55 hover:bg-sky-50/90 text-slate-700'
-          : 'hover:bg-slate-50/80'
-      }
+          ? 'bg-teal-50/55 hover:bg-teal-50/90 text-zinc-700'
+          : 'hover:bg-stone-50/80'
+      }`}
     >
-      <td className="py-2 px-3 font-medium text-slate-900 max-w-[240px]">
-        {isSubRow && row.generatedReason && (
-          <div className="mb-0.5 inline-flex items-center px-1.5 py-0.5 rounded bg-sky-100 text-[#1E60A8] text-[10px] font-bold">
-            ↳ {row.generatedReason}
-          </div>
-        )}
-        <div className="truncate" title={row.name}>
-          {row.name}
-        </div>
-      </td>
-      <td className="py-2 px-3">
+      {/* 1. STICKY: product_id */}
+      <td
+        className={`py-2 px-3 w-[200px] min-w-[200px] max-w-[200px] sticky left-0 z-10 ${stickyCellBg}`}
+      >
         {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
           <select
             value={row.product_id}
@@ -3014,7 +2964,7 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               })
             }
             aria-label="product_id"
-            className="w-52 px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200 bg-white"
+            className="w-full px-2 py-1 text-[11px] font-medium rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
           >
             {!resolvedCatalogs.expenseCodes.some(
               (c) => c.labelOdoo === row.product_id
@@ -3028,25 +2978,32 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               ))}
           </select>
         ) : (
-          <span className="font-mono text-[11px] text-[#132B63]">{row.product_id}</span>
+          <span className="font-mono text-[11px] text-zinc-900 block truncate" title={row.product_id}>
+            {row.product_id}
+          </span>
         )}
       </td>
-      <td className="py-2 px-2.5 text-right font-mono font-bold tabular-nums text-[#132B63]">
+
+      {/* 2. STICKY: total_amount_currency */}
+      <td
+        className={`py-2 px-2.5 w-[116px] min-w-[116px] max-w-[116px] sticky left-[200px] z-10 text-right font-mono font-bold tabular-nums text-zinc-900 ${stickyCellBg}`}
+      >
         <div>{row.total_amount_currency.toFixed(2)}</div>
         {!isSubRow &&
           ((distMode === 'extra_charge' && (row.odooDistributionValue || 0) > 0) ||
             (distMode === 'multi_ceco' && (row.splitTotal || 1) >= 2)) && (
-            <div className="text-[10px] font-normal text-slate-400">
+            <div className="text-[10px] font-normal text-stone-400">
               {distMode === 'multi_ceco'
                 ? `1/${row.splitTotal} de ${origAmount.toFixed(2)}`
                 : `de ${origAmount.toFixed(2)}`}
             </div>
           )}
       </td>
-      <td className="py-2 px-2.5 text-center font-mono font-bold text-slate-700">
-        {row.currency_id}
-      </td>
-      <td className="py-2 px-3">
+
+      {/* 3. STICKY: tax_ids */}
+      <td
+        className={`py-2 px-3 w-[200px] min-w-[200px] max-w-[200px] sticky left-[316px] z-10 border-r border-stone-200 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.12)] ${stickyCellBg}`}
+      >
         {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
           <select
             value={row.tax_ids}
@@ -3056,7 +3013,7 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               })
             }
             aria-label="tax_ids"
-            className="w-56 px-2 py-1 text-[11px] rounded-lg border border-slate-200 bg-white"
+            className="w-full px-2 py-1 text-[11px] rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
           >
             {!resolvedCatalogs.taxIndicators.some(
               (t) => t.nombreImpuesto === row.tax_ids
@@ -3070,81 +3027,30 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               ))}
           </select>
         ) : (
-          <span className="text-[11px]">{row.tax_ids}</span>
+          <span className="text-[11px] block truncate" title={row.tax_ids}>
+            {row.tax_ids}
+          </span>
         )}
       </td>
-      <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
-        <div>{row.employee_id}</div>
-        <div className="text-[10px] font-mono text-slate-400">{row.consultorEmail}</div>
-      </td>
-      <td className="py-2 px-2.5">
-        {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
-          <select
-            value={row.expense_type}
-            onChange={(e) =>
-              onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                odooExpenseType: e.target.value as OdooExpenseType,
-              })
-            }
-            aria-label="expense_type"
-            className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white"
-          >
-            <option value="Gasto">Gasto</option>
-            <option value="Tarjeta">Tarjeta</option>
-          </select>
-        ) : (
-          <span>{row.expense_type}</span>
+
+      {/* 4. name (Descripción del gasto para rápida identificación) */}
+      <td className="py-2 px-3 font-medium text-zinc-900 min-w-[220px] max-w-[260px]">
+        {isSubRow && row.generatedReason && (
+          <div className="mb-0.5 inline-flex items-center px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold">
+            ↳ {row.generatedReason}
+          </div>
         )}
+        <div className="truncate" title={row.name}>
+          {row.name}
+        </div>
       </td>
-      <td className="py-2 px-2.5 text-center font-mono tabular-nums whitespace-nowrap">
-        {row.date}
-      </td>
+
+      {/* 5. Partner_id */}
       <td className="py-2 px-2.5 font-mono whitespace-nowrap">
         {row.Partner_id || '—'}
       </td>
-      <td className="py-2 px-3 whitespace-nowrap text-slate-700">{row.Journal}</td>
-      <td className="py-2 px-2.5 font-mono whitespace-nowrap">
-        {row.vendor_ref || '—'}
-      </td>
-      <td className="py-2 px-2.5 font-mono whitespace-nowrap">
-        {row.serial_number || '—'}
-      </td>
-      <td className="py-2 px-3 max-w-[200px]">
-        <div className="truncate font-mono text-[11px]" title={row.payment_reference}>
-          {row.payment_reference}
-        </div>
-      </td>
-      <td className="py-2 px-3">
-        {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
-          <select
-            value={row.l10n_gt_edi_doc_type}
-            onChange={(e) =>
-              onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                odooDocType: e.target.value,
-              })
-            }
-            aria-label="l10n_gt_edi_doc_type"
-            className="w-48 px-2 py-1 text-[11px] rounded-lg border border-slate-200 bg-white"
-          >
-            {!resolvedCatalogs.docTypes.some(
-              (d) => d.labelOdoo === row.l10n_gt_edi_doc_type
-            ) && (
-              <option value={row.l10n_gt_edi_doc_type}>
-                {row.l10n_gt_edi_doc_type}
-              </option>
-            )}
-            {resolvedCatalogs.docTypes
-              .filter((d) => d.activo !== false)
-              .map((d) => (
-                <option key={d.id} value={d.labelOdoo}>
-                  {d.labelOdoo}
-                </option>
-              ))}
-          </select>
-        ) : (
-          <span className="text-[11px]">{row.l10n_gt_edi_doc_type}</span>
-        )}
-      </td>
+
+      {/* 6. analytic_distribution (CECO) */}
       <td className="py-2 px-3">
         {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
           <select
@@ -3160,7 +3066,7 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               });
             }}
             aria-label="analytic_distribution"
-            className="w-44 px-2 py-1 text-[11px] font-mono rounded-lg border border-slate-200 bg-white"
+            className="w-44 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
           >
             {!resolvedCatalogs.costCenters.some(
               (cc) => cc.analyticDistribution === row.analytic_distribution
@@ -3176,19 +3082,136 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
             ))}
           </select>
         ) : (
-          <span className="font-mono text-[11px] text-[#1E60A8]">
+          <span className="font-mono text-[11px] text-teal-700">
             {row.analytic_distribution || 'Sin asignar'}
           </span>
         )}
       </td>
-      <td className="py-2 px-3 text-[11px] text-slate-500 whitespace-nowrap">
-        {row.registeredByName || row.registeredByEmail || '—'}
-      </td>
 
-      {/* Col 17: Distribuir gastos */}
+      {/* 7. Cecos (Dividir) */}
       <td className="py-2 px-3">
         {isSubRow ? (
-          <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-100 text-[#1E60A8] text-[10px] font-bold whitespace-nowrap">
+          <span className="font-mono text-[11px] text-stone-500">
+            {row.costCenterLabel || '—'}
+          </span>
+        ) : distMode === 'multi_ceco' ? (
+          canOperate && onUpdateExpenseItemOdoo ? (
+            <div className="flex items-center gap-1.5 min-w-[230px]">
+              <input
+                type="text"
+                value={localCecosText}
+                placeholder="Ej. GT10000300, GT10000601"
+                onFocus={() => {
+                  cecosFocusedRef.current = true;
+                }}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  setLocalCecosText(text);
+                  const tokens = text
+                    .split(/[,;\n]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                    odooSplitCostCentersText: text,
+                    odooSplitCostCenters: tokens,
+                  });
+                }}
+                onBlur={() => {
+                  cecosFocusedRef.current = false;
+                }}
+                aria-label="Cecos separados por coma"
+                className="w-40 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+              />
+              <button
+                ref={cecoBtnRef}
+                type="button"
+                onClick={openCecoPicker}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                title="Seleccionar múltiples centros de costo"
+              >
+                <span>{selectedCecoCodes.length || 'Elegir'}</span>
+                <ChevronDown className="w-3 h-3" />
+              </button>
+
+              {isCecoPickerOpen && pickerPos && (
+                <div
+                  ref={cecoPopoverRef}
+                  style={{ top: pickerPos.top, left: pickerPos.left }}
+                  className="fixed z-50 w-[260px] bg-white rounded-xl border border-stone-200 shadow-xl p-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between px-1 pb-1 border-b border-stone-100">
+                    <span className="text-[11px] font-bold text-zinc-800">
+                      Cecos ({selectedCecoCodes.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsCecoPickerOpen(false)}
+                      className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                    >
+                      Listo
+                    </button>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5">
+                    {activeCostCenters.map((cc) => {
+                      const checked = isCodeSelected(cc.codigo, cc.analyticDistribution);
+                      return (
+                        <label
+                          key={cc.id}
+                          className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-stone-50 cursor-pointer text-[11px]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleCecoCode(cc.codigo)}
+                            className="rounded border-stone-300 text-teal-700"
+                          />
+                          <span className="font-mono font-semibold text-zinc-800">
+                            {cc.codigo}
+                          </span>
+                          <span className="text-stone-400 truncate">
+                            {cc.analyticDistribution}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <span className="font-mono text-[11px] text-stone-600">
+              {row.odooSplitCostCentersText || '—'}
+            </span>
+          )
+        ) : distMode === 'extra_charge' && selectedDistOption ? (
+          <div className="max-w-[210px] truncate text-[10px] text-stone-500" title={selectedDistOption.expenseCodeLabel}>
+            {selectedDistOption.expenseCodeLabel || 'Cuenta original'}
+          </div>
+        ) : (
+          <span className="text-[11px] text-stone-400">—</span>
+        )}
+      </td>
+
+      {/* 8. employee_id */}
+      <td className="py-2 px-3 font-semibold text-zinc-900 whitespace-nowrap">
+        <div>{row.employee_id}</div>
+        <div className="text-[10px] font-mono text-stone-400">{row.consultorEmail}</div>
+      </td>
+
+      {/* 9. date */}
+      <td className="py-2 px-2.5 text-center font-mono tabular-nums whitespace-nowrap">
+        {row.date}
+      </td>
+
+      {/* 10. currency_id */}
+      <td className="py-2 px-2.5 text-center font-mono font-bold text-zinc-700">
+        {row.currency_id}
+      </td>
+
+      {/* 11. Distribuir gastos */}
+      <td className="py-2 px-3">
+        {isSubRow ? (
+          <span className="inline-flex items-center px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold whitespace-nowrap">
             ↳ Línea adicional
           </span>
         ) : canOperate && onUpdateExpenseItemOdoo ? (
@@ -3235,7 +3258,7 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               }
             }}
             aria-label="Distribuir gastos"
-            className="w-40 px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200 bg-white"
+            className="w-40 px-2 py-1 text-[11px] font-medium rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
           >
             <option value="">Sin distribución</option>
             {selectedDistOption && selectedDistOption.activo === false && (
@@ -3250,16 +3273,16 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               ))}
           </select>
         ) : (
-          <span className="text-[11px] text-slate-600">
+          <span className="text-[11px] text-stone-600">
             {selectedDistOption?.nombre || '—'}
           </span>
         )}
       </td>
 
-      {/* Col 18: Dividir cantidad / Valor */}
+      {/* 12. Dividir cant. / Valor */}
       <td className="py-2 px-3">
         {isSubRow ? (
-          <span className="text-[11px] text-slate-400">—</span>
+          <span className="text-[11px] text-stone-400">—</span>
         ) : distMode === 'extra_charge' ? (
           canOperate && onUpdateExpenseItemOdoo ? (
             <div className="w-28 space-y-0.5">
@@ -3299,9 +3322,9 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
                   }
                 }}
                 aria-label="Valor distribución"
-                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-slate-200 bg-white"
+                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
               />
-              <div className="text-[10px] text-slate-400 text-right font-mono">
+              <div className="text-[10px] text-stone-400 text-right font-mono">
                 {selectedDistOption?.naturaleza === 'bien' ? 'XB Bien' : 'XO Serv.'}
               </div>
             </div>
@@ -3346,9 +3369,9 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
                   });
                 }}
                 aria-label="Dividir cantidad"
-                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-slate-200 bg-white"
+                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
               />
-              <div className="text-[10px] text-slate-400 text-right">
+              <div className="text-[10px] text-stone-400 text-right">
                 {row.splitTotal || 2} líneas
               </div>
             </div>
@@ -3356,116 +3379,121 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
             <span className="font-mono text-[11px]">{row.odooSplitCount || 2} líneas</span>
           )
         ) : (
-          <span className="text-[11px] text-slate-400">—</span>
+          <span className="text-[11px] text-stone-400">—</span>
         )}
       </td>
 
-      {/* Col 19: Cecos (Dividir) */}
-      <td className="py-2 px-3">
-        {isSubRow ? (
-          <span className="font-mono text-[11px] text-slate-500">
-            {row.costCenterLabel || '—'}
-          </span>
-        ) : distMode === 'multi_ceco' ? (
-          canOperate && onUpdateExpenseItemOdoo ? (
-            <div className="flex items-center gap-1.5 min-w-[230px]">
-              <input
-                type="text"
-                value={localCecosText}
-                placeholder="Ej. GT10000300, GT10000601"
-                onFocus={() => {
-                  cecosFocusedRef.current = true;
-                }}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  setLocalCecosText(text);
-                  const tokens = text
-                    .split(/[,;\n]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                    odooSplitCostCentersText: text,
-                    odooSplitCostCenters: tokens,
-                  });
-                }}
-                onBlur={() => {
-                  cecosFocusedRef.current = false;
-                }}
-                aria-label="Cecos separados por coma"
-                className="w-40 px-2 py-1 text-[11px] font-mono rounded-lg border border-slate-200 bg-white"
-              />
-              <button
-                ref={cecoBtnRef}
-                type="button"
-                onClick={openCecoPicker}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#1E60A8] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer whitespace-nowrap"
-                title="Seleccionar múltiples centros de costo"
-              >
-                <span>{selectedCecoCodes.length || 'Elegir'}</span>
-                <ChevronDown className="w-3 h-3" />
-              </button>
-
-              {isCecoPickerOpen && pickerPos && (
-                <div
-                  ref={cecoPopoverRef}
-                  style={{ top: pickerPos.top, left: pickerPos.left }}
-                  className="fixed z-50 w-[260px] bg-white rounded-xl border border-slate-200 shadow-xl p-2 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-800">
-                      Seleccionar Cecos ({selectedCecoCodes.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setIsCecoPickerOpen(false)}
-                      className="text-[11px] font-bold text-[#1E60A8] hover:underline cursor-pointer"
-                    >
-                      Listo
-                    </button>
-                  </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5">
-                    {activeCostCenters.map((cc) => {
-                      const checked = isCodeSelected(cc.codigo, cc.analyticDistribution);
-                      return (
-                        <label
-                          key={cc.id}
-                          className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-50 cursor-pointer text-[11px]"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => handleToggleCecoCode(cc.codigo)}
-                            className="rounded border-slate-300 text-[#1E60A8]"
-                          />
-                          <span className="font-mono font-semibold text-slate-800">
-                            {cc.codigo}
-                          </span>
-                          <span className="text-slate-400 truncate">
-                            {cc.analyticDistribution}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <span className="font-mono text-[11px] text-slate-600">
-              {row.odooSplitCostCentersText || '—'}
-            </span>
-          )
-        ) : distMode === 'extra_charge' && selectedDistOption ? (
-          <div className="max-w-[210px] truncate text-[10px] text-slate-500" title={selectedDistOption.expenseCodeLabel}>
-            {selectedDistOption.expenseCodeLabel || 'Cuenta original'}
-          </div>
+      {/* 13. expense_type */}
+      <td className="py-2 px-2.5">
+        {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
+          <select
+            value={row.expense_type}
+            onChange={(e) =>
+              onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                odooExpenseType: e.target.value as OdooExpenseType,
+              })
+            }
+            aria-label="expense_type"
+            className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+          >
+            <option value="Gasto">Gasto</option>
+            <option value="Tarjeta">Tarjeta</option>
+          </select>
         ) : (
-          <span className="text-[11px] text-slate-400">—</span>
+          <span>{row.expense_type}</span>
         )}
+      </td>
+
+      {/* 14. Journal */}
+      <td className="py-2 px-3 whitespace-nowrap text-zinc-700">{row.Journal}</td>
+
+      {/* 15. vendor_ref */}
+      <td className="py-2 px-2.5 font-mono whitespace-nowrap">
+        {row.vendor_ref || '—'}
+      </td>
+
+      {/* 16. serial_number */}
+      <td className="py-2 px-2.5 font-mono whitespace-nowrap">
+        {row.serial_number || '—'}
+      </td>
+
+      {/* 17. payment_reference */}
+      <td className="py-2 px-3 max-w-[200px]">
+        <div className="truncate font-mono text-[11px]" title={row.payment_reference}>
+          {row.payment_reference}
+        </div>
+      </td>
+
+      {/* 18. l10n_gt_edi_doc_type */}
+      <td className="py-2 px-3">
+        {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
+          <select
+            value={row.l10n_gt_edi_doc_type}
+            onChange={(e) =>
+              onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                odooDocType: e.target.value,
+              })
+            }
+            aria-label="l10n_gt_edi_doc_type"
+            className="w-48 px-2 py-1 text-[11px] rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+          >
+            {!resolvedCatalogs.docTypes.some(
+              (d) => d.labelOdoo === row.l10n_gt_edi_doc_type
+            ) && (
+              <option value={row.l10n_gt_edi_doc_type}>
+                {row.l10n_gt_edi_doc_type}
+              </option>
+            )}
+            {resolvedCatalogs.docTypes
+              .filter((d) => d.activo !== false)
+              .map((d) => (
+                <option key={d.id} value={d.labelOdoo}>
+                  {d.labelOdoo}
+                </option>
+              ))}
+          </select>
+        ) : (
+          <span className="text-[11px]">{row.l10n_gt_edi_doc_type}</span>
+        )}
+      </td>
+
+      {/* 19. Operado por */}
+      <td className="py-2 px-3 text-[11px] text-stone-500 whitespace-nowrap">
+        {row.registeredByName || row.registeredByEmail || '—'}
       </td>
     </tr>
   );
 };
+
+const OdooCargaTableHeaderRow: React.FC = () => (
+  <tr className="border-b border-stone-200 bg-[#141820] text-[10px] font-bold uppercase tracking-wider text-white">
+    <th className="py-2.5 px-3 w-[200px] min-w-[200px] sticky left-0 z-20 bg-[#141820]">
+      product_id
+    </th>
+    <th className="py-2.5 px-2.5 w-[116px] min-w-[116px] sticky left-[200px] z-20 bg-[#141820] text-right">
+      total_amount_currency
+    </th>
+    <th className="py-2.5 px-3 w-[200px] min-w-[200px] sticky left-[316px] z-20 bg-[#141820] border-r border-white/15 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.35)]">
+      tax_ids
+    </th>
+    <th className="py-2.5 px-3">name</th>
+    <th className="py-2.5 px-2.5">Partner_id</th>
+    <th className="py-2.5 px-3">analytic_distribution</th>
+    <th className="py-2.5 px-3">Cecos (Dividir)</th>
+    <th className="py-2.5 px-3">employee_id</th>
+    <th className="py-2.5 px-2.5 text-center">date</th>
+    <th className="py-2.5 px-2.5 text-center">currency_id</th>
+    <th className="py-2.5 px-3">Distribuir gastos</th>
+    <th className="py-2.5 px-3">Dividir cant. / Valor</th>
+    <th className="py-2.5 px-2.5">expense_type</th>
+    <th className="py-2.5 px-3">Journal</th>
+    <th className="py-2.5 px-2.5">vendor_ref</th>
+    <th className="py-2.5 px-2.5">serial_number</th>
+    <th className="py-2.5 px-3">payment_reference</th>
+    <th className="py-2.5 px-3">l10n_gt_edi_doc_type</th>
+    <th className="py-2.5 px-3">Operado por</th>
+  </tr>
+);
 
 interface StickyHorizontalScrollContainerProps {
   children: React.ReactNode;
@@ -3482,19 +3510,37 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
   const [metrics, setMetrics] = useState({
     scrollWidth: 0,
     clientWidth: 0,
-    scrollLeft: 0,
+    atStart: true,
+    atEnd: true,
   });
+
+  const computeMetrics = (bodyEl: HTMLDivElement) => {
+    const sw = bodyEl.scrollWidth;
+    const cw = bodyEl.clientWidth;
+    const maxScroll = Math.max(0, sw - cw);
+    const sl = bodyEl.scrollLeft;
+    return {
+      scrollWidth: sw,
+      clientWidth: cw,
+      atStart: sl <= 1,
+      atEnd: sl >= maxScroll - 1,
+    };
+  };
 
   useEffect(() => {
     const bodyEl = bodyRef.current;
     if (!bodyEl) return;
 
     const updateMetrics = () => {
-      setMetrics({
-        scrollWidth: bodyEl.scrollWidth,
-        clientWidth: bodyEl.clientWidth,
-        scrollLeft: bodyEl.scrollLeft,
-      });
+      const next = computeMetrics(bodyEl);
+      setMetrics((prev) =>
+        prev.scrollWidth === next.scrollWidth &&
+        prev.clientWidth === next.clientWidth &&
+        prev.atStart === next.atStart &&
+        prev.atEnd === next.atEnd
+          ? prev
+          : next
+      );
     };
 
     updateMetrics();
@@ -3510,22 +3556,24 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
       ro.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [children]);
+  }, []);
 
   const hasOverflow = metrics.scrollWidth > metrics.clientWidth + 2;
-  const maxBodyScroll = Math.max(0, metrics.scrollWidth - metrics.clientWidth);
 
   const handleBodyScroll = () => {
     const bodyEl = bodyRef.current;
     const topEl = topBarRef.current;
     if (!bodyEl) return;
 
-    setMetrics((prev) => ({
-      ...prev,
-      scrollLeft: bodyEl.scrollLeft,
-      scrollWidth: bodyEl.scrollWidth,
-      clientWidth: bodyEl.clientWidth,
-    }));
+    const next = computeMetrics(bodyEl);
+    setMetrics((prev) =>
+      prev.scrollWidth === next.scrollWidth &&
+      prev.clientWidth === next.clientWidth &&
+      prev.atStart === next.atStart &&
+      prev.atEnd === next.atEnd
+        ? prev
+        : next
+    );
 
     if (syncingSourceRef.current === 'top') {
       syncingSourceRef.current = null;
@@ -3559,7 +3607,15 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
     const bodyMax = Math.max(1, bodyEl.scrollWidth - bodyEl.clientWidth);
     syncingSourceRef.current = 'top';
     bodyEl.scrollLeft = (topEl.scrollLeft / topMax) * bodyMax;
-    setMetrics((prev) => ({ ...prev, scrollLeft: bodyEl.scrollLeft }));
+    const next = computeMetrics(bodyEl);
+    setMetrics((prev) =>
+      prev.scrollWidth === next.scrollWidth &&
+      prev.clientWidth === next.clientWidth &&
+      prev.atStart === next.atStart &&
+      prev.atEnd === next.atEnd
+        ? prev
+        : next
+    );
     requestAnimationFrame(() => {
       if (syncingSourceRef.current === 'top') {
         syncingSourceRef.current = null;
@@ -3576,13 +3632,13 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
   return (
     <div className={className}>
       {hasOverflow && (
-        <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200 px-3 py-1.5 flex items-center gap-2">
+        <div className="sticky top-0 z-20 bg-stone-50/95 backdrop-blur-xs border-b border-stone-200 px-3 py-1.5 flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollByStep(-360)}
-            disabled={metrics.scrollLeft <= 1}
+            disabled={metrics.atStart}
             title="Desplazar tabla hacia la izquierda"
-            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 disabled:opacity-40 border border-slate-300 rounded-lg cursor-pointer shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 disabled:opacity-40 border border-stone-300 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Izq.</span>
@@ -3592,7 +3648,7 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
             ref={topBarRef}
             onScroll={handleTopScroll}
             aria-label="Barra superior de desplazamiento horizontal"
-            className="flex-1 overflow-x-auto overflow-y-hidden h-4 rounded bg-slate-200/70"
+            className="flex-1 overflow-x-auto overflow-y-hidden h-4 rounded bg-stone-200/70"
           >
             <div style={{ width: `${Math.max(metrics.scrollWidth, 1)}px`, height: '1px' }} />
           </div>
@@ -3600,9 +3656,9 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
           <button
             type="button"
             onClick={() => scrollByStep(360)}
-            disabled={metrics.scrollLeft >= maxBodyScroll - 1}
+            disabled={metrics.atEnd}
             title="Desplazar tabla hacia la derecha"
-            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 disabled:opacity-40 border border-slate-300 rounded-lg cursor-pointer shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 disabled:opacity-40 border border-stone-300 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Der.</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -3610,7 +3666,7 @@ const StickyHorizontalScrollContainer: React.FC<StickyHorizontalScrollContainerP
         </div>
       )}
 
-      <div ref={bodyRef} onScroll={handleBodyScroll} className="overflow-x-auto">
+      <div ref={bodyRef} onScroll={handleBodyScroll} className="overflow-x-auto touch-scroll-x">
         {children}
       </div>
     </div>

@@ -242,8 +242,8 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
 
   if (accounts.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-4">
-        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#132B63] flex items-center justify-center mx-auto">
+      <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center space-y-4">
+        <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-800 flex items-center justify-center mx-auto">
           <Landmark className="w-6 h-6" />
         </div>
         <div>
@@ -259,7 +259,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('carga')}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#1E60A8] hover:bg-[#132B63] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
             >
               <UploadCloud className="w-4 h-4" />
               <span>Cargar Balance / Partidas SAP</span>
@@ -281,11 +281,11 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
   return (
     <div className="space-y-6">
       {/* BLOQUE 1: Selector Interactivo de Sociedad */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-4 print:hidden">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 space-y-4 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-              <Building2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <Building2 className="w-3.5 h-3.5 text-teal-700" />
               <span>Sociedades del Grupo</span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
@@ -311,7 +311,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('carga')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start lg:self-auto"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start lg:self-auto"
             >
               <UploadCloud className="w-3.5 h-3.5" />
               <span>Cargar Balance / Partidas</span>
@@ -326,14 +326,14 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
             onClick={() => setSelectedSocietyKey('ALL')}
             className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
               selectedSocietyKey === 'ALL'
-                ? 'bg-[#132B63] text-white border-[#132B63] shadow-xs'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white hover:border-[#1E60A8]/50'
+                ? 'bg-[#141820] text-white border-[#141820] shadow-xs'
+                : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-white hover:border-teal-600/50'
             }`}
           >
             <span>Todas las sociedades</span>
             <span
               className={`font-mono text-[11px] ${
-                selectedSocietyKey === 'ALL' ? 'text-sky-200' : 'text-slate-400'
+                selectedSocietyKey === 'ALL' ? 'text-teal-200' : 'text-slate-400'
               }`}
             >
               {accounts.length}
@@ -350,14 +350,14 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                 onClick={() => setSelectedSocietyKey(soc.key)}
                 className={`px-3.5 py-2 rounded-xl border text-xs transition-all flex items-center gap-2 cursor-pointer ${
                   isActive
-                    ? 'bg-[#132B63] text-white border-[#132B63] shadow-xs font-semibold'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-[#1E60A8]/50 hover:bg-slate-50 font-medium'
+                    ? 'bg-[#141820] text-white border-[#141820] shadow-xs font-semibold'
+                    : 'bg-white text-slate-700 border-stone-200 hover:border-teal-600/50 hover:bg-stone-50 font-medium'
                 }`}
               >
                 {soc.codigoSociedad && (
                   <span
                     className={`font-mono font-bold text-[11px] ${
-                      isActive ? 'text-sky-200' : 'text-[#1E60A8]'
+                      isActive ? 'text-teal-300' : 'text-teal-700'
                     }`}
                   >
                     {soc.codigoSociedad}
@@ -372,7 +372,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                   ({soc.totalAccounts})
                 </span>
                 <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
+                  className={`w-2 h-2 rounded-xs shrink-0 ${
                     hasIssues
                       ? isActive
                         ? 'bg-amber-300'
@@ -403,11 +403,11 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
               value={bankSearch}
               onChange={(e) => setBankSearch(e.target.value)}
               placeholder="Buscar banco, cuenta, raíz SAP o producto..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#1E60A8]"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-stone-200 rounded-xl focus:outline-hidden focus:border-teal-700"
             />
           </div>
 
-          <div className="inline-flex bg-slate-200/70 p-0.5 rounded-xl text-xs self-start sm:self-auto">
+          <div className="inline-flex bg-stone-200/70 p-0.5 rounded-xl text-xs self-start sm:self-auto">
             {(
               [
                 { id: 'ALL', label: `Todos (${societyScopedSummaries.length})` },
@@ -421,7 +421,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                 onClick={() => setStatusFilter(f.id)}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                   statusFilter === f.id
-                    ? 'bg-white text-[#132B63] shadow-2xs'
+                    ? 'bg-white text-teal-800 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -432,7 +432,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
         </div>
 
         {visibleBankCards.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 px-6 py-8 text-center text-xs text-slate-500">
+          <div className="bg-white rounded-xl border border-stone-200 px-6 py-8 text-center text-xs text-slate-500">
             No se encontraron bancos con los filtros actuales.
           </div>
         ) : (
@@ -449,8 +449,8 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                   onClick={() => onSelectAccountId(acc.id)}
                   className={`group text-left rounded-2xl border p-4 transition-all duration-150 cursor-pointer ${
                     isSelected
-                      ? 'bg-[#132B63]/[0.04] text-slate-900 border-[#132B63] ring-1 ring-[#132B63]/20'
-                      : 'bg-white text-slate-900 border-slate-200 hover:border-[#1E60A8]/50'
+                      ? 'bg-teal-50/70 text-slate-900 border-teal-700 ring-1 ring-teal-700/20'
+                      : 'bg-white text-slate-900 border-stone-200 hover:border-teal-600/50'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2.5">
@@ -458,7 +458,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                       <div
                         className={`w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs tracking-tight shrink-0 ${
                           isSelected
-                            ? 'bg-[#132B63] text-white'
+                            ? 'bg-[#141820] text-white'
                             : `${brand.badgeBg} ${brand.badgeText}`
                         }`}
                       >
@@ -559,10 +559,10 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
       {activeAccount && (
         <section className="space-y-4 print:hidden">
           {/* 3 Compact SAP Subaccount Audit Strip */}
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#1E60A8]" />
+                <Layers className="w-4 h-4 text-teal-700" />
                 <h3 className="text-sm font-bold text-slate-900">
                   Auditoría Contable SAP · Subcuentas 00 / 01 / 02
                 </h3>
@@ -622,7 +622,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSyncExtractoToCta00(activeAccount.id)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E60A8] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Igualar</span>
@@ -728,16 +728,16 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
           </div>
 
           {/* Collapsible Consolidated Center Table with Inline Batch Extracto Editing */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
             <button
               type="button"
               onClick={() => setIsConsolidatedOpen((v) => !v)}
-              className="w-full px-5 py-3.5 flex items-center justify-between gap-3 bg-slate-50/80 hover:bg-slate-100/70 transition-colors text-left cursor-pointer"
+              className="w-full px-5 py-3.5 flex items-center justify-between gap-3 bg-stone-50/80 hover:bg-stone-100/70 transition-colors text-left cursor-pointer"
             >
               <div className="text-sm font-bold text-slate-900">
                 Cuadro Consolidado ({societyScopedSummaries.length} cuentas)
               </div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E60A8] shrink-0">
+              <div className="flex items-center gap-2 text-xs font-semibold text-teal-700 shrink-0">
                 <span>{isConsolidatedOpen ? 'Ocultar tabla' : 'Desplegar tabla'}</span>
                 {isConsolidatedOpen ? (
                   <ChevronUp className="w-4 h-4" />
@@ -748,9 +748,9 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
             </button>
 
             {isConsolidatedOpen && (
-              <div className="overflow-x-auto border-t border-slate-200">
+              <div className="overflow-x-auto border-t border-stone-200">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <thead className="bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-stone-200">
                     <tr>
                       <th className="py-2.5 px-3">Sociedad / Banco</th>
                       <th className="py-2.5 px-3 font-mono">Cta 00</th>
@@ -762,7 +762,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                       <th className="py-2.5 px-3 text-center">Acción</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-stone-100">
                     {societyScopedSummaries.map(({ account: acc, summary: rowSum }) => {
                       const isOk = Math.abs(rowSum.diferenciaNeta) <= 1;
                       const isRowActive = acc.id === activeAccount.id;
@@ -774,8 +774,8 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                       return (
                         <tr
                           key={acc.id}
-                          className={`hover:bg-slate-50/80 ${
-                            isRowActive ? 'bg-blue-50/40' : ''
+                          className={`hover:bg-stone-50/80 ${
+                            isRowActive ? 'bg-teal-50/45' : ''
                           }`}
                         >
                           <td className="py-2.5 px-3">
@@ -784,7 +784,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                               onClick={() => onSelectAccountId(acc.id)}
                               className="text-left group cursor-pointer"
                             >
-                              <div className="font-bold text-slate-900 group-hover:text-[#1E60A8]">
+                              <div className="font-bold text-slate-900 group-hover:text-teal-700">
                                 {acc.banco}
                               </div>
                               <div className="text-[11px] text-slate-500">
@@ -831,7 +831,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                                   }
                                 }}
                                 aria-label={`Saldo Extracto de ${acc.banco}`}
-                                className="w-36 px-2 py-1 text-right font-mono tabular-nums font-semibold bg-[#C4D79B]/25 border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8] focus:bg-white"
+                                className="w-36 px-2 py-1 text-right font-mono tabular-nums font-semibold bg-[#C4D79B]/25 border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700 focus:bg-white"
                               />
                             )}
                           </td>
@@ -867,7 +867,7 @@ export const BankResumenView: React.FC<BankResumenViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onSelectAccountId(acc.id)}
-                                className="px-2 py-1 text-[11px] font-semibold text-[#1E60A8] hover:bg-blue-50 rounded-md cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 rounded-md cursor-pointer"
                               >
                                 Ver hoja
                               </button>

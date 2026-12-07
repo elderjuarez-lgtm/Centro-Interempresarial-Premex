@@ -15,6 +15,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import {
@@ -644,10 +648,16 @@ export const saveClaraWorkspaceToCloud = async (params: {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(
-        `Firestore (${path}): ${errBody?.error?.message || `Error HTTP ${res.status}`}`
-      );
+      const rawMsg = `Firestore (${path}): ${
+        errBody?.error?.message || `Error HTTP ${res.status}`
+      }`;
+      if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+        markFirestoreQuotaExceeded();
+        throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+      }
+      throw new Error(rawMsg);
     }
+    clearFirestoreQuotaCooldown();
     return { updatedAtIso: new Date().toISOString() };
   };
 
@@ -697,6 +707,7 @@ export const saveClaraWorkspaceToCloud = async (params: {
         `crear ${path}`
       );
     }
+    clearFirestoreQuotaCooldown();
     return { updatedAtIso: new Date().toISOString() };
   } catch (error) {
     if (isOfflineError(error)) {

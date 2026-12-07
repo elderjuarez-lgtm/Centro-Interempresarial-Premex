@@ -13,6 +13,11 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  isFirestoreQuotaCooldownActive,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 
@@ -437,8 +442,17 @@ async function writeSingleReceiptDoc(params: {
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error?.message || `Error HTTP ${res.status} en ${path}`);
+        const rawMsg = body?.error?.message || `Error HTTP ${res.status} en ${path}`;
+        if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+          markFirestoreQuotaExceeded();
+          throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+        }
+        throw new Error(rawMsg);
       }
+      clearFirestoreQuotaCooldown();
+    } else if (isFirestoreQuotaExceededError(error)) {
+      markFirestoreQuotaExceeded();
+      throw new Error(formatFirestoreQuotaErrorMessage(error));
     } else {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -451,6 +465,13 @@ export async function uploadReceiptMediaToCloud(
 ): Promise<{ cloudSynced: boolean; cloudError?: string; media: StoredReceiptMedia }> {
   if (!auth.currentUser || !isValidReceiptDocId(media.id)) {
     return { cloudSynced: false, media };
+  }
+  if (isFirestoreQuotaCooldownActive()) {
+    return {
+      cloudSynced: false,
+      cloudError: formatFirestoreQuotaErrorMessage(),
+      media,
+    };
   }
 
   const existingWrite = inFlightCloudWrites.get(media.id);
@@ -503,6 +524,10 @@ export async function uploadReceiptMediaToCloud(
       await saveLocalReceiptMedia(syncedRecord);
       return { cloudSynced: true };
     } catch (err: any) {
+      if (isFirestoreQuotaExceededError(err)) {
+        markFirestoreQuotaExceeded();
+        return { cloudSynced: false, cloudError: formatFirestoreQuotaErrorMessage(err) };
+      }
       const message =
         err instanceof Error ? err.message : 'No se pudo respaldar la factura escaneada en la nube.';
       return { cloudSynced: false, cloudError: message };
@@ -626,11 +651,12 @@ export async function getReceiptMediaBatch(
  * scanned before cloud receipt sync) are automatically backed up to Firestore.
  */
 export async function syncLocalReceiptsToCloud(ids: string[]): Promise<number> {
-  if (!auth.currentUser || ids.length === 0) return 0;
+  if (!auth.currentUser || ids.length === 0 || isFirestoreQuotaCooldownActive()) return 0;
   const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
   let uploadedCount = 0;
 
   for (const id of uniqueIds) {
+    if (isFirestoreQuotaCooldownActive()) break;
     const local = await getLocalReceiptMedia(id);
     if (local && !local.cloudSynced) {
       const res = await uploadReceiptMediaToCloud(local);

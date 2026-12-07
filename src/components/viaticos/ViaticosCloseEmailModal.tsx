@@ -476,7 +476,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
         )}`,
         bodyText: body,
         attachmentNames: attachments.map((a) => a.filename),
-        accentHex: '#132B63',
+        accentHex: '#0F766E',
       });
 
       await sendGmailHtmlMessage({
@@ -595,17 +595,17 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[92vh] pb-safe"
+        className="bg-white rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[92vh] pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-[#132B63] text-white flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 bg-[#141820] text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-200 truncate">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300 truncate">
               Envío Automático por Gmail · Semana #{liquidation.semana || '-'} · {liquidation.monedaBase}
             </div>
             <h3 className="text-sm sm:text-base font-bold truncate mt-0.5">
@@ -616,7 +616,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -625,46 +625,46 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
         {/* Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
           {/* Summary KPIs Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4 border-b border-slate-200">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4 border-b border-stone-200">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Consultor
               </div>
-              <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
+              <div className="text-xs font-bold text-zinc-900 truncate mt-0.5">
                 {liquidation.consultorNombre}
               </div>
-              <div className="text-[11px] text-slate-500 truncate">{liquidation.empresa}</div>
+              <div className="text-[11px] text-zinc-500 truncate">{liquidation.empresa}</div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Facturas / Soportes
               </div>
-              <div className="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+              <div className="text-xs font-bold text-zinc-900 mt-0.5 tabular-nums">
                 {liquidation.items.length} registros
               </div>
-              <div className="text-[11px] text-slate-500 tabular-nums">
+              <div className="text-[11px] text-zinc-500 tabular-nums">
                 {attachedFilesCount} foto/PDF adjunto(s)
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Impuestos Estimados
               </div>
-              <div className="text-xs font-bold text-slate-900 mt-0.5 tabular-nums font-mono">
+              <div className="text-xs font-bold text-zinc-900 mt-0.5 tabular-nums font-mono">
                 {formatViaticoAmount(liquidation.totalImpuestos, liquidation.monedaBase, true)}
               </div>
-              <div className="text-[11px] text-slate-500 tabular-nums">
+              <div className="text-[11px] text-zinc-500 tabular-nums">
                 Con imp.: {formatViaticoAmount(liquidation.totalConImpuestos)}
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Total Liquidación
               </div>
-              <div className="text-sm font-extrabold text-[#132B63] mt-0.5 tabular-nums font-mono">
+              <div className="text-sm font-extrabold text-teal-900 mt-0.5 tabular-nums font-mono">
                 {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
               </div>
               <div className="text-[11px] font-semibold text-emerald-700">
@@ -689,7 +689,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                   type="button"
                   onClick={handleAuthorizeGoogle}
                   disabled={isAuthorizingGoogle}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shrink-0 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isAuthorizingGoogle ? 'animate-spin' : ''}`} />
                   <span>{isAuthorizingGoogle ? 'Autorizando...' : 'Autorizar Google'}</span>
@@ -720,17 +720,17 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
           )}
 
           {/* Direct Gmail Dispatch Section */}
-          <div className="rounded-xl border border-[#1E60A8]/25 bg-sky-50/40 p-4 space-y-3.5">
+          <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#132B63] flex items-center gap-1.5">
-                <Send className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                <Send className="w-3.5 h-3.5 text-teal-700" />
                 <span>1. Envío Directo por Gmail con Adjuntos</span>
               </h4>
               {!isDraft && permissions.isAdmin && onReopenLiquidation && (
                 <button
                   type="button"
                   onClick={onReopenLiquidation}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   <Unlock className="w-3.5 h-3.5" />
                   <span>Reabrir (Admin)</span>
@@ -741,8 +741,8 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
             {/* Recipients with Authorizers & CC Groups Dropdowns + Manual Entry */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#132B63]">
-                  <Users className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-900">
+                  <Users className="w-3.5 h-3.5 text-teal-700" />
                   <span>Selección desde Listas de Correos o ingreso manual</span>
                 </div>
                 {canManageEmailGroups && onOpenEmailDirectory && (
@@ -752,7 +752,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                       onClose();
                       onOpenEmailDirectory();
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#1E60A8] bg-white hover:bg-sky-50 border border-sky-200 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-white hover:bg-teal-50 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap"
                   >
                     <Settings2 className="w-3.5 h-3.5" />
                     <span>Gestionar listas de correos</span>
@@ -764,7 +764,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 {/* Para (Autorizadores) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs sm:text-[11px] font-semibold text-slate-700">
+                    <label className="block text-xs sm:text-[11px] font-semibold text-zinc-700">
                       Para · Autorizadores (o manual)
                     </label>
                     {recipientEmail.trim() && (
@@ -774,7 +774,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                           setPickedParaLabel(null);
                           setRecipientEmail('');
                         }}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                        className="text-[11px] font-semibold text-zinc-500 hover:text-rose-600 cursor-pointer"
                       >
                         Limpiar
                       </button>
@@ -793,7 +793,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                         true
                       )
                     }
-                    className="w-full min-h-[40px] px-2.5 py-1.5 text-xs font-semibold text-[#132B63] bg-white rounded-xl border border-[#1E60A8]/35 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 cursor-pointer"
+                    className="w-full min-h-[40px] px-2.5 py-1.5 text-xs font-semibold text-teal-900 bg-white rounded-xl border border-teal-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 cursor-pointer"
                   >
                     <option value="">
                       + Seleccionar autorizador o grupo (Para)...
@@ -839,16 +839,16 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                       setRecipientEmail(e.target.value);
                     }}
                     placeholder="Selecciona arriba o escribe correos con coma"
-                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                   />
 
                   {resolvedGreetingName ? (
-                    <p className="text-[11px] text-[#132B63] leading-snug">
+                    <p className="text-[11px] text-teal-900 leading-snug">
                       Saludo automático:{' '}
                       <strong>&quot;Estimado {resolvedGreetingName},&quot;</strong>
                     </p>
                   ) : totalDirigidoMembers === 0 ? (
-                    <p className="text-[11px] text-slate-500 leading-snug">
+                    <p className="text-[11px] text-zinc-500 leading-snug">
                       Agrega autorizadores en <strong>Listas de Correos</strong> o escribe el
                       correo manualmente arriba.
                     </p>
@@ -858,14 +858,14 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 {/* CC (Equipo Contable & Copia) */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs sm:text-[11px] font-semibold text-slate-700">
+                    <label className="block text-xs sm:text-[11px] font-semibold text-zinc-700">
                       CC · Equipo Contable / Copia
                     </label>
                     {ccEmail.trim() && (
                       <button
                         type="button"
                         onClick={() => setCcEmail('')}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                        className="text-[11px] font-semibold text-zinc-500 hover:text-rose-600 cursor-pointer"
                       >
                         Limpiar
                       </button>
@@ -928,7 +928,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                     value={ccEmail}
                     onChange={(e) => setCcEmail(e.target.value)}
                     placeholder="Correos en copia separados por coma"
-                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                   />
 
                   {defaultCopiaGroups.length > 0 && (
@@ -948,20 +948,20 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
             </div>
 
             <div>
-              <label className="block text-xs sm:text-[11px] font-semibold text-slate-700 mb-1">Asunto</label>
+              <label className="block text-xs sm:text-[11px] font-semibold text-zinc-700 mb-1">Asunto</label>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full min-h-[44px] px-3 py-2 text-base sm:text-xs bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               />
             </div>
 
             {/* Automatic Attachments Checklist */}
-            <div className="rounded-xl bg-white border border-slate-200 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
+            <div className="rounded-xl bg-white border border-stone-200 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-zinc-700">
                 <span className="inline-flex items-center gap-1.5">
-                  <Paperclip className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Paperclip className="w-3.5 h-3.5 text-teal-700" />
                   <span>Archivos que se adjuntarán automáticamente ({selectedAttachmentsCount})</span>
                 </span>
               </div>
@@ -970,22 +970,22 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 <label
                   className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
                     attachExcel
-                      ? 'bg-emerald-50/70 border-emerald-300 text-slate-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-500'
+                      ? 'bg-emerald-50/70 border-emerald-300 text-zinc-900'
+                      : 'bg-stone-50 border-stone-200 text-zinc-500'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={attachExcel}
                     onChange={(e) => setAttachExcel(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                    className="mt-0.5 w-4 h-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-bold flex items-center gap-1.5">
                       <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                       <span>Excel Oficial (.xlsx)</span>
                     </div>
-                    <div className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                    <div className="text-[11px] text-zinc-600 leading-snug mt-0.5">
                       Planilla 14 columnas + hoja Detalle Impuestos
                     </div>
                   </div>
@@ -994,34 +994,34 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 <label
                   className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
                     attachReceiptsPdf
-                      ? 'bg-rose-50/60 border-rose-300 text-slate-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-500'
+                      ? 'bg-rose-50/60 border-rose-300 text-zinc-900'
+                      : 'bg-stone-50 border-stone-200 text-zinc-500'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={attachReceiptsPdf}
                     onChange={(e) => setAttachReceiptsPdf(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-slate-300 text-rose-700 focus:ring-rose-600"
+                    className="mt-0.5 w-4 h-4 rounded border-stone-300 text-rose-700 focus:ring-rose-600"
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-bold flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-rose-700 shrink-0" />
                       <span>PDF Comprobantes (.pdf)</span>
                     </div>
-                    <div className="text-[11px] text-slate-600 leading-snug mt-0.5">
+                    <div className="text-[11px] text-zinc-600 leading-snug mt-0.5">
                       Portada resumen + {attachedFilesCount} factura(s)/foto(s)
                     </div>
                   </div>
                 </label>
               </div>
 
-              <label className="flex items-center gap-2 pt-1 text-xs sm:text-[11px] text-slate-700 cursor-pointer select-none">
+              <label className="flex items-center gap-2 pt-1 text-xs sm:text-[11px] text-zinc-700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={attachPlanillaPdf}
                   onChange={(e) => setAttachPlanillaPdf(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                  className="w-4 h-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600"
                 />
                 <span>
                   Adjuntar adicionalmente la <strong>Planilla Imprimible Horizontal (.pdf)</strong>
@@ -1030,14 +1030,14 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
             </div>
 
             <div>
-              <label className="block text-xs sm:text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="block text-xs sm:text-[11px] font-semibold text-zinc-700 mb-1">
                 Cuerpo del Correo
               </label>
               <textarea
                 rows={5}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                className="w-full px-3 py-2 text-base sm:text-xs font-mono leading-relaxed bg-white rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 text-base sm:text-xs font-mono leading-relaxed bg-white rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
               />
             </div>
 
@@ -1045,7 +1045,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
               <button
                 type="button"
                 onClick={handleCopyEmailBody}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {copiedBody ? (
                   <>
@@ -1064,7 +1064,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 type="button"
                 onClick={handleSendDirectGmail}
                 disabled={isSendingGmail || liquidation.items.length === 0 || selectedAttachmentsCount === 0}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-55 rounded-xl shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-55 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isSendingGmail ? (
                   <>
@@ -1085,20 +1085,20 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
           </div>
 
           {/* Step 2: Optional Local Download Backup */}
-          <div className="rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/70">
+          <div className="rounded-xl border border-stone-200 p-4 space-y-3 bg-stone-50/70">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-700">
                 2. Descarga Local y Cierre Manual (Opcional)
               </h4>
             </div>
 
             {isDraft && permissions.canOperate && (
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <label className="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={autoCloseOnDownload}
                   onChange={(e) => setAutoCloseOnDownload(e.target.checked)}
-                  className="rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                  className="rounded border-stone-300 text-teal-700 focus:ring-teal-600"
                 />
                 <span>Cerrar formalmente esta liquidación al descargar el paquete local</span>
               </label>
@@ -1109,7 +1109,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 type="button"
                 onClick={handleDownloadFullPackage}
                 disabled={isGeneratingBundle || liquidation.items.length === 0}
-                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isGeneratingBundle ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1125,7 +1125,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 type="button"
                 onClick={handleDownloadExcelOnly}
                 disabled={isGeneratingExcel || liquidation.items.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {isGeneratingExcel ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1139,7 +1139,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 type="button"
                 onClick={handleDownloadPdfOnly}
                 disabled={isGeneratingPdf || liquidation.items.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {isGeneratingPdf ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1157,9 +1157,9 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                     onPreviewPlanillaPdf();
                   }}
                   disabled={liquidation.items.length === 0}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-[#132B63] bg-white hover:bg-sky-50 border border-slate-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Printer className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Printer className="w-3.5 h-3.5 text-teal-700" />
                   <span>Vista PDF</span>
                 </button>
               )}
@@ -1169,7 +1169,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                   type="button"
                   onClick={handleCloseOnly}
                   disabled={isClosing}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {isClosing ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1182,7 +1182,7 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
             </div>
 
             {(excelResult || pdfResult) && (
-              <div className="pt-2 border-t border-slate-200/80 space-y-1 text-[11px]">
+              <div className="pt-2 border-t border-stone-200/80 space-y-1 text-[11px]">
                 {excelResult && (
                   <div className="flex items-center gap-1.5 text-emerald-800">
                     <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

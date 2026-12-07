@@ -34,7 +34,6 @@ import {
   Users,
   Search,
   Layers,
-  Server,
 } from 'lucide-react';
 import {
   EffectivePermissions,
@@ -127,6 +126,10 @@ interface ViaticosLiquidadorViewProps {
         | 'kilometraje'
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
+        | 'odooDistributionOptionId'
+        | 'odooSplitCount'
+        | 'odooSplitCostCenters'
+        | 'odooSplitCostCentersText'
         | 'splitByEmployeesCount'
         | 'splitEmployeeNames'
       >
@@ -141,7 +144,6 @@ interface ViaticosLiquidadorViewProps {
   isDownloadingExcel: boolean;
   isDownloadingPdf: boolean;
   onOpenClosedArchive: () => void;
-  onOpenOdooPost?: (liq: ViaticoLiquidation) => void;
   zoomPercent?: number;
 }
 
@@ -197,8 +199,11 @@ interface ItemFormState {
   odooExpenseType: OdooExpenseType | '';
   odooCostCenterCode: string;
   odooAnalyticDistribution: string;
+  existingOdooDistId?: string;
   splitByEmployeesEnabled: boolean;
+  splitMode: 'cecos' | 'employees';
   splitByEmployeesCount: string;
+  splitCostCenterLabels: string[];
   splitEmployeeNames: string[];
   attachmentId?: string;
   attachmentName?: string;
@@ -247,8 +252,11 @@ const createEmptyForm = (
   odooExpenseType: '',
   odooCostCenterCode: '',
   odooAnalyticDistribution: '',
+  existingOdooDistId: undefined,
   splitByEmployeesEnabled: false,
+  splitMode: 'cecos',
   splitByEmployeesCount: '2',
+  splitCostCenterLabels: [],
   splitEmployeeNames: [],
 });
 
@@ -281,21 +289,61 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   isDownloadingExcel,
   isDownloadingPdf,
   onOpenClosedArchive,
-  onOpenOdooPost,
   zoomPercent = 100,
 }) => {
   const catalogs = useMemo(
     () => mergeOdooCatalogsWithDefaults(odooCatalogs),
     [odooCatalogs]
   );
-  const activeCostCenterLabels = useMemo(
+  const multiCecoDistId = useMemo(
     () =>
-      catalogs.costCenters
-        .filter((cc) => cc.activo !== false)
-        .map((cc) => cc.cuentaAnalitica),
-    [catalogs.costCenters]
+      catalogs.expenseDistributions.find((d) => d.mode === 'multi_ceco')?.id ||
+      'dist-varios-cecos',
+    [catalogs.expenseDistributions]
   );
-  const [showOdooDocFields, setShowOdooDocFields] = useState(false);
+  const allSplitCostCenters = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; codigo: string; label: string; analyticDistribution: string }
+    >();
+    catalogs.costCenters
+      .filter((cc) => cc.activo !== false)
+      .forEach((cc) => {
+        const label = (cc.cuentaAnalitica || cc.codigo || '').trim();
+        if (!label) return;
+        map.set(label.toUpperCase(), {
+          key: label.toUpperCase(),
+          codigo: cc.codigo || label.split(' ')[0] || '',
+          label,
+          analyticDistribution: cc.analyticDistribution || '',
+        });
+      });
+    availableConsultores.forEach((c) => {
+      const raw = (c.centroCosto || '').trim();
+      if (!raw) return;
+      const matched = findMatchingCostCenterEntry(
+        raw,
+        c.odooAnalyticDistribution || '',
+        catalogs.costCenters
+      );
+      const label = (matched?.cuentaAnalitica || raw).trim();
+      const upper = label.toUpperCase();
+      if (!map.has(upper)) {
+        map.set(upper, {
+          key: upper,
+          codigo: matched?.codigo || label.split(' ')[0] || '',
+          label,
+          analyticDistribution:
+            matched?.analyticDistribution || c.odooAnalyticDistribution || '',
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  }, [catalogs.costCenters, availableConsultores]);
+  const activeCostCenterLabels = useMemo(
+    () => allSplitCostCenters.map((cc) => cc.label),
+    [allSplitCostCenters]
+  );
   const [splitEmployeeSearch, setSplitEmployeeSearch] = useState('');
   const isZoomHigh = zoomPercent >= 120;
   const isZoomExtra = zoomPercent >= 135;
@@ -366,6 +414,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   const [form, setForm] = useState<ItemFormState>(() =>
     createEmptyForm(baseCurrency, lastCliente, lastObjetivo, docExchangeRate)
   );
+  const [isCaptureFormOpen, setIsCaptureFormOpen] = useState<boolean>(
+    () => !liquidation || liquidation.items.length === 0
+  );
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [activeMediaPreview, setActiveMediaPreview] = useState<StoredReceiptMedia | null>(null);
   const [uploadQueue, setUploadQueue] = useState<PendingUploadFile[]>([]);
@@ -407,12 +458,14 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   const [bulkCeco, setBulkCeco] = useState('');
   const [bulkApplySplit, setBulkApplySplit] = useState(false);
   const [bulkSplitMode, setBulkSplitMode] = useState<'set' | 'clear'>('set');
-  const [bulkSplitCount, setBulkSplitCount] = useState('2');
+  const [bulkSplitTargetMode, setBulkSplitTargetMode] = useState<'cecos' | 'employees'>('cecos');
+  const [bulkSplitCostCenterLabels, setBulkSplitCostCenterLabels] = useState<string[]>([]);
   const [bulkSplitEmployeeNames, setBulkSplitEmployeeNames] = useState<string[]>([]);
   const [bulkSplitSearch, setBulkSplitSearch] = useState('');
   const [bulkEditError, setBulkEditError] = useState<string | null>(null);
   const [splitModalItem, setSplitModalItem] = useState<ViaticoExpenseItem | null>(null);
-  const [splitModalCount, setSplitModalCount] = useState('2');
+  const [splitModalTargetMode, setSplitModalTargetMode] = useState<'cecos' | 'employees'>('cecos');
+  const [splitModalCostCenterLabels, setSplitModalCostCenterLabels] = useState<string[]>([]);
   const [splitModalNames, setSplitModalNames] = useState<string[]>([]);
   const [splitModalSearch, setSplitModalSearch] = useState('');
   const [splitModalError, setSplitModalError] = useState<string | null>(null);
@@ -443,17 +496,22 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setBulkCeco('');
     setBulkApplySplit(false);
     setBulkSplitMode('set');
-    setBulkSplitCount('2');
+    setBulkSplitTargetMode('cecos');
+    setBulkSplitCostCenterLabels([]);
     setBulkSplitEmployeeNames([]);
     setBulkSplitSearch('');
     setBulkEditError(null);
     setSplitModalItem(null);
+    setSplitModalTargetMode('cecos');
+    setSplitModalCostCenterLabels([]);
+    setSplitModalNames([]);
     setSplitModalError(null);
     setBulkProgressText(null);
     setActiveMediaPreview(null);
     setUploadQueue([]);
     setAiStatusBanner(null);
     setFormError(null);
+    setIsCaptureFormOpen(liquidation ? liquidation.items.length === 0 : false);
     setForm(createEmptyForm(baseCurrency, lastCliente, lastObjetivo, docExchangeRate));
 
     if (liquidation) {
@@ -1058,27 +1116,19 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         });
       }
 
-      if (firstAssignedMedia) {
-        setActiveMediaPreview(firstAssignedMedia);
-      }
-
       if (onAddMultipleItems) {
         onAddMultipleItems(itemsToAdd);
       } else {
         itemsToAdd.forEach((it) => onAddOrUpdateItem(it, false));
       }
 
+      setActiveMediaPreview(null);
+      setIsCaptureFormOpen(false);
       setAiStatusBanner({
         type: 'success',
-        text: `Carga masiva completada: ${itemsToAdd.length} factura(s) extraída(s) desde "${originalFileName}" (${totalPages} pág.)${
-          splitAttachmentCount > 0
-            ? ` con ${splitAttachmentCount} PDF(s) individuales asignado(s) por línea`
-            : ''
-        }${
-          detectedCecoCount > 0
-            ? ` · ${detectedCecoCount} con CECO detectado en el documento`
-            : ''
-        }. Haz doble clic en cualquier celda para editar o usa los recuadros para edición masiva.`,
+        text: `Carga masiva: ${itemsToAdd.length} factura(s) agregada(s) (${totalPages} pág.)${
+          detectedCecoCount > 0 ? ` · ${detectedCecoCount} con CECO` : ''
+        }.`,
       });
     } catch (err: any) {
       setAiStatusBanner({
@@ -1297,7 +1347,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setBulkCeco('');
     setBulkApplySplit(false);
     setBulkSplitMode('set');
-    setBulkSplitCount('2');
+    setBulkSplitTargetMode('cecos');
+    setBulkSplitCostCenterLabels([]);
     setBulkSplitEmployeeNames([]);
     setBulkSplitSearch('');
     setBulkEditError(null);
@@ -1317,6 +1368,10 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         | 'kilometraje'
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
+        | 'odooDistributionOptionId'
+        | 'odooSplitCount'
+        | 'odooSplitCostCenters'
+        | 'odooSplitCostCentersText'
         | 'splitByEmployeesCount'
         | 'splitEmployeeNames'
       >
@@ -1340,24 +1395,38 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     }
     if (bulkApplySplit) {
       if (bulkSplitMode === 'clear') {
+        patch.odooDistributionOptionId = undefined;
+        patch.odooSplitCount = undefined;
+        patch.odooSplitCostCenters = undefined;
+        patch.odooSplitCostCentersText = undefined;
+        patch.splitByEmployeesCount = undefined;
+        patch.splitEmployeeNames = undefined;
+      } else if (bulkSplitTargetMode === 'cecos') {
+        if (bulkSplitCostCenterLabels.length < 2) {
+          setBulkEditError(
+            'En "Dividir gasto", selecciona al menos 2 centros de costo.'
+          );
+          return;
+        }
+        patch.odooDistributionOptionId = multiCecoDistId;
+        patch.odooSplitCount = bulkSplitCostCenterLabels.length;
+        patch.odooSplitCostCenters = [...bulkSplitCostCenterLabels];
+        patch.odooSplitCostCentersText = bulkSplitCostCenterLabels.join(', ');
         patch.splitByEmployeesCount = undefined;
         patch.splitEmployeeNames = undefined;
       } else {
-        const parsedCount = Math.floor(Number(bulkSplitCount) || 0);
-        if (!Number.isFinite(parsedCount) || parsedCount < 2) {
+        if (bulkSplitEmployeeNames.length < 2) {
           setBulkEditError(
-            'En "Dividir gasto", indica una cantidad de personas mayor o igual a 2.'
+            'En "Dividir gasto", selecciona al menos 2 empleados.'
           );
           return;
         }
-        if (bulkSplitEmployeeNames.length !== parsedCount) {
-          setBulkEditError(
-            `En "Dividir gasto", debes seleccionar exactamente ${parsedCount} empleados (${bulkSplitEmployeeNames.length} de ${parsedCount} seleccionados).`
-          );
-          return;
-        }
-        patch.splitByEmployeesCount = parsedCount;
+        patch.splitByEmployeesCount = bulkSplitEmployeeNames.length;
         patch.splitEmployeeNames = [...bulkSplitEmployeeNames];
+        patch.odooDistributionOptionId = undefined;
+        patch.odooSplitCount = undefined;
+        patch.odooSplitCostCenters = undefined;
+        patch.odooSplitCostCentersText = undefined;
       }
     }
 
@@ -1379,17 +1448,25 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
   const openSplitModalForItem = (item: ViaticoExpenseItem) => {
     if (isLocked) return;
+    const existingCecos = Array.isArray(item.odooSplitCostCenters)
+      ? item.odooSplitCostCenters.map((c) => String(c || '').trim()).filter(Boolean)
+      : item.odooSplitCostCentersText
+      ? String(item.odooSplitCostCentersText)
+          .split(/[,;\n]+/)
+          .map((c) => c.trim())
+          .filter(Boolean)
+      : [];
     const existingNames = Array.isArray(item.splitEmployeeNames)
       ? item.splitEmployeeNames.map((n) => String(n || '').trim().toUpperCase()).filter(Boolean)
       : [];
-    const existingCount =
-      item.splitByEmployeesCount && item.splitByEmployeesCount >= 2
-        ? item.splitByEmployeesCount
-        : existingNames.length >= 2
-        ? existingNames.length
-        : 2;
+
+    const hasCecoSplit = existingCecos.length >= 2 || ((item.odooSplitCount || 0) >= 2 && existingCecos.length > 0);
+    const hasEmpSplit = !hasCecoSplit && (item.splitByEmployeesCount || 0) >= 2 && existingNames.length >= 2;
+    const initialMode: 'cecos' | 'employees' = hasEmpSplit ? 'employees' : 'cecos';
+
     setSplitModalItem(item);
-    setSplitModalCount(String(existingCount));
+    setSplitModalTargetMode(initialMode);
+    setSplitModalCostCenterLabels(existingCecos);
     setSplitModalNames(existingNames);
     setSplitModalSearch('');
     setSplitModalError(null);
@@ -1397,25 +1474,44 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
   const handleSaveRowSplitModal = () => {
     if (!splitModalItem || isLocked) return;
-    const parsedCount = Math.floor(Number(splitModalCount) || 0);
-    if (!Number.isFinite(parsedCount) || parsedCount < 2) {
-      setSplitModalError('Indica una cantidad de personas mayor o igual a 2.');
-      return;
-    }
-    if (splitModalNames.length !== parsedCount) {
-      setSplitModalError(
-        `Debes seleccionar exactamente ${parsedCount} empleados (${splitModalNames.length} de ${parsedCount} seleccionados).`
+    if (splitModalTargetMode === 'cecos') {
+      if (splitModalCostCenterLabels.length < 2) {
+        setSplitModalError('Selecciona al menos 2 centros de costo para dividir el gasto.');
+        return;
+      }
+      onAddOrUpdateItem(
+        {
+          ...splitModalItem,
+          odooDistributionOptionId: multiCecoDistId,
+          odooSplitCount: splitModalCostCenterLabels.length,
+          odooSplitCostCenters: [...splitModalCostCenterLabels],
+          odooSplitCostCentersText: splitModalCostCenterLabels.join(', '),
+          splitByEmployeesCount: undefined,
+          splitEmployeeNames: undefined,
+        },
+        true
       );
-      return;
+    } else {
+      if (splitModalNames.length < 2) {
+        setSplitModalError('Selecciona al menos 2 empleados para dividir el gasto.');
+        return;
+      }
+      onAddOrUpdateItem(
+        {
+          ...splitModalItem,
+          splitByEmployeesCount: splitModalNames.length,
+          splitEmployeeNames: [...splitModalNames],
+          odooDistributionOptionId:
+            splitModalItem.odooDistributionOptionId === multiCecoDistId
+              ? undefined
+              : splitModalItem.odooDistributionOptionId,
+          odooSplitCount: undefined,
+          odooSplitCostCenters: undefined,
+          odooSplitCostCentersText: undefined,
+        },
+        true
+      );
     }
-    onAddOrUpdateItem(
-      {
-        ...splitModalItem,
-        splitByEmployeesCount: parsedCount,
-        splitEmployeeNames: [...splitModalNames],
-      },
-      true
-    );
     setSplitModalItem(null);
     setSplitModalError(null);
   };
@@ -1425,6 +1521,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     onAddOrUpdateItem(
       {
         ...splitModalItem,
+        odooDistributionOptionId:
+          splitModalItem.odooDistributionOptionId === multiCecoDistId
+            ? undefined
+            : splitModalItem.odooDistributionOptionId,
+        odooSplitCount: undefined,
+        odooSplitCostCenters: undefined,
+        odooSplitCostCentersText: undefined,
         splitByEmployeesCount: undefined,
         splitEmployeeNames: undefined,
       },
@@ -1607,6 +1710,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   };
 
   const handleResetForm = (keepSuggestions = true) => {
+    const wasEditing = Boolean(editingItemId);
     setEditingItemId(null);
     setActiveMediaPreview(null);
     setAiStatusBanner(null);
@@ -1619,18 +1723,32 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         docExchangeRate
       )
     );
+    if (wasEditing && (liquidation?.items.length || 0) > 0) {
+      setIsCaptureFormOpen(false);
+    }
   };
 
   const handleEditRow = (item: ViaticoExpenseItem) => {
     if (isLocked) return;
+    setIsCaptureFormOpen(true);
     setEditingItemId(item.id);
     setFormError(null);
     setAiStatusBanner(null);
     setSplitEmployeeSearch('');
-    const hasEmpSplit =
-      (item.splitByEmployeesCount || 0) >= 2 &&
-      Array.isArray(item.splitEmployeeNames) &&
-      item.splitEmployeeNames.length >= 2;
+    const existingCecos = Array.isArray(item.odooSplitCostCenters)
+      ? item.odooSplitCostCenters.map((c) => String(c || '').trim()).filter(Boolean)
+      : item.odooSplitCostCentersText
+      ? String(item.odooSplitCostCentersText)
+          .split(/[,;\n]+/)
+          .map((c) => c.trim())
+          .filter(Boolean)
+      : [];
+    const existingEmpNames = Array.isArray(item.splitEmployeeNames)
+      ? item.splitEmployeeNames.map((n) => String(n || '').trim().toUpperCase()).filter(Boolean)
+      : [];
+    const hasCecoSplit = existingCecos.length >= 2;
+    const hasEmpSplit = !hasCecoSplit && (item.splitByEmployeesCount || 0) >= 2 && existingEmpNames.length >= 2;
+
     setForm({
       id: item.id,
       fechaDoc: item.fechaDoc,
@@ -1656,14 +1774,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       odooExpenseType: item.odooExpenseType || '',
       odooCostCenterCode: item.odooCostCenterCode || '',
       odooAnalyticDistribution: item.odooAnalyticDistribution || '',
-      splitByEmployeesEnabled: hasEmpSplit,
-      splitByEmployeesCount:
-        item.splitByEmployeesCount && item.splitByEmployeesCount >= 2
-          ? String(item.splitByEmployeesCount)
-          : '2',
-      splitEmployeeNames: Array.isArray(item.splitEmployeeNames)
-        ? item.splitEmployeeNames.map((n) => String(n || '').trim().toUpperCase()).filter(Boolean)
-        : [],
+      existingOdooDistId: item.odooDistributionOptionId,
+      splitByEmployeesEnabled: hasCecoSplit || hasEmpSplit,
+      splitMode: hasEmpSplit ? 'employees' : 'cecos',
+      splitByEmployeesCount: String(
+        hasCecoSplit
+          ? existingCecos.length
+          : hasEmpSplit
+          ? existingEmpNames.length
+          : 2
+      ),
+      splitCostCenterLabels: existingCecos,
+      splitEmployeeNames: existingEmpNames,
       attachmentId: item.attachmentId,
       attachmentName: item.attachmentName,
       attachmentMimeType: item.attachmentMimeType,
@@ -1672,16 +1794,6 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       extractionConfidence: item.extractionConfidence,
       extractionNotes: item.extractionNotes,
     });
-    if (
-      item.odooDocType ||
-      item.odooProductId ||
-      item.odooTaxIndicator ||
-      item.odooExpenseType ||
-      item.odooCostCenterCode ||
-      item.odooAnalyticDistribution
-    ) {
-      setShowOdooDocFields(true);
-    }
     if (item.attachmentId && mediaMap[item.attachmentId]) {
       setActiveMediaPreview(mediaMap[item.attachmentId]);
     } else if (item.attachmentId && onLoadReceiptMedia) {
@@ -1709,18 +1821,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       return;
     }
 
-    const parsedSplitCount = Math.floor(Number(form.splitByEmployeesCount) || 0);
     if (form.splitByEmployeesEnabled) {
-      if (!Number.isFinite(parsedSplitCount) || parsedSplitCount < 2) {
-        setFormError(
-          'En "Dividir gastos", indica una cantidad de personas mayor o igual a 2.'
-        );
+      if (form.splitMode === 'cecos' && form.splitCostCenterLabels.length < 2) {
+        setFormError('En "Dividir gastos", selecciona al menos 2 centros de costo.');
         return;
       }
-      if (form.splitEmployeeNames.length !== parsedSplitCount) {
-        setFormError(
-          `En "Dividir gastos", debes seleccionar exactamente ${parsedSplitCount} empleados (${form.splitEmployeeNames.length} de ${parsedSplitCount} seleccionados).`
-        );
+      if (form.splitMode === 'employees' && form.splitEmployeeNames.length < 2) {
+        setFormError('En "Dividir gastos", selecciona al menos 2 empleados.');
         return;
       }
     }
@@ -1736,6 +1843,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     const existingItem = editingItemId
       ? liquidation?.items.find((it) => it.id === editingItemId)
       : undefined;
+
+    const useCecoSplit = form.splitByEmployeesEnabled && form.splitMode === 'cecos';
+    const useEmpSplit = form.splitByEmployeesEnabled && form.splitMode === 'employees';
 
     const nextItem: ViaticoExpenseItem = {
       id: editingItemId || `viat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1769,10 +1879,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         form.odooAnalyticDistribution.trim() ||
         matchedDocCostCenter?.analyticDistribution ||
         undefined,
-      splitByEmployeesCount: form.splitByEmployeesEnabled ? parsedSplitCount : undefined,
-      splitEmployeeNames: form.splitByEmployeesEnabled
-        ? form.splitEmployeeNames
+      odooDistributionOptionId: useCecoSplit
+        ? multiCecoDistId
+        : form.existingOdooDistId === multiCecoDistId
+        ? undefined
+        : form.existingOdooDistId,
+      odooSplitCount: useCecoSplit ? form.splitCostCenterLabels.length : undefined,
+      odooSplitCostCenters: useCecoSplit ? [...form.splitCostCenterLabels] : undefined,
+      odooSplitCostCentersText: useCecoSplit
+        ? form.splitCostCenterLabels.join(', ')
         : undefined,
+      splitByEmployeesCount: useEmpSplit ? form.splitEmployeeNames.length : undefined,
+      splitEmployeeNames: useEmpSplit ? [...form.splitEmployeeNames] : undefined,
       registeredByEmail: existingItem?.registeredByEmail,
       registeredByName: existingItem?.registeredByName,
       attachmentId: form.attachmentId,
@@ -1807,7 +1925,6 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
     setEditingItemId(null);
     setActiveMediaPreview(null);
-    setAiStatusBanner(null);
     setSplitEmployeeSearch('');
     setForm(
       createEmptyForm(
@@ -1817,29 +1934,36 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         docExchangeRate
       )
     );
+    setAiStatusBanner({
+      type: 'success',
+      text: wasEditing
+        ? `Factura actualizada (${nextItem.proveedor}).`
+        : `Factura agregada (${nextItem.proveedor}).`,
+    });
+    setIsCaptureFormOpen(false);
   };
 
   if (!liquidation) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-[#1E60A8]/10 text-[#1E60A8] flex items-center justify-center mx-auto">
+      <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center mx-auto">
           <FileText className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-base font-bold text-slate-900">
-            No tienes una liquidación abierta actualmente
+          <h3 className="text-base font-bold text-zinc-900">
+            Sin liquidación abierta
           </h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
+          <p className="text-xs text-zinc-500 max-w-md mx-auto">
             {permissions.canOperate
-              ? 'Crea una nueva liquidación de viáticos para comenzar a escanear facturas por foto o PDF.'
-              : 'No hay liquidaciones disponibles dentro de tu alcance de empresas y permisos.'}
+              ? 'Crea una liquidación para registrar facturas.'
+              : 'Sin liquidaciones disponibles.'}
           </p>
         </div>
         {permissions.canOperate && (
           <button
             type="button"
             onClick={onCreateNewLiquidation}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Crear Nueva Liquidación</span>
@@ -1861,34 +1985,34 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   return (
     <div className="space-y-4 lg:space-y-5">
       {/* 1A. MOBILE PHONE LIQUIDATION CONTEXT & COLLAPSIBLE HEADER (< lg) */}
-      <section className="lg:hidden bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
+      <section className="lg:hidden bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
         <div className="px-3 py-3.5 space-y-3.5">
           {/* Active Liquidation Picker + New Action */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
                 Liquidación activa
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsMobileFiltersOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 min-h-[2.5rem] px-3 py-1.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 min-h-[2.5rem] px-3 py-1.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isMobileFiltersOpen || hasActiveSwitcherFilters
-                      ? 'bg-sky-50 text-[#132B63] border-sky-200'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
+                      ? 'bg-teal-50 text-teal-900 border-teal-200'
+                      : 'bg-stone-50 text-zinc-700 border-stone-200'
                   }`}
                 >
-                  <SlidersHorizontal className="w-4 h-4 text-[#1E60A8]" />
+                  <SlidersHorizontal className="w-4 h-4 text-teal-700" />
                   <span>Filtros</span>
                 </button>
                 {permissions.canOperate && (
                   <button
                     type="button"
                     onClick={onCreateNewLiquidation}
-                    className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3.5 py-1.5 text-sm font-bold text-[#132B63] bg-sky-50 border border-sky-200 rounded-xl cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3.5 py-1.5 text-sm font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Plus className="w-4 h-4 text-[#1E60A8]" />
+                    <Plus className="w-4 h-4 text-teal-700" />
                     <span>Nueva</span>
                   </button>
                 )}
@@ -1899,7 +2023,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               value={liquidation.id}
               aria-label="Seleccionar liquidación activa"
               onChange={(e) => onSelectLiquidation(e.target.value)}
-              className="w-full min-h-[3.375rem] px-3.5 py-3 text-base font-bold text-[#132B63] bg-slate-50 border border-slate-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+              className="w-full min-h-[3.375rem] px-3.5 py-3 text-base font-bold text-zinc-900 bg-stone-50 border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
             >
               {!filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
                 <option value={liquidation.id}>
@@ -1917,8 +2041,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
           {/* Expandable Filter Panel on Mobile */}
           {isMobileFiltersOpen && (
-            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className={`grid gap-1 bg-slate-200/80 p-1 rounded-xl ${isZoomExtra ? 'grid-cols-1' : 'grid-cols-3'}`}>
+            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
+              <div className={`grid gap-1 bg-stone-200/80 p-1 rounded-xl ${isZoomExtra ? 'grid-cols-1' : 'grid-cols-3'}`}>
                 <button
                   type="button"
                   onClick={() =>
@@ -1930,8 +2054,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   }
                   className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
                     switcherScope === 'open'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600'
                   }`}
                 >
                   Abiertas ({openLiquidaciones.length})
@@ -1947,8 +2071,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   }
                   className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
                     switcherScope === 'closed'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600'
                   }`}
                 >
                   Cerradas ({closedLiquidaciones.length})
@@ -1964,8 +2088,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   }
                   className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
                     switcherScope === 'all'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600'
                   }`}
                 >
                   Todas ({visibleLiquidaciones.length})
@@ -1983,7 +2107,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       switcherCurrencyFilter
                     )
                   }
-                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl"
+                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 >
                   <option value="ALL">Todas las semanas</option>
                   {availableWeeks.map((w) => (
@@ -2003,7 +2127,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       e.target.value as 'ALL' | ViaticoCurrency
                     )
                   }
-                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl"
+                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 >
                   <option value="ALL">Todas monedas</option>
                   {availableCurrencies.map((cur) => (
@@ -2022,7 +2146,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setSwitcherWeekFilter('ALL');
                     setSwitcherCurrencyFilter('ALL');
                   }}
-                  className="w-full min-h-[2.625rem] text-sm font-bold text-[#1E60A8] bg-white border border-sky-200 rounded-xl cursor-pointer"
+                  className="w-full min-h-[2.625rem] text-sm font-bold text-teal-700 bg-white border border-teal-200 rounded-xl cursor-pointer"
                 >
                   Limpiar filtros
                 </button>
@@ -2031,31 +2155,31 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
           )}
 
           {/* Compact Summary Strip + Toggle to Edit Header Details */}
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-slate-900 truncate">
+              <div className="text-sm font-bold text-zinc-900 truncate">
                 {liquidation.consultorNombre}
               </div>
-              <div className="text-xs text-slate-500 break-words mt-0.5 tabular-nums">
+              <div className="text-xs text-zinc-500 break-words mt-0.5 tabular-nums">
                 Sem #{liquidation.semana || '-'} · {liquidation.monedaBase}
                 {docExchangeRate ? ` (T/C ${docExchangeRate})` : ''} · {liquidation.empresa} ·{' '}
                 {liquidation.items.length} fact.
               </div>
             </div>
             <div className="text-right shrink-0">
-              <div className="text-xl font-extrabold font-mono text-[#132B63] tabular-nums">
+              <div className="text-xl font-extrabold font-mono text-zinc-900 tabular-nums">
                 {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
               </div>
             </div>
           </div>
 
           {liquidation.monedaBase === 'Dólares' && (
-            <div className="p-3 rounded-2xl bg-sky-50/75 border border-[#1E60A8]/25 flex items-center justify-between gap-3">
+            <div className="p-3 rounded-2xl bg-teal-50/75 border border-teal-700/25 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs font-extrabold uppercase tracking-wider text-[#132B63]">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
                   T/C Liquidación ($)
                 </div>
-                <div className="text-[11px] text-slate-600">
+                <div className="text-[11px] text-zinc-600">
                   Aplica a todo el documento
                 </div>
               </div>
@@ -2069,7 +2193,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 onChange={(e) => handleDocFxDraftChange(e.target.value)}
                 onBlur={handleDocFxBlur}
                 aria-label="Tipo de cambio de liquidación en dólares"
-                className="w-32 min-h-[2.75rem] px-3 py-2 text-base font-mono font-bold text-right tabular-nums text-[#132B63] bg-white border border-[#1E60A8]/40 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-50"
+                className="w-32 min-h-[2.75rem] px-3 py-2 text-base font-mono font-bold text-right tabular-nums text-teal-900 bg-white border border-teal-700/40 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-50"
               />
             </div>
           )}
@@ -2078,18 +2202,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
             <button
               type="button"
               onClick={() => setIsMobileHeaderExpanded((v) => !v)}
-              className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 min-h-[2.875rem] px-3.5 py-2 text-sm font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer"
+              className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 min-h-[2.875rem] px-3.5 py-2 text-sm font-bold text-zinc-700 bg-stone-50 hover:bg-stone-100 border border-stone-200 rounded-xl cursor-pointer whitespace-nowrap"
             >
               {isMobileHeaderExpanded ? (
                 <>
-                  <ChevronUp className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                  <ChevronUp className="w-4 h-4 text-teal-700 shrink-0" />
                   <span>Ocultar datos de liquidación</span>
                 </>
               ) : (
                 <>
-                  <Pencil className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                  <Pencil className="w-4 h-4 text-teal-700 shrink-0" />
                   <span>Editar datos de liquidación</span>
-                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
                 </>
               )}
             </button>
@@ -2098,9 +2222,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenClosedArchive}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[2.875rem] px-3.5 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[2.875rem] px-3.5 py-2 text-sm font-semibold text-zinc-700 bg-white border border-stone-300 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Archive className="w-4 h-4 text-[#1E60A8]" />
+                <Archive className="w-4 h-4 text-teal-700" />
                 <span>{closedLiquidaciones.length}</span>
               </button>
             )}
@@ -2108,9 +2232,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
           {/* Expanded Mobile Header Fields */}
           {isMobileHeaderExpanded && (
-            <div className="pt-3 border-t border-slate-200 space-y-4">
+            <div className="pt-3 border-t border-stone-200 space-y-4">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-zinc-700 mb-1.5">
                   Título / Liquidación
                 </label>
                 <input
@@ -2119,13 +2243,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   disabled={isLocked}
                   onChange={(e) => onUpdateHeader({ lineaLiquidacion: e.target.value })}
                   placeholder="Ej. Visita Premicol SA de CV"
-                  className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-semibold text-slate-900 bg-white border border-slate-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-50"
+                  className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-semibold text-zinc-900 bg-white border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-50"
                 />
               </div>
 
               <div className={`grid gap-3 ${isZoomHigh ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                  <label className="block text-sm font-bold text-zinc-700 mb-1.5">
                     Semana #
                   </label>
                   <input
@@ -2135,11 +2259,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     disabled={isLocked}
                     onChange={(e) => onUpdateHeader({ semana: e.target.value })}
                     placeholder="Ej. 48"
-                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-slate-900 text-center bg-white border border-slate-300 rounded-2xl tabular-nums focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-50"
+                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-zinc-900 text-center bg-white border border-stone-300 rounded-2xl tabular-nums focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-50"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                  <label className="block text-sm font-bold text-zinc-700 mb-1.5">
                     Moneda
                   </label>
                   <select
@@ -2148,7 +2272,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     onChange={(e) =>
                       onUpdateHeader({ monedaBase: e.target.value as ViaticoCurrency })
                     }
-                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-slate-900 bg-white border border-slate-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-50"
+                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-zinc-900 bg-white border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-50"
                   >
                     {VIATICO_CURRENCIES.map((cur) => (
                       <option key={cur} value={cur}>
@@ -2160,7 +2284,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-zinc-700 mb-1.5">
                   Nombre / Liquidador
                 </label>
                 {(() => {
@@ -2199,7 +2323,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           odooAnalyticDistribution: chosen.odooAnalyticDistribution || '',
                         });
                       }}
-                      className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-semibold text-slate-900 bg-white border border-slate-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-50"
+                      className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-semibold text-zinc-900 bg-white border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-50"
                     >
                       {!matchedHeaderConsultor && (
                         <option value={liquidation.consultorId}>
@@ -2218,7 +2342,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-zinc-700 mb-1.5">
                   Sociedad
                 </label>
                 {!isLocked && moduleCompanies.length > 0 ? (
@@ -2226,7 +2350,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     value={liquidation.empresa}
                     onChange={(e) => onUpdateHeader({ empresa: e.target.value })}
                     aria-label="Sociedad de la liquidación"
-                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-[#132B63] bg-white border border-slate-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                    className="w-full min-h-[3.25rem] px-3.5 py-3 text-base font-bold text-zinc-900 bg-white border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                   >
                     {!moduleCompanies.some((c) => c.nombre === liquidation.empresa) && (
                       <option value={liquidation.empresa}>{liquidation.empresa}</option>
@@ -2238,13 +2362,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     ))}
                   </select>
                 ) : (
-                  <div className="px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-base font-bold text-[#132B63]">
+                  <div className="px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 text-base font-bold text-zinc-900">
                     {liquidation.empresa}
                   </div>
                 )}
-                <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
                   <span className="truncate font-mono">{liquidation.consultorEmail || 'Sin correo'}</span>
-                  <span className="font-semibold text-[#132B63] shrink-0">
+                  <span className="font-semibold text-teal-800 shrink-0">
                     C.C.: {resolvedCostCenter || 'Sin asignar'}
                   </span>
                 </div>
@@ -2255,16 +2379,16 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       </section>
 
       {/* 1B. DESKTOP COMPACT SWITCHER + LIQUIDATION METADATA BAR (>= lg) */}
-      <section className="hidden lg:block bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <section className="hidden lg:block bg-white rounded-2xl border border-stone-200 overflow-hidden">
         {/* Top Switcher Bar */}
-        <div className="px-5 py-2.5 bg-slate-50/80 border-b border-slate-200/80 space-y-2.5">
+        <div className="px-5 py-2.5 bg-stone-50/80 border-b border-stone-200/80 space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <select
                 value={liquidation.id}
                 aria-label="Seleccionar liquidación activa"
                 onChange={(e) => onSelectLiquidation(e.target.value)}
-                className="text-xs font-semibold text-[#132B63] bg-white border border-slate-200 rounded-xl px-3 py-1.5 max-w-[340px] focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 cursor-pointer"
+                className="text-xs font-semibold text-zinc-900 bg-white border border-stone-200 rounded-xl px-3 py-1.5 max-w-[340px] focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 cursor-pointer"
               >
                 {!filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
                   <option value={liquidation.id}>
@@ -2282,21 +2406,21 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsDesktopSwitcherFiltersOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isDesktopSwitcherFiltersOpen || hasActiveSwitcherFilters
-                    ? 'bg-[#132B63]/5 text-[#132B63] border-[#132B63]/25'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-teal-50 text-teal-900 border-teal-200'
+                    : 'bg-white text-zinc-600 border-stone-200 hover:bg-stone-50'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-teal-700" />
                 <span>Filtros</span>
                 {hasActiveSwitcherFilters && (
-                  <span className="font-mono text-[10px] font-bold text-[#1E60A8]">•</span>
+                  <span className="font-mono text-[10px] font-bold text-teal-700">•</span>
                 )}
                 {isDesktopSwitcherFiltersOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
                 ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                 )}
               </button>
 
@@ -2308,7 +2432,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setSwitcherWeekFilter('ALL');
                     setSwitcherCurrencyFilter('ALL');
                   }}
-                  className="text-[11px] font-semibold text-[#1E60A8] hover:text-[#132B63] px-1.5 py-1 cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 px-1.5 py-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Limpiar
                 </button>
@@ -2316,15 +2440,15 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
             </div>
 
             {/* Right: Quick Action Shortcuts & Summary */}
-            <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums shrink-0">
+            <div className="flex items-center gap-2 text-xs text-zinc-600 tabular-nums shrink-0">
               {closedLiquidaciones.length > 0 && (
                 <button
                   type="button"
                   onClick={onOpenClosedArchive}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Ir a la consulta de liquidaciones cerradas"
                 >
-                  <Archive className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Archive className="w-3.5 h-3.5 text-teal-700" />
                   <span>Cerradas ({closedLiquidaciones.length})</span>
                 </button>
               )}
@@ -2333,24 +2457,24 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 <button
                   type="button"
                   onClick={onCreateNewLiquidation}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#132B63] bg-white hover:bg-sky-50 border border-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Iniciar otra liquidación (semana / moneda) manteniendo abiertas las actuales"
                 >
-                  <Plus className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Plus className="w-3.5 h-3.5 text-teal-700" />
                   <span>Iniciar otra</span>
                 </button>
               )}
 
-              <span className="text-slate-300">|</span>
+              <span className="text-stone-300">|</span>
               <span>
-                <strong className="font-semibold text-slate-900">{liquidation.items.length}</strong> fact.
+                <strong className="font-semibold text-zinc-900">{liquidation.items.length}</strong> fact.
               </span>
-              <span className="text-slate-300">·</span>
+              <span className="text-stone-300">·</span>
               <span>
-                <strong className="font-semibold text-slate-900">{attachedCount}</strong> sop.
+                <strong className="font-semibold text-zinc-900">{attachedCount}</strong> sop.
               </span>
-              <span className="text-slate-300">·</span>
-              <span className="font-mono font-bold text-[#132B63]">
+              <span className="text-stone-300">·</span>
+              <span className="font-mono font-bold text-zinc-900">
                 {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
               </span>
             </div>
@@ -2358,8 +2482,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
           {/* Collapsible Switcher Filters Drawer */}
           {isDesktopSwitcherFiltersOpen && (
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
-              <div className="inline-flex items-center bg-slate-200/70 p-0.5 rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/70">
+              <div className="inline-flex items-center bg-stone-200/70 p-0.5 rounded-xl border border-stone-200">
                 <button
                   type="button"
                   onClick={() =>
@@ -2369,10 +2493,10 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       switcherCurrencyFilter
                     )
                   }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                     switcherScope === 'open'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
                   Abiertas ({openLiquidaciones.length})
@@ -2386,10 +2510,10 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       switcherCurrencyFilter
                     )
                   }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                     switcherScope === 'closed'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
                   Cerradas ({closedLiquidaciones.length})
@@ -2403,18 +2527,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       switcherCurrencyFilter
                     )
                   }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                     switcherScope === 'all'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#141820] text-white shadow-2xs'
+                      : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
                   Todas ({visibleLiquidaciones.length})
                 </button>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1">
-                <Calendar className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
+                <Calendar className="w-3.5 h-3.5 text-teal-700" />
                 <select
                   value={switcherWeekFilter}
                   aria-label="Filtrar por semana"
@@ -2425,7 +2549,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       switcherCurrencyFilter
                     )
                   }
-                  className="text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
                 >
                   <option value="ALL">Todas las semanas</option>
                   {availableWeeks.map((w) => (
@@ -2436,8 +2560,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 </select>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1">
-                <Coins className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
+                <Coins className="w-3.5 h-3.5 text-teal-700" />
                 <select
                   value={switcherCurrencyFilter}
                   aria-label="Filtrar por moneda"
@@ -2448,7 +2572,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       e.target.value as 'ALL' | ViaticoCurrency
                     )
                   }
-                  className="text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden cursor-pointer"
+                  className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
                 >
                   <option value="ALL">Todas las monedas</option>
                   {availableCurrencies.map((cur) => (
@@ -2463,8 +2587,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
           {/* Quick-Switch Tabs only when there is more than 1 open liquidation */}
           {switcherScope !== 'closed' && openTabsList.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x pb-0.5 pt-1.5 border-t border-slate-200/70">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x pb-0.5 pt-1.5 border-t border-stone-200/70">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0 mr-1">
                 Abiertas:
               </span>
               {openTabsList.map((openLiq) => {
@@ -2474,10 +2598,10 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     key={openLiq.id}
                     type="button"
                     onClick={() => onSelectLiquidation(openLiq.id)}
-                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] transition-colors shrink-0 cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
                       isSelected
-                        ? 'bg-[#132B63] text-white border-[#132B63] font-semibold'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-[#1E60A8] hover:text-[#132B63]'
+                        ? 'bg-[#141820] text-white border-[#141820] font-semibold'
+                        : 'bg-white text-zinc-700 border-stone-200 hover:border-teal-600 hover:text-teal-900'
                     }`}
                   >
                     <span className="font-mono font-bold tabular-nums">
@@ -2485,7 +2609,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     </span>
                     <span
                       className={`font-semibold ${
-                        isSelected ? 'text-sky-200' : 'text-[#1E60A8]'
+                        isSelected ? 'text-teal-300' : 'text-teal-700'
                       }`}
                     >
                       {CURRENCY_SYMBOLS[openLiq.monedaBase]}
@@ -2495,7 +2619,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     </span>
                     <span
                       className={`font-mono tabular-nums ${
-                        isSelected ? 'text-white/90' : 'text-slate-500'
+                        isSelected ? 'text-white/90' : 'text-zinc-500'
                       }`}
                     >
                       {formatViaticoAmount(openLiq.totalLiquidacion)}
@@ -2511,44 +2635,44 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         <div className="px-5 py-3 flex items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Liquidación:</span>
-              <span className="font-bold text-slate-900 truncate max-w-[220px]">
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">Liquidación:</span>
+              <span className="font-bold text-zinc-900 truncate max-w-[220px]">
                 {liquidation.lineaLiquidacion || 'Sin título'}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 tabular-nums">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Semana:</span>
-              <span className="font-bold text-slate-900 font-mono">#{liquidation.semana || '-'}</span>
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">Semana:</span>
+              <span className="font-bold text-zinc-900 font-mono">#{liquidation.semana || '-'}</span>
             </div>
 
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Nombre:</span>
-              <span className="font-semibold text-slate-800 truncate max-w-[190px]">
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">Nombre:</span>
+              <span className="font-semibold text-zinc-800 truncate max-w-[190px]">
                 {liquidation.consultorNombre}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Sociedad:</span>
-              <span className="font-semibold text-[#132B63] truncate max-w-[170px]">
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">Sociedad:</span>
+              <span className="font-semibold text-teal-900 truncate max-w-[170px]">
                 {liquidation.empresa}
               </span>
             </div>
 
             <div className="flex items-center gap-1.5 tabular-nums">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Moneda:</span>
-              <span className="font-semibold text-slate-800">{liquidation.monedaBase}</span>
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">Moneda:</span>
+              <span className="font-semibold text-zinc-800">{liquidation.monedaBase}</span>
               {liquidation.monedaBase === 'Dólares' && (
-                <span className="font-mono font-bold text-[#1E60A8]">
+                <span className="font-mono font-bold text-teal-700">
                   (T/C {docExchangeRate || '1.00'})
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">C.C.:</span>
-              <span className={`font-semibold ${resolvedCostCenter ? 'text-slate-800' : 'text-amber-700'}`}>
+              <span className="text-[11px] font-semibold text-zinc-400 uppercase">C.C.:</span>
+              <span className={`font-semibold ${resolvedCostCenter ? 'text-zinc-800' : 'text-amber-700'}`}>
                 {resolvedCostCenter || 'Sin asignar'}
               </span>
             </div>
@@ -2557,23 +2681,23 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
           <button
             type="button"
             onClick={() => setIsDesktopHeaderEditing((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#132B63] bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-stone-50 hover:bg-teal-50 border border-stone-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#1E60A8]" />
+            <Pencil className="w-3.5 h-3.5 text-teal-700" />
             <span>{isDesktopHeaderEditing ? 'Listo' : 'Editar encabezado'}</span>
             {isDesktopHeaderEditing ? (
-              <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
             ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
             )}
           </button>
         </div>
 
         {/* Expanded Clean Header Form Grid */}
         {isDesktopHeaderEditing && (
-          <div className="px-5 py-4 bg-slate-50/50 border-t border-slate-200/80 grid grid-cols-12 gap-4 items-end">
+          <div className="px-5 py-4 bg-stone-50/50 border-t border-stone-200/80 grid grid-cols-12 gap-4 items-end">
             <div className="col-span-4">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                 Título / Liquidación
               </label>
               <input
@@ -2582,12 +2706,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 disabled={isLocked}
                 onChange={(e) => onUpdateHeader({ lineaLiquidacion: e.target.value })}
                 placeholder="Ej. Visita Premicol SA de CV"
-                className="w-full px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:bg-slate-100"
+                className="w-full px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:bg-stone-100"
               />
             </div>
 
             <div className="col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                 Semana #
               </label>
               <input
@@ -2597,12 +2721,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 disabled={isLocked}
                 onChange={(e) => onUpdateHeader({ semana: e.target.value })}
                 placeholder="Ej. 31"
-                className="w-full px-3 py-1.5 text-xs font-semibold text-slate-900 text-center bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 tabular-nums disabled:bg-slate-100"
+                className="w-full px-3 py-1.5 text-xs font-semibold text-zinc-900 text-center bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 tabular-nums disabled:bg-stone-100"
               />
             </div>
 
             <div className={liquidation.monedaBase === 'Dólares' ? 'col-span-3' : 'col-span-6'}>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                 Moneda Base
               </label>
               <select
@@ -2611,7 +2735,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 onChange={(e) =>
                   onUpdateHeader({ monedaBase: e.target.value as ViaticoCurrency })
                 }
-                className="w-full px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:opacity-70"
+                className="w-full px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:opacity-70"
               >
                 {VIATICO_CURRENCIES.map((cur) => (
                   <option key={cur} value={cur}>
@@ -2623,7 +2747,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
             {liquidation.monedaBase === 'Dólares' && (
               <div className="col-span-3">
-                <label className="block text-[11px] font-semibold text-[#132B63] mb-1">
+                <label className="block text-[11px] font-semibold text-teal-900 mb-1">
                   T/C Liquidación ($)
                 </label>
                 <input
@@ -2637,16 +2761,16 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   onBlur={handleDocFxBlur}
                   placeholder="Ej. 7.75"
                   aria-label="Tipo de cambio de liquidación en dólares"
-                  className="w-full px-3 py-1.5 text-xs font-mono font-bold text-[#132B63] text-right bg-sky-50/70 border border-[#1E60A8]/40 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 tabular-nums disabled:opacity-70"
+                  className="w-full px-3 py-1.5 text-xs font-mono font-bold text-teal-900 text-right bg-teal-50/70 border border-teal-700/40 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 tabular-nums disabled:opacity-70"
                 />
               </div>
             )}
 
             <div className="col-span-6">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                 Nombre / Liquidador
                 {detectedFromEmailLabel && (
-                  <span className="font-normal text-slate-400 ml-1.5">
+                  <span className="font-normal text-zinc-400 ml-1.5">
                     ({isLockedToOwnConsultor ? `bloqueado: ${detectedFromEmailLabel}` : detectedFromEmailLabel})
                   </span>
                 )}
@@ -2688,7 +2812,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         odooAnalyticDistribution: chosen.odooAnalyticDistribution || '',
                       });
                     }}
-                    className="w-full px-3 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 disabled:text-slate-700 disabled:bg-slate-100"
+                    className="w-full px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 disabled:text-zinc-700 disabled:bg-stone-100"
                   >
                     {!matchedDesktopConsultor && (
                       <option value={liquidation.consultorId}>
@@ -2707,7 +2831,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
             </div>
 
             <div className="col-span-6">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                 Sociedad · {liquidation.consultorEmail || 'Sin correo'}
               </label>
               {!isLocked && moduleCompanies.length > 0 ? (
@@ -2715,7 +2839,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   value={liquidation.empresa}
                   onChange={(e) => onUpdateHeader({ empresa: e.target.value })}
                   aria-label="Sociedad de la liquidación"
-                  className="w-full text-xs font-semibold text-[#132B63] bg-white border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full text-xs font-semibold text-zinc-900 bg-white border border-stone-300 rounded-lg px-3 py-1.5 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 >
                   {!moduleCompanies.some((c) => c.nombre === liquidation.empresa) && (
                     <option value={liquidation.empresa}>{liquidation.empresa}</option>
@@ -2727,7 +2851,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   ))}
                 </select>
               ) : (
-                <div className="px-3 py-1.5 text-xs font-bold text-[#132B63] bg-white border border-slate-200 rounded-lg">
+                <div className="px-3 py-1.5 text-xs font-bold text-zinc-900 bg-white border border-stone-200 rounded-lg">
                   {liquidation.empresa}
                 </div>
               )}
@@ -2738,9 +2862,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
       {/* Closed / Read-Only Notice with Direct Download & Archive Actions */}
       {isLocked && (
-        <div className="p-4 rounded-2xl bg-slate-100 border border-slate-200 text-sm lg:text-xs text-slate-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-stone-100 border border-stone-200 text-sm lg:text-xs text-zinc-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <Lock className="w-5 h-5 lg:w-4 lg:h-4 text-[#132B63] shrink-0 mt-0.5" />
+            <Lock className="w-5 h-5 lg:w-4 lg:h-4 text-zinc-800 shrink-0 mt-0.5" />
             <div className="min-w-0 leading-relaxed">
               {liquidation.estado !== 'borrador' ? (
                 <>
@@ -2772,16 +2896,16 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onOpenPlanillaPdfPreview}
               disabled={liquidation.items.length === 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-[#132B63] bg-white hover:bg-sky-50 border border-slate-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <Printer className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
+              <Printer className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
               <span>Vista PDF</span>
             </button>
             <button
               type="button"
               onClick={onQuickDownloadExcel}
               disabled={liquidation.items.length === 0 || isDownloadingExcel}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-slate-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isDownloadingExcel ? (
                 <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
@@ -2794,7 +2918,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onQuickDownloadPdf}
               disabled={liquidation.items.length === 0 || isDownloadingPdf}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-rose-800 bg-white hover:bg-rose-50 border border-slate-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-rose-800 bg-white hover:bg-rose-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isDownloadingPdf ? (
                 <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
@@ -2807,32 +2931,16 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onOpenCloseEmailModal}
               disabled={liquidation.items.length === 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-[#132B63] bg-white hover:bg-sky-50 border border-slate-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
+              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
               <span>Correo</span>
             </button>
-            {permissions.canOperate && onOpenOdooPost && (
-              <button
-                type="button"
-                onClick={() => onOpenOdooPost(liquidation)}
-                disabled={liquidation.items.length === 0}
-                title="Contabilizar esta liquidación en el módulo de Gastos de Odoo (hr.expense)"
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Server className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-emerald-200" />
-                <span>
-                  {liquidation.odooSyncStatus === 'contabilizado_api'
-                    ? 'Odoo API ✓'
-                    : 'Contabilizar Odoo'}
-                </span>
-              </button>
-            )}
             {liquidation.estado !== 'borrador' && (
               <button
                 type="button"
                 onClick={onOpenClosedArchive}
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-white bg-[#141820] hover:bg-zinc-800 rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Archive className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                 <span>Ver Cerradas</span>
@@ -2842,7 +2950,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               <button
                 type="button"
                 onClick={onCreateNewLiquidation}
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-[#132B63] bg-sky-100 hover:bg-sky-200 rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-teal-900 bg-teal-100 hover:bg-teal-200 rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                 <span>Nueva</span>
@@ -2852,21 +2960,80 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         </div>
       )}
 
-      {/* 2. CAPTURA DE FACTURA (ESTRUCTURA AMPLIA MÓVIL + DESKTOP) */}
-      {!isLocked && (
-        <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-          <div className="px-3.5 lg:px-5 py-4 lg:py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg lg:text-sm font-extrabold text-slate-900">
-              {editingItemId
-                ? 'Editar Factura Seleccionada'
-                : 'Registro de Factura y Comprobante'}
+      {/* 2. CAPTURA DE FACTURA COLAPSABLE (DEJA EL RESUMEN EN PRIMER PLANO) */}
+      {!isLocked && !isCaptureFormOpen && (
+        <section className="bg-white rounded-2xl border border-stone-200/90 px-3.5 lg:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => {
+                setAiStatusBanner(null);
+                setFormError(null);
+                setIsCaptureFormOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] lg:min-h-0 px-4 py-2 text-sm lg:text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Agregar Factura</span>
+            </button>
+
+            {aiStatusBanner && (
+              <div
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium min-w-0 ${
+                  aiStatusBanner.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : aiStatusBanner.type === 'warning'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{aiStatusBanner.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setAiStatusBanner(null)}
+                  aria-label="Cerrar aviso"
+                  className="p-0.5 hover:bg-black/5 rounded cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <span className="text-xs font-semibold text-stone-500 tabular-nums whitespace-nowrap">
+            {liquidation.items.length} {liquidation.items.length === 1 ? 'factura' : 'facturas'}
+          </span>
+        </section>
+      )}
+
+      {!isLocked && isCaptureFormOpen && (
+        <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+          <div className="px-3.5 lg:px-5 py-3.5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base lg:text-sm font-extrabold text-zinc-900">
+              {editingItemId ? 'Editar Factura' : 'Agregar Factura'}
             </h3>
 
-            {uploadQueue.length > 0 && (
-              <span className="text-sm lg:text-xs font-semibold text-[#1E60A8] tabular-nums">
-                {uploadQueue.length} comprobante(s) en cola
-              </span>
-            )}
+            <div className="flex items-center gap-2.5">
+              {uploadQueue.length > 0 && (
+                <span className="text-sm lg:text-xs font-semibold text-teal-700 tabular-nums">
+                  {uploadQueue.length} en cola
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (editingItemId) {
+                    handleResetForm(true);
+                  }
+                  setIsCaptureFormOpen(false);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-stone-600 hover:text-zinc-900 bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Ocultar</span>
+              </button>
+            </div>
           </div>
 
           <div className={`px-3 py-4 lg:p-5 grid grid-cols-1 gap-5 lg:gap-6 ${isZoomExtra ? '' : 'lg:grid-cols-12'}`}>
@@ -2908,13 +3075,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
               {/* Dropzone / Active Preview */}
               {activeMediaPreview ? (
-                <div className="rounded-2xl lg:rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                  <div className="px-3.5 lg:px-3 py-2.5 lg:py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0 flex-1 text-sm lg:text-xs font-semibold text-slate-700">
+                <div className="rounded-2xl lg:rounded-xl border border-stone-200 overflow-hidden bg-stone-50">
+                  <div className="px-3.5 lg:px-3 py-2.5 lg:py-2 bg-stone-100/90 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1 text-sm lg:text-xs font-semibold text-zinc-700">
                       {activeMediaPreview.mimeType === 'application/pdf' ? (
                         <FileText className="w-5 h-5 lg:w-4 lg:h-4 text-rose-600 shrink-0" />
                       ) : (
-                        <ImageIcon className="w-5 h-5 lg:w-4 lg:h-4 text-[#1E60A8] shrink-0" />
+                        <ImageIcon className="w-5 h-5 lg:w-4 lg:h-4 text-teal-700 shrink-0" />
                       )}
                       <span className="truncate">{activeMediaPreview.fileName}</span>
                     </div>
@@ -2925,7 +3092,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           onClick={handleRotateCurrentPreview}
                           disabled={isExtractingAi || isRotatingImage}
                           title="Rotar imagen 90° en sentido horario"
-                          className="inline-flex items-center gap-1.5 min-h-[2.75rem] lg:min-h-0 px-3 lg:px-2 py-2 lg:py-1 text-sm lg:text-[11px] font-bold text-slate-700 hover:bg-slate-200/80 rounded-xl lg:rounded-lg cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 min-h-[2.75rem] lg:min-h-0 px-3 lg:px-2 py-2 lg:py-1 text-sm lg:text-[11px] font-bold text-zinc-700 hover:bg-stone-200/80 rounded-xl lg:rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         >
                           {isRotatingImage ? (
                             <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
@@ -2940,7 +3107,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         onClick={handleReExtractCurrent}
                         disabled={isExtractingAi || isRotatingImage}
                         title="Volver a leer datos de la factura con IA"
-                        className="inline-flex items-center gap-1.5 min-h-[2.75rem] lg:min-h-0 px-3 lg:px-2 py-2 lg:py-1 text-sm lg:text-[11px] font-bold text-[#1E60A8] hover:bg-blue-50 rounded-xl lg:rounded-lg cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 min-h-[2.75rem] lg:min-h-0 px-3 lg:px-2 py-2 lg:py-1 text-sm lg:text-[11px] font-bold text-teal-700 hover:bg-teal-50 rounded-xl lg:rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
                         <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                         <span>Re-leer IA</span>
@@ -2958,24 +3125,24 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           }));
                         }}
                         title="Quitar archivo adjunto"
-                        className="min-w-[2.75rem] min-h-[2.75rem] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-rose-600 rounded-xl lg:rounded-lg cursor-pointer"
+                        className="min-w-[2.75rem] min-h-[2.75rem] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-1.5 text-zinc-400 hover:text-rose-600 rounded-xl lg:rounded-lg cursor-pointer"
                       >
                         <X className="w-5 h-5 lg:w-4 lg:h-4" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="relative h-72 lg:h-64 flex items-center justify-center bg-slate-900/5 overflow-hidden">
+                  <div className="relative h-72 lg:h-64 flex items-center justify-center bg-zinc-950/5 overflow-hidden">
                     {isExtractingAi && (
                       <div className="absolute inset-0 z-10 bg-white/90 backdrop-blur-xs flex flex-col items-center justify-center gap-2.5 p-4 text-center">
-                        <Loader2 className="w-8 h-8 lg:w-7 lg:h-7 animate-spin text-[#1E60A8]" />
-                        <div className="text-base lg:text-xs font-bold text-[#132B63]">
+                        <Loader2 className="w-8 h-8 lg:w-7 lg:h-7 animate-spin text-teal-700" />
+                        <div className="text-base lg:text-xs font-bold text-zinc-900">
                           {bulkProgressText || 'Extrayendo datos de la factura...'}
                         </div>
-                        <div className="text-xs lg:text-[11px] text-slate-500 max-w-xs">
+                        <div className="text-xs lg:text-[11px] text-zinc-500 max-w-xs">
                           {bulkProgressText
-                            ? 'Cada factura detectada se agregará automáticamente a la liquidación'
-                            : 'Detectando fecha, serie, número, NIT, proveedor, moneda, valor e impuestos'}
+                            ? 'Agregando facturas a la tabla...'
+                            : 'Detectando datos fiscales e IVA'}
                         </div>
                       </div>
                     )}
@@ -2991,18 +3158,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
                             <FileText className="w-7 h-7" />
                           </div>
-                          <div className="text-sm font-bold text-slate-800 break-all line-clamp-2">
+                          <div className="text-sm font-bold text-zinc-800 break-all line-clamp-2">
                             {activeMediaPreview.fileName}
                           </div>
-                          <div className="text-xs text-slate-500">
-                            PDF adjunto ({Math.max(1, Math.round((activeMediaPreview.size || 0) / 1024))} KB) listo para lectura y compilado vertical
+                          <div className="text-xs text-zinc-500">
+                            PDF ({Math.max(1, Math.round((activeMediaPreview.size || 0) / 1024))} KB)
                           </div>
                           <a
                             href={activeMediaPreview.dataUrl}
                             download={activeMediaPreview.fileName}
-                            className="inline-flex items-center gap-2 min-h-[3rem] px-5 py-2.5 text-sm font-bold text-[#132B63] bg-white border border-slate-300 rounded-2xl"
+                            className="inline-flex items-center gap-2 min-h-[3rem] px-5 py-2.5 text-sm font-bold text-zinc-800 bg-white border border-stone-300 rounded-2xl"
                           >
-                            <Eye className="w-4 h-4 text-[#1E60A8]" />
+                            <Eye className="w-4 h-4 text-teal-700" />
                             <span>Abrir / Descargar PDF</span>
                           </a>
                         </div>
@@ -3030,56 +3197,56 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   }}
                   className={`rounded-2xl lg:rounded-xl border-2 border-dashed p-5 lg:p-6 text-center transition-colors ${
                     isDragging
-                      ? 'border-[#1E60A8] bg-blue-50/70'
-                      : 'border-slate-300 bg-slate-50/70 hover:border-[#1E60A8]/60'
+                      ? 'border-teal-700 bg-teal-50/70'
+                      : 'border-stone-300 bg-stone-50/70 hover:border-teal-700/60'
                   }`}
                 >
                   {isExtractingAi ? (
                     <div className="py-6 flex flex-col items-center gap-2.5">
-                      <Loader2 className="w-8 h-8 lg:w-7 lg:h-7 animate-spin text-[#1E60A8]" />
-                      <div className="text-base lg:text-xs font-bold text-[#132B63]">
+                      <Loader2 className="w-8 h-8 lg:w-7 lg:h-7 animate-spin text-teal-700" />
+                      <div className="text-base lg:text-xs font-bold text-zinc-900">
                         {bulkProgressText || 'Leyendo factura con IA...'}
                       </div>
                     </div>
                   ) : (
                     <>
-                      <div className="w-14 h-14 lg:w-12 lg:h-12 rounded-2xl bg-[#1E60A8]/10 text-[#1E60A8] flex items-center justify-center mx-auto mb-3">
+                      <div className="w-14 h-14 lg:w-12 lg:h-12 rounded-2xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center mx-auto mb-3">
                         <Camera className="w-7 h-7 lg:hidden" />
                         <Upload className="w-5 h-5 hidden lg:block" />
                       </div>
-                      <p className="text-base lg:text-xs font-extrabold lg:font-bold text-slate-900">
-                        Subir factura o comprobante
+                      <p className="text-base lg:text-xs font-extrabold lg:font-bold text-zinc-900">
+                        Subir factura
                       </p>
-                      <p className="text-sm lg:text-[11px] text-slate-500 mt-1">
-                        Foto directa, factura individual o PDF masivo con varias facturas
+                      <p className="text-sm lg:text-[11px] text-zinc-500 mt-1">
+                        Foto, archivo individual o PDF masivo
                       </p>
 
                       <div className="mt-4 flex flex-col lg:flex-row lg:flex-wrap items-stretch lg:items-center justify-center gap-3 lg:gap-2">
                         <button
                           type="button"
                           onClick={() => cameraInputRef.current?.click()}
-                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.5rem] lg:min-h-0 px-5 lg:px-3.5 py-3.5 lg:py-2 text-base lg:text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-2xl lg:rounded-xl transition-colors cursor-pointer"
+                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.5rem] lg:min-h-0 px-5 lg:px-3.5 py-3.5 lg:py-2 text-base lg:text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-2xl lg:rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <Camera className="w-5 h-5 lg:w-3.5 lg:h-3.5" />
-                          <span>Tomar Foto de Factura</span>
+                          <span>Tomar Foto</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.25rem] lg:min-h-0 px-5 lg:px-3.5 py-3 lg:py-2 text-base lg:text-xs font-bold text-[#132B63] bg-white hover:bg-slate-100 border border-slate-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer"
+                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.25rem] lg:min-h-0 px-5 lg:px-3.5 py-3 lg:py-2 text-base lg:text-xs font-bold text-zinc-800 bg-white hover:bg-stone-50 border border-stone-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          <Upload className="w-5 h-5 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
-                          <span>Subir Galería / PDF</span>
+                          <Upload className="w-5 h-5 lg:w-3.5 lg:h-3.5 text-teal-700" />
+                          <span>Galería / PDF</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => bulkPdfInputRef.current?.click()}
                           disabled={isExtractingAi}
-                          title="Adjunta un único PDF con múltiples facturas para leerlas y agregarlas automáticamente a la liquidación"
-                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[3.25rem] lg:min-h-0 px-5 lg:px-3.5 py-3 lg:py-2 text-base lg:text-xs font-bold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-[#1E60A8]/35 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                          title="PDF con varias facturas para carga automática"
+                          className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[3.25rem] lg:min-h-0 px-5 lg:px-3.5 py-3 lg:py-2 text-base lg:text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-700/35 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                         >
-                          <Layers className="w-5 h-5 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
-                          <span>Carga Masiva (PDF Varias Facturas)</span>
+                          <Layers className="w-5 h-5 lg:w-3.5 lg:h-3.5 text-teal-700" />
+                          <span>Carga Masiva (PDF)</span>
                         </button>
                       </div>
                     </>
@@ -3093,15 +3260,15 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-[#132B63] bg-white hover:bg-slate-50 border border-slate-300 rounded-2xl lg:rounded-xl cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-zinc-800 bg-white hover:bg-stone-50 border border-stone-300 rounded-2xl lg:rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Camera className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8] shrink-0" />
+                    <Camera className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700 shrink-0" />
                     <span>Tomar otra foto</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-2xl lg:rounded-xl cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-2xl lg:rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
                     <span>Cambiar archivo</span>
@@ -3110,9 +3277,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     type="button"
                     onClick={() => bulkPdfInputRef.current?.click()}
                     disabled={isExtractingAi}
-                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-[#1E60A8]/35 rounded-2xl lg:rounded-xl cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-700/35 rounded-2xl lg:rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
-                    <Layers className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8] shrink-0" />
+                    <Layers className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700 shrink-0" />
                     <span>PDF Masivo</span>
                   </button>
                 </div>
@@ -3143,7 +3310,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         type="button"
                         onClick={handleReExtractCurrent}
                         disabled={isExtractingAi}
-                        className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[2.875rem] lg:min-h-0 px-4 lg:px-3.5 py-2.5 lg:py-1 text-sm lg:text-[11px] font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-50 rounded-xl lg:rounded-lg transition-colors cursor-pointer"
+                        className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[2.875rem] lg:min-h-0 px-4 lg:px-3.5 py-2.5 lg:py-1 text-sm lg:text-[11px] font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <Sparkles className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                         <span>Reintentar lectura IA</span>
@@ -3165,8 +3332,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
               {/* Sub-section A: Invoice Extracted Fields */}
               <div className="space-y-4 lg:space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 lg:border-slate-100 pb-2 lg:pb-1.5">
-                  <span className="text-sm lg:text-[11px] font-extrabold uppercase tracking-wider text-[#132B63]">
+                <div className="flex items-center justify-between border-b border-stone-200 lg:border-stone-100 pb-2 lg:pb-1.5">
+                  <span className="text-sm lg:text-[11px] font-extrabold uppercase tracking-wider text-zinc-900">
                     1. Datos de la Factura
                   </span>
                   {form.extractedByAi && (
@@ -3180,7 +3347,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 {/* Proveedor + Valor Factura + Moneda + Tipo Cambio (Phone-first spacious layout) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-3">
                   <div className="lg:col-span-5">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Proveedor *
                     </label>
                     <input
@@ -3189,12 +3356,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.proveedor}
                       onChange={(e) => setForm({ ...form, proveedor: e.target.value })}
                       placeholder="Nombre del comercio o razón social"
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs font-medium text-slate-900 rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs font-medium text-zinc-900 rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     />
                   </div>
 
                   <div className="lg:col-span-3">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Valor Factura *
                     </label>
                     <input
@@ -3213,13 +3380,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         })
                       }
                       placeholder="0.00"
-                      className="w-full min-h-[3.5rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-2xl lg:text-xs font-extrabold lg:font-normal text-right font-mono tabular-nums text-[#132B63] lg:text-slate-900 rounded-2xl lg:rounded-lg border-2 lg:border border-[#1E60A8]/40 lg:border-slate-300 bg-sky-50/20 lg:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.5rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-2xl lg:text-xs font-extrabold lg:font-normal text-right font-mono tabular-nums text-zinc-900 rounded-2xl lg:rounded-lg border-2 lg:border border-teal-700/40 lg:border-stone-300 bg-teal-50/20 lg:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     />
                   </div>
 
                   <div className={`lg:col-span-4 grid gap-3 ${isZoomHigh ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <div>
-                      <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                      <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                         Moneda
                       </label>
                       <select
@@ -3227,7 +3394,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         onChange={(e) =>
                           handleCurrencyChange(e.target.value as ViaticoCurrency)
                         }
-                        className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-base lg:text-xs font-semibold rounded-2xl lg:rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                        className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-base lg:text-xs font-semibold rounded-2xl lg:rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                       >
                         {VIATICO_CURRENCIES.map((cur) => (
                           <option key={cur} value={cur}>
@@ -3238,7 +3405,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                      <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                         Tipo Cambio{docExchangeRate ? ` (Doc: ${docExchangeRate})` : ''}
                       </label>
                       <input
@@ -3254,19 +3421,19 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             valorReintegrarManual: '',
                           })
                         }
-                        className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs text-right font-mono tabular-nums rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                        className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs text-right font-mono tabular-nums rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Taxes + Valor Reintegrar Inline Bar */}
-                <div className="rounded-2xl lg:rounded-xl bg-slate-50 border border-slate-200/90 p-3.5 lg:p-3 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-3 items-center">
+                <div className="rounded-2xl lg:rounded-xl bg-stone-50 border border-stone-200/90 p-3.5 lg:p-3 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-3 items-center">
                   <div className="lg:col-span-4">
-                    <div className="text-xs lg:text-[10px] font-extrabold uppercase tracking-wider text-slate-600 lg:text-slate-500 mb-2 lg:mb-1">
+                    <div className="text-xs lg:text-[10px] font-extrabold uppercase tracking-wider text-zinc-600 lg:text-zinc-500 mb-2 lg:mb-1">
                       ¿Aplica Impuestos?
                     </div>
-                    <div className="grid grid-cols-2 lg:inline-flex rounded-2xl lg:rounded-lg border border-slate-300 overflow-hidden bg-white">
+                    <div className="grid grid-cols-2 lg:inline-flex rounded-2xl lg:rounded-lg border border-stone-300 overflow-hidden bg-white">
                       <button
                         type="button"
                         onClick={() =>
@@ -3281,8 +3448,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         }
                         className={`min-h-[3rem] lg:min-h-0 px-3 py-2.5 lg:py-1 text-sm lg:text-xs font-bold lg:font-semibold transition-colors cursor-pointer ${
                           form.aplicaImpuestos
-                            ? 'bg-[#1E60A8] text-white'
-                            : 'text-slate-600 hover:bg-slate-50'
+                            ? 'bg-teal-700 text-white'
+                            : 'text-zinc-600 hover:bg-stone-50'
                         }`}
                       >
                         Sí aplica
@@ -3299,8 +3466,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         }
                         className={`min-h-[3rem] lg:min-h-0 px-3 py-2.5 lg:py-1 text-sm lg:text-xs font-bold lg:font-semibold transition-colors cursor-pointer ${
                           !form.aplicaImpuestos
-                            ? 'bg-slate-700 text-white'
-                            : 'text-slate-600 hover:bg-slate-50'
+                            ? 'bg-zinc-800 text-white'
+                            : 'text-zinc-600 hover:bg-stone-50'
                         }`}
                       >
                         No aplica
@@ -3311,7 +3478,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   {form.aplicaImpuestos ? (
                     <div className={`lg:col-span-5 grid lg:grid-cols-12 gap-3 lg:gap-2.5 items-end ${isZoomHigh ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       <div className="lg:col-span-4">
-                        <label className="block text-xs lg:text-[10px] font-bold uppercase tracking-wider text-slate-600 lg:text-slate-500 mb-1.5 lg:mb-1">
+                        <label className="block text-xs lg:text-[10px] font-bold uppercase tracking-wider text-zinc-600 lg:text-zinc-500 mb-1.5 lg:mb-1">
                           % Impuesto
                         </label>
                         <input
@@ -3328,11 +3495,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                               montoImpuestoManual: '',
                             })
                           }
-                          className="w-full min-h-[3.125rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1 text-lg lg:text-xs text-right font-mono tabular-nums bg-white rounded-2xl lg:rounded-lg border border-slate-300"
+                          className="w-full min-h-[3.125rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1 text-lg lg:text-xs text-right font-mono tabular-nums bg-white rounded-2xl lg:rounded-lg border border-stone-300"
                         />
                       </div>
                       <div className="lg:col-span-8">
-                        <label className="block text-xs lg:text-[10px] font-bold uppercase tracking-wider text-slate-600 lg:text-slate-500 mb-1.5 lg:mb-1">
+                        <label className="block text-xs lg:text-[10px] font-bold uppercase tracking-wider text-zinc-600 lg:text-zinc-500 mb-1.5 lg:mb-1">
                           Monto Imp. / Base
                         </label>
                         <div className="flex flex-col lg:flex-row lg:items-center gap-1 lg:gap-2">
@@ -3349,28 +3516,28 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) =>
                               setForm({ ...form, montoImpuestoManual: e.target.value })
                             }
-                            className="w-full lg:w-20 min-h-[3.125rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1 text-lg lg:text-xs text-right font-mono tabular-nums bg-white rounded-2xl lg:rounded-lg border border-slate-300"
+                            className="w-full lg:w-20 min-h-[3.125rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1 text-lg lg:text-xs text-right font-mono tabular-nums bg-white rounded-2xl lg:rounded-lg border border-stone-300"
                           />
-                          <span className="text-xs lg:text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                          <span className="text-xs lg:text-[11px] text-zinc-500 font-mono tabular-nums truncate">
                             Base: {formatViaticoAmount(computedTax.valorSinImpuesto)}
                           </span>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="lg:col-span-5 text-sm lg:text-[11px] text-slate-500">
-                      Exento / sin crédito fiscal (ej. recibo exterior, Uber, Airbnb).
+                    <div className="lg:col-span-5 text-sm lg:text-[11px] text-zinc-500">
+                      Exento / sin IVA.
                     </div>
                   )}
 
-                  <div className="lg:col-span-3 flex flex-col items-stretch lg:items-end justify-center pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-200/80">
-                    <div className="text-xs lg:text-[10px] font-extrabold uppercase tracking-wider text-slate-600 lg:text-slate-500 mb-1">
+                  <div className="lg:col-span-3 flex flex-col items-stretch lg:items-end justify-center pt-3 lg:pt-0 border-t lg:border-t-0 border-stone-200/80">
+                    <div className="text-xs lg:text-[10px] font-extrabold uppercase tracking-wider text-zinc-600 lg:text-zinc-500 mb-1">
                       Valor Pago / Reintegrar ({baseCurrency})
                     </div>
                     {form.moneda !== baseCurrency ? (
                       <div className="w-full lg:max-w-[175px] space-y-1">
                         <div className="relative flex items-center">
-                          <span className="absolute left-2.5 text-xs font-bold text-slate-500 pointer-events-none">
+                          <span className="absolute left-2.5 text-xs font-bold text-zinc-500 pointer-events-none">
                             {CURRENCY_SYMBOLS[baseCurrency] || ''}
                           </span>
                           <input
@@ -3408,15 +3575,15 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                               });
                             }}
                             placeholder="0.00"
-                            className="w-full min-h-[3rem] lg:min-h-0 pl-10 pr-2.5 py-2 lg:py-1 text-lg lg:text-sm font-extrabold text-right font-mono tabular-nums text-[#132B63] bg-white rounded-xl lg:rounded-lg border-2 border-[#1E60A8]/50 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                            className="w-full min-h-[3rem] lg:min-h-0 pl-10 pr-2.5 py-2 lg:py-1 text-lg lg:text-sm font-extrabold text-right font-mono tabular-nums text-zinc-900 bg-white rounded-xl lg:rounded-lg border-2 border-teal-700/50 focus:outline-hidden focus:ring-2 focus:ring-teal-700/30 focus:border-teal-700"
                           />
                         </div>
-                        <div className="text-[10px] text-[#1E60A8] font-medium text-left lg:text-right">
-                          Editable: recalcula el tipo de cambio automáticamente
+                        <div className="text-[10px] text-teal-700 font-medium text-left lg:text-right">
+                          Editable: recalcula T/C
                         </div>
                       </div>
                     ) : (
-                      <div className="text-2xl lg:text-base font-extrabold text-[#132B63] font-mono tabular-nums">
+                      <div className="text-2xl lg:text-base font-extrabold text-zinc-900 font-mono tabular-nums">
                         {formatViaticoAmount(computedReintegrar, baseCurrency, true)}
                       </div>
                     )}
@@ -3426,7 +3593,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 {/* Fiscal Document Fields (Fecha, Serie, No. Doc, NIT) */}
                 <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-3 pt-1">
                   <div>
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Fecha Doc.
                     </label>
                     <input
@@ -3434,12 +3601,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.fechaDoc}
                       onChange={(e) => setForm({ ...form, fechaDoc: e.target.value })}
                       placeholder="DD/MM/YYYY"
-                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] tabular-nums"
+                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 tabular-nums"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Serie Doc. (si aplica)
                     </label>
                     <input
@@ -3447,12 +3614,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.serieDoc}
                       onChange={(e) => setForm({ ...form, serieDoc: e.target.value })}
                       placeholder="Ej. FD0887E5"
-                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] font-mono"
+                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 font-mono"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       No. Doc.
                     </label>
                     <input
@@ -3460,12 +3627,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.noDoc}
                       onChange={(e) => setForm({ ...form, noDoc: e.target.value })}
                       placeholder="Número factura"
-                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] font-mono"
+                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 font-mono"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       NIT
                     </label>
                     <input
@@ -3473,7 +3640,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.nit}
                       onChange={(e) => setForm({ ...form, nit: e.target.value })}
                       placeholder="NIT / ID fiscal"
-                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] font-mono"
+                      className="w-full min-h-[3.25rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 font-mono"
                     />
                   </div>
                 </div>
@@ -3481,15 +3648,15 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
               {/* Sub-section B: Commercial Fields Digitized by Liquidador */}
               <div className="space-y-4 lg:space-y-3 pt-2">
-                <div className="border-b border-slate-200 lg:border-slate-100 pb-2 lg:pb-1.5">
-                  <span className="text-sm lg:text-[11px] font-extrabold uppercase tracking-wider text-[#132B63]">
+                <div className="border-b border-stone-200 lg:border-stone-100 pb-2 lg:pb-1.5">
+                  <span className="text-sm lg:text-[11px] font-extrabold uppercase tracking-wider text-zinc-900">
                     2. Detalle Comercial y Gasto
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-3">
                   <div className="lg:col-span-4">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Categoría *
                     </label>
                     <select
@@ -3497,7 +3664,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       onChange={(e) =>
                         setForm({ ...form, categoria: e.target.value as ViaticoCategory })
                       }
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs font-medium rounded-2xl lg:rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs font-medium rounded-2xl lg:rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     >
                       {VIATICO_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
@@ -3508,7 +3675,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Cliente / Contacto
                     </label>
                     <input
@@ -3519,7 +3686,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         setForm({ ...form, clienteContacto: e.target.value })
                       }
                       placeholder="Ej. Premicol - Sarmientos y Bodega"
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     />
                     <datalist id="viaticos-cliente-list">
                       {clienteSuggestions.map((s) => (
@@ -3529,7 +3696,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Objetivo Comercial
                     </label>
                     <input
@@ -3540,7 +3707,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         setForm({ ...form, objetivoComercial: e.target.value })
                       }
                       placeholder="Ej. Seguimiento planta / visita técnica"
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     />
                     <datalist id="viaticos-objetivo-list">
                       {objetivoSuggestions.map((s) => (
@@ -3552,7 +3719,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-3">
                   <div className="lg:col-span-9">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Descripción del Gasto
                     </label>
                     <input
@@ -3562,12 +3729,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         setForm({ ...form, descripcionGasto: e.target.value })
                       }
                       placeholder="Ej. Desayuno 28 de julio, Elder-Melania y Cecilia"
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                     />
                   </div>
 
                   <div className="lg:col-span-3">
-                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-slate-700 mb-1.5 lg:mb-1">
+                    <label className="block text-sm lg:text-[11px] font-bold lg:font-semibold text-zinc-700 mb-1.5 lg:mb-1">
                       Kilometraje
                     </label>
                     <input
@@ -3575,164 +3742,55 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       value={form.kilometraje}
                       onChange={(e) => setForm({ ...form, kilometraje: e.target.value })}
                       placeholder="Ej. 310 km"
-                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] tabular-nums"
+                      className="w-full min-h-[3.375rem] lg:min-h-0 px-3.5 lg:px-2.5 py-3 lg:py-1.5 text-lg lg:text-xs rounded-2xl lg:rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Sub-section C: Clasificación Contable Odoo por Documento */}
-              <div className="pt-2 border-t border-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => setShowOdooDocFields((v) => !v)}
-                  className="w-full py-2 flex items-center justify-between gap-2 text-left hover:bg-slate-50 rounded-xl px-2 transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-[#132B63]">
-                      3. Clasificación Odoo (Documento)
+              {/* Sub-section C: Centro de Costo (CECO) por Documento */}
+              <div className="pt-2 border-t border-stone-200/80">
+                <div className="px-2 py-2 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                  <div className="lg:col-span-5 min-w-0">
+                    <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-teal-900">
+                      3. Centro de Costo (CECO)
                     </span>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {form.odooDocType || 'Auto (FEL/Recibo)'} ·{' '}
-                      {form.odooProductId || 'Auto según categoría'} ·{' '}
-                      {form.odooTaxIndicator || 'Auto impuesto'}
+                    <div className="text-[11px] text-zinc-500">
+                      Opcional para esta factura.
                     </div>
                   </div>
-                  {showOdooDocFields ? (
-                    <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
-                  )}
-                </button>
-
-                {showOdooDocFields && (
-                  <div className="p-3.5 border-t border-slate-200 bg-white grid grid-cols-1 lg:grid-cols-12 gap-3">
-                    <div className="lg:col-span-6">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Tipo Documento (l10n_gt_edi_doc_type)
-                      </label>
-                      <select
-                        value={form.odooDocType}
-                        onChange={(e) =>
-                          setForm({ ...form, odooDocType: e.target.value })
-                        }
-                        className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="">Automático según comprobante</option>
-                        {catalogs.docTypes
-                          .filter((d) => d.activo !== false)
-                          .map((d) => (
-                            <option key={d.id} value={d.labelOdoo}>
-                              {d.labelOdoo}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-
-                    <div className="lg:col-span-6">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Código de Gasto Odoo (product_id)
-                      </label>
-                      <select
-                        value={form.odooProductId}
-                        onChange={(e) =>
-                          setForm({ ...form, odooProductId: e.target.value })
-                        }
-                        className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="">Automático según categoría</option>
-                        {catalogs.expenseCodes
-                          .filter((c) => c.activo !== false)
-                          .map((c) => (
-                            <option key={c.id} value={c.labelOdoo}>
-                              {c.labelOdoo}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-
-                    <div className="lg:col-span-5">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Indicador de Impuesto (tax_ids)
-                      </label>
-                      <select
-                        value={form.odooTaxIndicator}
-                        onChange={(e) =>
-                          setForm({ ...form, odooTaxIndicator: e.target.value })
-                        }
-                        className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="">Automático según documento e IVA</option>
-                        {catalogs.taxIndicators
-                          .filter((t) => t.activo !== false)
-                          .map((t) => (
-                            <option key={t.id} value={t.nombreImpuesto}>
-                              {t.nombreImpuesto}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-
-                    <div className="lg:col-span-3">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Tipo Gasto (expense_type)
-                      </label>
-                      <select
-                        value={form.odooExpenseType}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            odooExpenseType: e.target.value as OdooExpenseType | '',
-                          })
-                        }
-                        className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="">
-                          Predeterminado ({catalogs.defaultExpenseType || 'Gasto'})
+                  <div className="lg:col-span-7">
+                    <select
+                      value={form.odooCostCenterCode}
+                      onChange={(e) => {
+                        const ccVal = e.target.value;
+                        const matched = allSplitCostCenters.find(
+                          (cc) => cc.label === ccVal
+                        );
+                        setForm({
+                          ...form,
+                          odooCostCenterCode: ccVal,
+                          odooAnalyticDistribution:
+                            matched?.analyticDistribution || '',
+                        });
+                      }}
+                      className="w-full min-h-[42px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs rounded-xl lg:rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
+                    >
+                      <option value="">
+                        Heredar de empleado ({resolvedCostCenter || 'sin asignar'})
+                      </option>
+                      {allSplitCostCenters.map((cc) => (
+                        <option key={cc.key} value={cc.label}>
+                          {cc.label}{cc.analyticDistribution ? ` (${cc.analyticDistribution})` : ''}
                         </option>
-                        <option value="Gasto">Gasto</option>
-                        <option value="Tarjeta">Tarjeta</option>
-                      </select>
-                    </div>
-
-                    <div className="lg:col-span-4">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        Override C.C. Documento (Opcional)
-                      </label>
-                      <select
-                        value={form.odooCostCenterCode}
-                        onChange={(e) => {
-                          const ccVal = e.target.value;
-                          const matched = catalogs.costCenters.find(
-                            (cc) => cc.cuentaAnalitica === ccVal
-                          );
-                          setForm({
-                            ...form,
-                            odooCostCenterCode: ccVal,
-                            odooAnalyticDistribution:
-                              matched?.analyticDistribution || '',
-                          });
-                        }}
-                        className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-white"
-                      >
-                        <option value="">
-                          Heredar de empleado ({resolvedCostCenter || 'sin asignar'})
-                        </option>
-                        {catalogs.costCenters
-                          .filter((cc) => cc.activo !== false)
-                          .map((cc) => (
-                            <option key={cc.id} value={cc.cuentaAnalitica}>
-                              {cc.cuentaAnalitica} ({cc.analyticDistribution})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
+                      ))}
+                    </select>
                   </div>
-                )}
+                </div>
               </div>
 
-              {/* Sub-section D: Dividir gastos entre empleados (última opción, solo aplicada en descarga Odoo) */}
-              <div className="pt-2 border-t border-slate-200/80">
+              {/* Sub-section D: Dividir gastos (Centros de Costo o Empleados) */}
+              <div className="pt-2 border-t border-stone-200/80">
                 <div className="px-2 py-2 flex flex-wrap items-center justify-between gap-2">
                   <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                     <input
@@ -3743,118 +3801,134 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         setForm((prev) => ({
                           ...prev,
                           splitByEmployeesEnabled: checked,
-                          splitByEmployeesCount:
-                            checked && (!prev.splitByEmployeesCount || Number(prev.splitByEmployeesCount) < 2)
-                              ? '2'
-                              : prev.splitByEmployeesCount,
+                          splitMode: prev.splitMode || 'cecos',
                         }));
                       }}
-                      className="w-5 h-5 lg:w-4 lg:h-4 rounded border-slate-300 text-[#1E60A8]"
+                      className="w-5 h-5 lg:w-4 lg:h-4 rounded border-stone-300 text-teal-700"
                     />
                     <div>
-                      <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-[#132B63] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                        <Users className="w-3.5 h-3.5 text-teal-700" />
                         <span>4. Dividir gastos</span>
                       </span>
-                      <div className="text-[11px] text-slate-500">
-                        Repartir monto y centro de costo entre varios empleados al descargar Odoo (mantiene al empleado que liquida)
+                      <div className="text-[11px] text-zinc-500">
+                        Entre centros de costo o empleados.
                       </div>
                     </div>
                   </label>
-                  {form.splitByEmployeesEnabled && (
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-lg ${
-                        form.splitEmployeeNames.length ===
-                        Math.max(2, Math.floor(Number(form.splitByEmployeesCount) || 2))
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200'
-                      }`}
-                    >
-                      {form.splitEmployeeNames.length} de{' '}
-                      {Math.max(2, Math.floor(Number(form.splitByEmployeesCount) || 2))} seleccionados
-                    </span>
-                  )}
+                  {form.splitByEmployeesEnabled && (() => {
+                    const selectedLen =
+                      form.splitMode === 'cecos'
+                        ? form.splitCostCenterLabels.length
+                        : form.splitEmployeeNames.length;
+                    return (
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums ${
+                          selectedLen >= 2
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {selectedLen} {form.splitMode === 'cecos' ? 'CECOs' : 'pers.'} seleccionados
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {form.splitByEmployeesEnabled && (
-                  <div className="p-3.5 border-t border-slate-200 bg-white space-y-3">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                      <div className="lg:col-span-4">
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                          Cantidad de personas *
-                        </label>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={2}
-                          max={30}
-                          step={1}
-                          value={form.splitByEmployeesCount}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            const parsed = Math.floor(Number(raw) || 0);
-                            setForm((prev) => ({
-                              ...prev,
-                              splitByEmployeesCount: raw,
-                              splitEmployeeNames:
-                                parsed >= 2 && prev.splitEmployeeNames.length > parsed
-                                  ? prev.splitEmployeeNames.slice(0, parsed)
-                                  : prev.splitEmployeeNames,
-                            }));
+                  <div className="p-3.5 border-t border-stone-200 bg-stone-50/40 space-y-3 rounded-b-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm((prev) => ({ ...prev, splitMode: 'cecos' }));
+                            setSplitEmployeeSearch('');
                           }}
-                          className="w-full min-h-[42px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs font-mono font-bold text-[#132B63] rounded-lg border border-slate-300 bg-white"
-                        />
+                          className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                            form.splitMode === 'cecos'
+                              ? 'bg-teal-700 text-white'
+                              : 'text-zinc-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          Centros de Costo ({allSplitCostCenters.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm((prev) => ({ ...prev, splitMode: 'employees' }));
+                            setSplitEmployeeSearch('');
+                          }}
+                          className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                            form.splitMode === 'employees'
+                              ? 'bg-teal-700 text-white'
+                              : 'text-zinc-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          Por Empleado ({catalogs.employees.filter((e) => e.activo !== false).length})
+                        </button>
                       </div>
 
-                      <div className="lg:col-span-8">
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                          Buscar empleado Odoo para seleccionar ({form.splitEmployeeNames.length}/
-                          {Math.max(2, Math.floor(Number(form.splitByEmployeesCount) || 2))})
-                        </label>
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={splitEmployeeSearch}
-                            onChange={(e) => setSplitEmployeeSearch(e.target.value)}
-                            placeholder="Filtrar empleados por nombre o centro de costo..."
-                            className="w-full min-h-[42px] lg:min-h-0 pl-8 pr-3 py-1.5 text-sm lg:text-xs rounded-lg border border-slate-300 bg-slate-50 focus:bg-white"
-                          />
+                      {numericValorFactura > 0 && (
+                        <div className="text-[11px] font-mono font-bold text-teal-900 tabular-nums">
+                          Aprox. c/u:{' '}
+                          {formatViaticoAmount(
+                            roundMoney(
+                              computedReintegrar /
+                                Math.max(
+                                  2,
+                                  form.splitMode === 'cecos'
+                                    ? form.splitCostCenterLabels.length
+                                    : form.splitEmployeeNames.length
+                                )
+                            ),
+                            baseCurrency,
+                            true
+                          )}
                         </div>
-                      </div>
+                      )}
                     </div>
 
-                    {(() => {
-                      const targetMax = Math.max(
-                        2,
-                        Math.min(30, Math.floor(Number(form.splitByEmployeesCount) || 2))
-                      );
-                      const q = splitEmployeeSearch.trim().toLowerCase();
-                      const activeEmployees = catalogs.employees.filter((emp) => {
-                        if (emp.activo === false) return false;
-                        if (!q) return true;
-                        return (
-                          emp.nombreCompleto.toLowerCase().includes(q) ||
-                          (emp.centroCosto || '').toLowerCase().includes(q)
-                        );
-                      });
-                      const limitReached = form.splitEmployeeNames.length >= targetMax;
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={splitEmployeeSearch}
+                        onChange={(e) => setSplitEmployeeSearch(e.target.value)}
+                        placeholder={
+                          form.splitMode === 'cecos'
+                            ? 'Filtrar centros de costo por código o nombre...'
+                            : 'Filtrar empleados por nombre o centro de costo...'
+                        }
+                        className="w-full min-h-[40px] lg:min-h-0 pl-8 pr-3 py-1.5 text-sm lg:text-xs rounded-lg border border-stone-300 bg-white"
+                      />
+                    </div>
 
-                      return (
-                        <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                          {activeEmployees.map((emp) => {
-                            const upperName = emp.nombreCompleto.trim().toUpperCase();
-                            const isChecked = form.splitEmployeeNames.includes(upperName);
-                            const isDisabled = !isChecked && limitReached;
+                    {form.splitMode === 'cecos' ? (
+                      <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                        {allSplitCostCenters
+                          .filter((cc) => {
+                            const q = splitEmployeeSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              cc.label.toLowerCase().includes(q) ||
+                              cc.codigo.toLowerCase().includes(q) ||
+                              cc.analyticDistribution.toLowerCase().includes(q)
+                            );
+                          })
+                          .map((cc) => {
+                            const isChecked = form.splitCostCenterLabels.includes(cc.label);
+                            const isDisabled =
+                              !isChecked && form.splitCostCenterLabels.length >= 30;
                             return (
                               <label
-                                key={emp.id}
+                                key={cc.key}
                                 className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
                                   isChecked
-                                    ? 'bg-[#1E60A8]/10 border-[#1E60A8]/50 text-[#132B63] cursor-pointer'
+                                    ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
                                     : isDisabled
-                                    ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
-                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                                    ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                    : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
                                 }`}
                               >
                                 <input
@@ -3863,38 +3937,103 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                   disabled={isDisabled}
                                   onChange={() => {
                                     setForm((prev) => {
-                                      const exists = prev.splitEmployeeNames.includes(upperName);
-                                      if (exists) {
-                                        return {
-                                          ...prev,
-                                          splitEmployeeNames: prev.splitEmployeeNames.filter(
-                                            (x) => x !== upperName
-                                          ),
-                                        };
-                                      }
-                                      if (prev.splitEmployeeNames.length >= targetMax) {
-                                        return prev;
-                                      }
+                                      const exists = prev.splitCostCenterLabels.includes(
+                                        cc.label
+                                      );
+                                      const nextList = exists
+                                        ? prev.splitCostCenterLabels.filter(
+                                            (x) => x !== cc.label
+                                          )
+                                        : prev.splitCostCenterLabels.length >= 30
+                                        ? prev.splitCostCenterLabels
+                                        : [...prev.splitCostCenterLabels, cc.label];
                                       return {
                                         ...prev,
-                                        splitEmployeeNames: [...prev.splitEmployeeNames, upperName],
+                                        splitCostCenterLabels: nextList,
+                                        splitByEmployeesCount: String(
+                                          Math.max(2, nextList.length)
+                                        ),
                                       };
                                     });
                                   }}
-                                  className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                                  className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-bold truncate">{cc.label}</div>
+                                  <div className="text-[10px] text-zinc-500 font-mono truncate">
+                                    {cc.analyticDistribution || cc.codigo}
+                                  </div>
+                                </div>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    ) : (
+                      <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                        {catalogs.employees
+                          .filter((emp) => {
+                            if (emp.activo === false) return false;
+                            const q = splitEmployeeSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              emp.nombreCompleto.toLowerCase().includes(q) ||
+                              (emp.centroCosto || '').toLowerCase().includes(q)
+                            );
+                          })
+                          .map((emp) => {
+                            const upperName = emp.nombreCompleto.trim().toUpperCase();
+                            const isChecked = form.splitEmployeeNames.includes(upperName);
+                            const isDisabled =
+                              !isChecked && form.splitEmployeeNames.length >= 30;
+                            return (
+                              <label
+                                key={emp.id}
+                                className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                                  isChecked
+                                    ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                    : isDisabled
+                                    ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                    : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  disabled={isDisabled}
+                                  onChange={() => {
+                                    setForm((prev) => {
+                                      const exists = prev.splitEmployeeNames.includes(
+                                        upperName
+                                      );
+                                      const nextList = exists
+                                        ? prev.splitEmployeeNames.filter(
+                                            (x) => x !== upperName
+                                          )
+                                        : prev.splitEmployeeNames.length >= 30
+                                        ? prev.splitEmployeeNames
+                                        : [...prev.splitEmployeeNames, upperName];
+                                      return {
+                                        ...prev,
+                                        splitEmployeeNames: nextList,
+                                        splitByEmployeesCount: String(
+                                          Math.max(2, nextList.length)
+                                        ),
+                                      };
+                                    });
+                                  }}
+                                  className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                                  <div className="text-[10px] text-slate-500 truncate">
+                                  <div className="text-[10px] text-zinc-500 truncate">
                                     {emp.centroCosto || 'Sin C.C.'}
                                   </div>
                                 </div>
                               </label>
                             );
                           })}
-                        </div>
-                      );
-                    })()}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -3904,7 +4043,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleResetForm(false)}
-                  className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-3 py-3 lg:py-2 text-sm lg:text-xs font-bold lg:font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 lg:bg-transparent hover:bg-slate-100 border border-slate-200 lg:border-0 rounded-2xl lg:rounded-xl transition-colors cursor-pointer"
+                  className="w-full lg:w-auto inline-flex items-center justify-center gap-2 min-h-[3.125rem] lg:min-h-0 px-4 lg:px-3 py-3 lg:py-2 text-sm lg:text-xs font-bold lg:font-semibold text-stone-600 hover:text-zinc-900 bg-stone-50 lg:bg-transparent hover:bg-stone-100 border border-stone-200 lg:border-0 rounded-2xl lg:rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                   <span>{editingItemId ? 'Cancelar edición' : 'Limpiar campos'}</span>
@@ -3913,7 +4052,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 <button
                   type="submit"
                   disabled={isExtractingAi}
-                  className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.5rem] lg:min-h-0 px-6 lg:px-5 py-3.5 lg:py-2 text-base lg:text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-50 rounded-2xl lg:rounded-xl transition-colors cursor-pointer"
+                  className="w-full lg:w-auto inline-flex items-center justify-center gap-2.5 min-h-[3.5rem] lg:min-h-0 px-6 lg:px-5 py-3.5 lg:py-2 text-base lg:text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-2xl lg:rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   {editingItemId ? (
                     <>
@@ -3938,19 +4077,19 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       )}
 
       {/* 3. PLANILLA OFICIAL PREMEX (Diseño Original Resumen Excel en Móvil y Desktop) */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-        <div className="px-3.5 lg:px-5 py-4 lg:py-3.5 border-b border-slate-200 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3.5 lg:gap-3">
+      <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+        <div className="px-3.5 lg:px-5 py-4 lg:py-3.5 border-b border-stone-200 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3.5 lg:gap-3">
           <div>
-            <h3 className="text-base lg:text-sm font-extrabold lg:font-bold text-slate-900">
+            <h3 className="text-base lg:text-sm font-extrabold lg:font-bold text-zinc-900">
               Detalle de Liquidación de Viáticos ({liquidation.items.length})
             </h3>
-            <p className="text-sm lg:text-[11px] text-slate-500 tabular-nums mt-0.5">
+            <p className="text-sm lg:text-[11px] text-zinc-500 tabular-nums mt-0.5">
               Con imp.:{' '}
-              <strong className="text-slate-800">
+              <strong className="text-zinc-800">
                 {formatViaticoAmount(liquidation.totalConImpuestos, liquidation.monedaBase, true)}
               </strong>{' '}
               · IVA est. {formatViaticoAmount(liquidation.totalImpuestos)} · Sin imp.:{' '}
-              <strong className="text-slate-800">
+              <strong className="text-zinc-800">
                 {formatViaticoAmount(liquidation.totalSinImpuestos, liquidation.monedaBase, true)}
               </strong>
             </p>
@@ -3961,10 +4100,10 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onOpenPlanillaPdfPreview}
               disabled={liquidation.items.length === 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-[#132B63] bg-sky-50/70 hover:bg-sky-100 border border-sky-200 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-teal-900 bg-teal-50/80 hover:bg-teal-100 border border-teal-200 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               title="Visualizar e imprimir la planilla oficial en formato PDF"
             >
-              <Printer className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
+              <Printer className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
               <span>Vista PDF</span>
             </button>
 
@@ -3972,7 +4111,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onQuickDownloadExcel}
               disabled={liquidation.items.length === 0 || isDownloadingExcel}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isDownloadingExcel ? (
                 <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin text-emerald-700" />
@@ -3986,7 +4125,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onQuickDownloadPdf}
               disabled={liquidation.items.length === 0 || isDownloadingPdf}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isDownloadingPdf ? (
                 <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin text-rose-700" />
@@ -4001,7 +4140,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 type="button"
                 onClick={onOpenCloseConfirmModal}
                 disabled={liquidation.items.length === 0}
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-white bg-[#141820] hover:bg-zinc-800 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Lock className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                 <span>Cerrar Liquidación</span>
@@ -4012,49 +4151,29 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               type="button"
               onClick={onOpenCloseEmailModal}
               disabled={liquidation.items.length === 0}
-              className={`${isZoomExtra ? '' : 'col-span-2 lg:col-span-1'} inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap`}
+              className={`${isZoomExtra ? '' : 'col-span-2 lg:col-span-1'} inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0`}
             >
-              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#1E60A8]" />
+              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
               <span>Enviar Correo</span>
             </button>
-
-            {permissions.canOperate && onOpenOdooPost && (
-              <button
-                type="button"
-                onClick={() => onOpenOdooPost(liquidation)}
-                disabled={liquidation.items.length === 0}
-                title="Contabilizar esta liquidación directamente en el módulo de Gastos de Odoo (hr.expense)"
-                className={`${isZoomExtra ? '' : 'col-span-2 lg:col-span-1'} inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-3 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-2xl lg:rounded-xl transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap`}
-              >
-                <Server className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-emerald-200" />
-                <span>
-                  {liquidation.odooSyncStatus === 'contabilizado_api'
-                    ? 'Contabilizado Odoo ✓'
-                    : 'Contabilizar en Odoo'}
-                </span>
-              </button>
-            )}
           </div>
         </div>
 
         {/* Inline double-click edit hint */}
         {!isLocked && liquidation.items.length > 0 && (
-          <div className="px-4 py-2 bg-sky-50/60 border-b border-slate-200/80 text-[11px] font-medium text-[#132B63] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-1.5 bg-stone-50 border-b border-stone-200/80 text-[11px] text-zinc-600 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>Edición rápida en tabla:</strong> Haz <strong>doble clic</strong> sobre cualquier celda para editarla directamente, o marca varias filas con los recuadros para <strong>modificarlas masivamente</strong>.
-            </span>
-            <span className="lg:hidden text-slate-500">
-              Desliza horizontalmente para ver todas las columnas →
+              <strong>Doble clic</strong> para editar celda · Marca filas para edición masiva.
             </span>
           </div>
         )}
 
         {/* Contextual Bulk Edit Bar when >= 1 invoice row is checked */}
         {!isLocked && selectedItemIds.length > 0 && (
-          <div className="px-4 py-3.5 bg-[#EFF6FF] border-b border-[#1E60A8]/30 space-y-3">
+          <div className="px-4 py-3.5 bg-teal-50/70 border-b border-teal-700/25 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#132B63]">
-                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-lg bg-[#1E60A8] text-white tabular-nums">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-zinc-900">
+                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-md bg-teal-700 text-white tabular-nums">
                   {selectedItemIds.length}
                 </span>
                 <span>
@@ -4062,14 +4181,14 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     ? '1 factura seleccionada para edición masiva'
                     : `${selectedItemIds.length} facturas seleccionadas para edición masiva`}
                 </span>
-                <span className="font-normal text-slate-600 hidden sm:inline">
+                <span className="font-normal text-zinc-600 hidden sm:inline">
                   — Completa solo los campos que deseas unificar
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => resetBulkEditPanel(true)}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 underline cursor-pointer"
               >
                 Deseleccionar todo
               </button>
@@ -4077,13 +4196,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {/* Cliente / Contacto */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyCliente}
                     onChange={(e) => setBulkApplyCliente(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Cliente / Contacto</span>
                 </label>
@@ -4098,18 +4217,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     }
                   }}
                   placeholder="Ej. Agropecuaria..."
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
               </div>
 
               {/* Objetivo Comercial */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyObjetivo}
                     onChange={(e) => setBulkApplyObjetivo(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Objetivo Comercial</span>
                 </label>
@@ -4124,18 +4243,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     }
                   }}
                   placeholder="Ej. Seguimiento técnica..."
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
               </div>
 
               {/* Descripción del Gasto */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyDescripcion}
                     onChange={(e) => setBulkApplyDescripcion(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Descripción del Gasto</span>
                 </label>
@@ -4149,18 +4268,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     }
                   }}
                   placeholder="Ej. Gira clientes región..."
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
               </div>
 
               {/* Categoría */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyCategoria}
                     onChange={(e) => setBulkApplyCategoria(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Categoría</span>
                 </label>
@@ -4170,7 +4289,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setBulkCategoria(e.target.value as ViaticoCategory);
                     setBulkApplyCategoria(true);
                   }}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 >
                   {VIATICO_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -4181,13 +4300,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               </div>
 
               {/* Kilometraje */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyKilometraje}
                     onChange={(e) => setBulkApplyKilometraje(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Kilometraje</span>
                 </label>
@@ -4201,18 +4320,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     }
                   }}
                   placeholder="Ej. 140 km"
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
               </div>
 
               {/* Centro de Costo (CECO) */}
-              <div className="bg-white rounded-xl border border-slate-200 p-2 space-y-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <div className="bg-white rounded-xl border border-stone-200 p-2 space-y-1">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplyCeco}
                     onChange={(e) => setBulkApplyCeco(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <span>Centro de Costo (CECO)</span>
                 </label>
@@ -4222,26 +4341,24 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setBulkCeco(e.target.value);
                     setBulkApplyCeco(true);
                   }}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/30"
                 >
                   <option value="">
                     Heredar de empleado ({resolvedCostCenter || 'sin asignar'})
                   </option>
-                  {catalogs.costCenters
-                    .filter((cc) => cc.activo !== false)
-                    .map((cc) => (
-                      <option key={cc.id} value={cc.cuentaAnalitica}>
-                        {cc.cuentaAnalitica} ({cc.analyticDistribution})
-                      </option>
-                    ))}
+                  {allSplitCostCenters.map((cc) => (
+                    <option key={cc.key} value={cc.label}>
+                      {cc.label}{cc.analyticDistribution ? ` (${cc.analyticDistribution})` : ''}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
 
             {/* Bulk Split Expense Card */}
-            <div className="bg-white rounded-xl border border-slate-200 p-2.5 space-y-2.5">
+            <div className="bg-white rounded-xl border border-stone-200 p-2.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-[11px] font-bold text-[#132B63] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-[11px] font-bold text-teal-900 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={bulkApplySplit}
@@ -4249,14 +4366,14 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       setBulkApplySplit(e.target.checked);
                       setBulkEditError(null);
                     }}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
-                  <Users className="w-3.5 h-3.5 text-[#1E60A8]" />
-                  <span>Dividir gasto entre empleados (aplicar a seleccionadas)</span>
+                  <Users className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Dividir gasto entre centros de costo o empleados (aplicar a seleccionadas)</span>
                 </label>
 
                 {bulkApplySplit && (
-                  <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-[11px] font-bold">
+                  <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => {
@@ -4265,8 +4382,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       }}
                       className={`px-2.5 py-1 cursor-pointer transition-colors ${
                         bulkSplitMode === 'set'
-                          ? 'bg-[#1E60A8] text-white'
-                          : 'bg-white text-slate-600 hover:bg-slate-50'
+                          ? 'bg-teal-700 text-white'
+                          : 'bg-white text-zinc-600 hover:bg-stone-50'
                       }`}
                     >
                       Asignar división
@@ -4280,7 +4397,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       className={`px-2.5 py-1 cursor-pointer transition-colors ${
                         bulkSplitMode === 'clear'
                           ? 'bg-rose-600 text-white'
-                          : 'bg-white text-slate-600 hover:bg-slate-50'
+                          : 'bg-white text-zinc-600 hover:bg-stone-50'
                       }`}
                     >
                       Quitar división
@@ -4290,92 +4407,151 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               </div>
 
               {bulkApplySplit && bulkSplitMode === 'set' && (
-                <div className="space-y-2 pt-1 border-t border-slate-100">
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                        Cantidad personas *
-                      </label>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={2}
-                        max={30}
-                        step={1}
-                        value={bulkSplitCount}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const parsed = Math.floor(Number(raw) || 0);
-                          setBulkSplitCount(raw);
+                <div className="space-y-2 pt-1 border-t border-stone-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBulkSplitTargetMode('cecos');
+                          setBulkSplitSearch('');
                           setBulkEditError(null);
-                          if (parsed >= 2 && bulkSplitEmployeeNames.length > parsed) {
-                            setBulkSplitEmployeeNames((prev) => prev.slice(0, parsed));
-                          }
                         }}
-                        className="w-full px-2.5 py-1 text-xs font-mono font-bold text-[#132B63] rounded-lg border border-slate-300"
-                      />
+                        className={`px-2.5 py-1 cursor-pointer transition-colors ${
+                          bulkSplitTargetMode === 'cecos'
+                            ? 'bg-teal-700 text-white'
+                            : 'text-zinc-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        Centros de Costo ({allSplitCostCenters.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBulkSplitTargetMode('employees');
+                          setBulkSplitSearch('');
+                          setBulkEditError(null);
+                        }}
+                        className={`px-2.5 py-1 cursor-pointer transition-colors ${
+                          bulkSplitTargetMode === 'employees'
+                            ? 'bg-teal-700 text-white'
+                            : 'text-zinc-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        Empleados ({catalogs.employees.filter((e) => e.activo !== false).length})
+                      </button>
                     </div>
-                    <div className="sm:col-span-6">
-                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                        Buscar empleado Odoo
-                      </label>
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+
+                    <div className="flex items-center gap-2 flex-1 min-w-[200px] max-w-sm">
+                      <div className="relative flex-1">
+                        <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
                           value={bulkSplitSearch}
                           onChange={(e) => setBulkSplitSearch(e.target.value)}
-                          placeholder="Filtrar por nombre o CECO..."
-                          className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-300 bg-slate-50 focus:bg-white"
+                          placeholder={
+                            bulkSplitTargetMode === 'cecos'
+                              ? 'Filtrar por código o centro de costo...'
+                              : 'Filtrar empleado por nombre o CECO...'
+                          }
+                          className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-stone-50 focus:bg-white"
                         />
                       </div>
-                    </div>
-                    <div className="sm:col-span-3 flex items-center sm:justify-end">
                       <span
-                        className={`text-[11px] font-bold px-2 py-1 rounded-lg ${
-                          bulkSplitEmployeeNames.length ===
-                          Math.max(2, Math.floor(Number(bulkSplitCount) || 2))
+                        className={`text-[11px] font-bold px-2 py-1 rounded-md shrink-0 tabular-nums ${
+                          (bulkSplitTargetMode === 'cecos'
+                            ? bulkSplitCostCenterLabels.length
+                            : bulkSplitEmployeeNames.length) >= 2
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}
                       >
-                        {bulkSplitEmployeeNames.length} de{' '}
-                        {Math.max(2, Math.floor(Number(bulkSplitCount) || 2))} selec.
+                        {bulkSplitTargetMode === 'cecos'
+                          ? `${bulkSplitCostCenterLabels.length} CECOs`
+                          : `${bulkSplitEmployeeNames.length} pers.`}
                       </span>
                     </div>
                   </div>
 
-                  {(() => {
-                    const targetMax = Math.max(
-                      2,
-                      Math.min(30, Math.floor(Number(bulkSplitCount) || 2))
-                    );
-                    const q = bulkSplitSearch.trim().toLowerCase();
-                    const activeEmployees = catalogs.employees.filter((emp) => {
-                      if (emp.activo === false) return false;
-                      if (!q) return true;
-                      return (
-                        emp.nombreCompleto.toLowerCase().includes(q) ||
-                        (emp.centroCosto || '').toLowerCase().includes(q)
-                      );
-                    });
-                    const limitReached = bulkSplitEmployeeNames.length >= targetMax;
-
-                    return (
-                      <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                        {activeEmployees.map((emp) => {
+                  {bulkSplitTargetMode === 'cecos' ? (
+                    <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                      {allSplitCostCenters
+                        .filter((cc) => {
+                          const q = bulkSplitSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            cc.label.toLowerCase().includes(q) ||
+                            cc.codigo.toLowerCase().includes(q) ||
+                            cc.analyticDistribution.toLowerCase().includes(q)
+                          );
+                        })
+                        .map((cc) => {
+                          const isChecked = bulkSplitCostCenterLabels.includes(cc.label);
+                          const isDisabled =
+                            !isChecked && bulkSplitCostCenterLabels.length >= 30;
+                          return (
+                            <label
+                              key={cc.key}
+                              className={`flex items-start gap-2 p-1.5 rounded-lg border text-[11px] transition-colors ${
+                                isChecked
+                                  ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                  : isDisabled
+                                  ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                  : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                disabled={isDisabled}
+                                onChange={() => {
+                                  setBulkEditError(null);
+                                  setBulkSplitCostCenterLabels((prev) =>
+                                    prev.includes(cc.label)
+                                      ? prev.filter((x) => x !== cc.label)
+                                      : prev.length >= 30
+                                      ? prev
+                                      : [...prev, cc.label]
+                                  );
+                                }}
+                                className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-bold truncate">{cc.label}</div>
+                                <div className="text-[10px] text-zinc-500 font-mono truncate">
+                                  {cc.analyticDistribution || cc.codigo}
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  ) : (
+                    <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                      {catalogs.employees
+                        .filter((emp) => {
+                          if (emp.activo === false) return false;
+                          const q = bulkSplitSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            emp.nombreCompleto.toLowerCase().includes(q) ||
+                            (emp.centroCosto || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((emp) => {
                           const upperName = emp.nombreCompleto.trim().toUpperCase();
                           const isChecked = bulkSplitEmployeeNames.includes(upperName);
-                          const isEmpDisabled = !isChecked && limitReached;
+                          const isEmpDisabled =
+                            !isChecked && bulkSplitEmployeeNames.length >= 30;
                           return (
                             <label
                               key={emp.id}
                               className={`flex items-start gap-2 p-1.5 rounded-lg border text-[11px] transition-colors ${
                                 isChecked
-                                  ? 'bg-[#1E60A8]/10 border-[#1E60A8]/50 text-[#132B63] cursor-pointer'
+                                  ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
                                   : isEmpDisabled
-                                  ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
-                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                                  ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                  : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
                               }`}
                             >
                               <input
@@ -4384,34 +4560,33 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                 disabled={isEmpDisabled}
                                 onChange={() => {
                                   setBulkEditError(null);
-                                  setBulkSplitEmployeeNames((prev) => {
-                                    if (prev.includes(upperName)) {
-                                      return prev.filter((x) => x !== upperName);
-                                    }
-                                    if (prev.length >= targetMax) return prev;
-                                    return [...prev, upperName];
-                                  });
+                                  setBulkSplitEmployeeNames((prev) =>
+                                    prev.includes(upperName)
+                                      ? prev.filter((x) => x !== upperName)
+                                      : prev.length >= 30
+                                      ? prev
+                                      : [...prev, upperName]
+                                  );
                                 }}
-                                className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                                className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                               />
                               <div className="min-w-0 flex-1">
                                 <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                                <div className="text-[10px] text-slate-500 truncate">
+                                <div className="text-[10px] text-zinc-500 truncate">
                                   {emp.centroCosto || 'Sin CECO'}
                                 </div>
                               </div>
                             </label>
                           );
                         })}
-                      </div>
-                    );
-                  })()}
+                    </div>
+                  )}
                 </div>
               )}
 
               {bulkApplySplit && bulkSplitMode === 'clear' && (
                 <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                  Al aplicar, se quitará la división entre empleados de todas las facturas seleccionadas.
+                  Al aplicar, se quitará la división de gasto de todas las facturas seleccionadas.
                 </div>
               )}
             </div>
@@ -4427,7 +4602,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               <button
                 type="button"
                 onClick={() => resetBulkEditPanel(false)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white rounded-lg border border-slate-300 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-white rounded-lg border border-stone-300 cursor-pointer whitespace-nowrap shrink-0"
               >
                 Limpiar campos
               </button>
@@ -4443,7 +4618,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   !bulkApplyCeco &&
                   !bulkApplySplit
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-45 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-45 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Aplicar a {selectedItemIds.length} factura(s)</span>
@@ -4456,9 +4631,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         <SyncedHorizontalTableScroll>
           <table className="w-full text-left border-collapse text-xs min-w-[1640px]">
             <thead>
-              <tr className="bg-[#C4E4EE] text-slate-900 border-b border-slate-300 text-[11px] font-bold">
+              <tr className="bg-stone-100 text-zinc-900 border-b-2 border-stone-300 text-[11px] font-bold">
                 {!isLocked && (
-                  <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-center w-9">
+                  <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-center w-9">
                     <input
                       type="checkbox"
                       checked={
@@ -4468,59 +4643,59 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       onChange={toggleSelectAllItems}
                       aria-label="Seleccionar todas las facturas"
                       title="Seleccionar todas las facturas"
-                      className="w-3.5 h-3.5 rounded border-slate-400 text-[#1E60A8] cursor-pointer"
+                      className="w-3.5 h-3.5 rounded border-stone-400 text-teal-700 cursor-pointer"
                     />
                   </th>
                 )}
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-center">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-center">
                   Fecha Doc.
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap">
                   Serie Doc.
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap">
                   No. Doc.
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap">
                   NIT
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap">
                   Proveedor
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-center">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-center">
                   Moneda
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-right">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-right">
                   Valor Factura
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-right">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-right">
                   Tipo de Cambio
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-right">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-right">
                   Valor Reintegrar
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap">
                   Categoría
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap">
                   Cliente/Contacto
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap">
                   Objetivo Comercial
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap">
                   Descripción del Gastos
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-center">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-center">
                   Kilometraje
                 </th>
-                <th className="py-2.5 px-2.5 border-r border-slate-300/80 whitespace-nowrap text-center">
+                <th className="py-2.5 px-2.5 border-r border-stone-200/90 whitespace-nowrap text-center">
                   Imp.
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap">
                   CECO
                 </th>
-                <th className="py-2.5 px-3 border-r border-slate-300/80 whitespace-nowrap text-center">
+                <th className="py-2.5 px-3 border-r border-stone-200/90 whitespace-nowrap text-center">
                   Dividir Gasto
                 </th>
                 <th className="py-2.5 px-2.5 whitespace-nowrap text-center">
@@ -4528,11 +4703,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-stone-200">
               {liquidation.items.length === 0 ? (
                 <tr>
-                  <td colSpan={!isLocked ? 19 : 18} className="py-10 text-center text-sm lg:text-xs text-slate-500">
-                    Aún no hay facturas registradas en esta liquidación. Sube una foto, factura individual o PDF masivo arriba para comenzar.
+                  <td colSpan={!isLocked ? 19 : 18} className="py-10 text-center text-sm lg:text-xs text-zinc-500">
+                    Sin facturas registradas. Usa &ldquo;Agregar Factura&rdquo; para comenzar.
                   </td>
                 </tr>
               ) : (
@@ -4545,7 +4720,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     ? 'Doble clic para editar este campo'
                     : undefined;
                   const editableCellClass = !isLocked
-                    ? 'cursor-text hover:bg-sky-50/70 transition-colors'
+                    ? 'cursor-text hover:bg-teal-50/70 transition-colors'
                     : '';
 
                   const handleInlineKeyDown = (
@@ -4567,18 +4742,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       key={item.id}
                       className={`transition-colors ${
                         isBeingEdited || isSelected
-                          ? 'bg-sky-50/90'
-                          : 'hover:bg-slate-50/90'
+                          ? 'bg-teal-50/80'
+                          : 'hover:bg-stone-50/90'
                       }`}
                     >
                       {!isLocked && (
-                        <td className="py-2 px-2.5 border-r border-slate-200/80 whitespace-nowrap text-center">
+                        <td className="py-2 px-2.5 border-r border-stone-200/80 whitespace-nowrap text-center">
                           <input
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => toggleSelectItem(item.id)}
                             aria-label={`Seleccionar factura de ${item.proveedor}`}
-                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8] cursor-pointer"
+                            className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700 cursor-pointer"
                           />
                         </td>
                       )}
@@ -4586,7 +4761,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'fechaDoc')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-center font-mono tabular-nums text-slate-700 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-center font-mono tabular-nums text-zinc-700 ${editableCellClass}`}
                       >
                         {isEditingCell('fechaDoc') ? (
                           <input
@@ -4597,7 +4772,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onBlur={() => commitInlineEdit(item, 'fechaDoc')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'fechaDoc')}
                             placeholder="DD/MM/YYYY"
-                            className="w-24 px-1.5 py-1 text-xs text-center font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs text-center font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.fechaDoc || '—'
@@ -4608,7 +4783,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'serieDoc')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap font-mono text-slate-700 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap font-mono text-zinc-700 ${editableCellClass}`}
                       >
                         {isEditingCell('serieDoc') ? (
                           <input
@@ -4618,7 +4793,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'serieDoc')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'serieDoc')}
-                            className="w-24 px-1.5 py-1 text-xs font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.serieDoc || ''
@@ -4629,7 +4804,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'noDoc')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap font-mono text-slate-800 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap font-mono text-zinc-800 ${editableCellClass}`}
                       >
                         {isEditingCell('noDoc') ? (
                           <input
@@ -4639,7 +4814,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'noDoc')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'noDoc')}
-                            className="w-28 px-1.5 py-1 text-xs font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-28 px-1.5 py-1 text-xs font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.noDoc || ''
@@ -4650,7 +4825,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'nit')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap font-mono text-slate-700 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap font-mono text-zinc-700 ${editableCellClass}`}
                       >
                         {isEditingCell('nit') ? (
                           <input
@@ -4660,7 +4835,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'nit')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'nit')}
-                            className="w-24 px-1.5 py-1 text-xs font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.nit || ''
@@ -4671,7 +4846,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'proveedor')}
                         title={cellEditTitle}
-                        className={`py-2 px-2.5 border-r border-slate-200/80 font-medium text-slate-900 max-w-[200px] ${editableCellClass}`}
+                        className={`py-2 px-2.5 border-r border-stone-200/80 font-medium text-zinc-900 max-w-[200px] ${editableCellClass}`}
                       >
                         {isEditingCell('proveedor') ? (
                           <input
@@ -4681,7 +4856,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'proveedor')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'proveedor')}
-                            className="w-44 px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-44 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.proveedor
@@ -4692,7 +4867,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'moneda')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-center text-slate-700 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-center text-zinc-700 ${editableCellClass}`}
                       >
                         {isEditingCell('moneda') ? (
                           <select
@@ -4703,7 +4878,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onKeyDown={(e) => {
                               if (e.key === 'Escape') cancelInlineEdit();
                             }}
-                            className="px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           >
                             {VIATICO_CURRENCIES.map((cur) => (
                               <option key={cur} value={cur}>
@@ -4720,7 +4895,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'valorFactura')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-right font-mono tabular-nums text-slate-800 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-right font-mono tabular-nums text-zinc-800 ${editableCellClass}`}
                       >
                         {isEditingCell('valorFactura') ? (
                           <input
@@ -4732,7 +4907,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'valorFactura')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'valorFactura')}
-                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           formatViaticoAmount(item.valorFactura)
@@ -4743,7 +4918,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'tipoCambio')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-right font-mono tabular-nums text-slate-600 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-right font-mono tabular-nums text-zinc-600 ${editableCellClass}`}
                       >
                         {isEditingCell('tipoCambio') ? (
                           <input
@@ -4755,7 +4930,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'tipoCambio')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'tipoCambio')}
-                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           formatExchangeRate(item.tipoCambio)
@@ -4770,7 +4945,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             ? undefined
                             : 'Doble clic para editar valor de pago y recalcular tipo de cambio'
                         }
-                        className={`py-2 px-2.5 border-r border-slate-200/80 whitespace-nowrap text-right font-mono font-bold tabular-nums text-slate-900 bg-slate-50/60 ${editableCellClass}`}
+                        className={`py-2 px-2.5 border-r border-stone-200/80 whitespace-nowrap text-right font-mono font-bold tabular-nums text-zinc-900 bg-stone-50/60 ${editableCellClass}`}
                       >
                         {isEditingCell('valorReintegrar') ? (
                           <input
@@ -4782,7 +4957,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'valorReintegrar')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'valorReintegrar')}
-                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs text-right font-mono bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           formatViaticoAmount(item.valorReintegrar)
@@ -4793,7 +4968,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'categoria')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-slate-800 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-zinc-800 ${editableCellClass}`}
                       >
                         {isEditingCell('categoria') ? (
                           <select
@@ -4804,7 +4979,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onKeyDown={(e) => {
                               if (e.key === 'Escape') cancelInlineEdit();
                             }}
-                            className="px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           >
                             {VIATICO_CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
@@ -4821,7 +4996,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'clienteContacto')}
                         title={cellEditTitle}
-                        className={`py-2 px-2.5 border-r border-slate-200/80 font-bold text-slate-900 max-w-[190px] ${editableCellClass}`}
+                        className={`py-2 px-2.5 border-r border-stone-200/80 font-bold text-zinc-900 max-w-[190px] ${editableCellClass}`}
                       >
                         {isEditingCell('clienteContacto') ? (
                           <input
@@ -4832,11 +5007,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'clienteContacto')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'clienteContacto')}
-                            className="w-44 px-1.5 py-1 text-xs font-normal bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-44 px-1.5 py-1 text-xs font-normal bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.clienteContacto || (
-                            <span className="text-slate-300 font-normal italic">Doble clic...</span>
+                            <span className="text-zinc-300 font-normal italic">Doble clic...</span>
                           )
                         )}
                       </td>
@@ -4845,7 +5020,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'objetivoComercial')}
                         title={cellEditTitle}
-                        className={`py-2 px-2.5 border-r border-slate-200/80 text-slate-700 max-w-[200px] ${editableCellClass}`}
+                        className={`py-2 px-2.5 border-r border-stone-200/80 text-zinc-700 max-w-[200px] ${editableCellClass}`}
                       >
                         {isEditingCell('objetivoComercial') ? (
                           <input
@@ -4856,11 +5031,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'objetivoComercial')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'objetivoComercial')}
-                            className="w-44 px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-44 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.objetivoComercial || (
-                            <span className="text-slate-300 italic">Doble clic...</span>
+                            <span className="text-zinc-300 italic">Doble clic...</span>
                           )
                         )}
                       </td>
@@ -4869,7 +5044,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'descripcionGasto')}
                         title={cellEditTitle}
-                        className={`py-2 px-2.5 border-r border-slate-200/80 text-slate-700 max-w-[230px] ${editableCellClass}`}
+                        className={`py-2 px-2.5 border-r border-stone-200/80 text-zinc-700 max-w-[230px] ${editableCellClass}`}
                       >
                         {isEditingCell('descripcionGasto') ? (
                           <input
@@ -4879,11 +5054,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onChange={(e) => setInlineDraftValue(e.target.value)}
                             onBlur={() => commitInlineEdit(item, 'descripcionGasto')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'descripcionGasto')}
-                            className="w-48 px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-48 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.descripcionGasto || (
-                            <span className="text-slate-300 italic">Doble clic...</span>
+                            <span className="text-zinc-300 italic">Doble clic...</span>
                           )
                         )}
                       </td>
@@ -4892,7 +5067,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'kilometraje')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-center tabular-nums text-slate-700 ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-center tabular-nums text-zinc-700 ${editableCellClass}`}
                       >
                         {isEditingCell('kilometraje') ? (
                           <input
@@ -4903,11 +5078,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onBlur={() => commitInlineEdit(item, 'kilometraje')}
                             onKeyDown={(e) => handleInlineKeyDown(e, 'kilometraje')}
                             placeholder="Ej. 140 km"
-                            className="w-24 px-1.5 py-1 text-xs text-center bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-24 px-1.5 py-1 text-xs text-center bg-white border border-teal-700 rounded focus:outline-hidden"
                           />
                         ) : (
                           item.kilometraje || (
-                            <span className="text-slate-300">—</span>
+                            <span className="text-zinc-300">—</span>
                           )
                         )}
                       </td>
@@ -4916,11 +5091,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       <td
                         onDoubleClick={() => startInlineEdit(item, 'impuestos')}
                         title={cellEditTitle}
-                        className={`py-2 px-2 border-r border-slate-200/80 whitespace-nowrap text-center ${editableCellClass}`}
+                        className={`py-2 px-2 border-r border-stone-200/80 whitespace-nowrap text-center ${editableCellClass}`}
                       >
                         {isEditingCell('impuestos') ? (
                           <div
-                            className="inline-flex items-center gap-1 bg-white p-1 rounded border border-[#1E60A8]"
+                            className="inline-flex items-center gap-1 bg-white p-1 rounded border border-teal-700"
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -4945,7 +5120,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                 }))
                               }
                               title="¿Aplica impuestos?"
-                              className="w-3.5 h-3.5"
+                              className="w-3.5 h-3.5 text-teal-700 border-stone-300 rounded"
                             />
                             {inlineTaxDraft.aplica && (
                               <input
@@ -4958,7 +5133,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                 onChange={(e) =>
                                   setInlineTaxDraft((prev) => ({ ...prev, rate: e.target.value }))
                                 }
-                                className="w-12 px-1 py-0.5 text-xs text-right font-mono border border-slate-300 rounded"
+                                className="w-12 px-1 py-0.5 text-xs text-right font-mono border border-stone-300 rounded"
                               />
                             )}
                             <button
@@ -4973,7 +5148,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                               type="button"
                               onClick={cancelInlineEdit}
                               title="Cancelar"
-                              className="p-0.5 text-slate-400 hover:text-rose-600 rounded cursor-pointer"
+                              className="p-0.5 text-zinc-400 hover:text-rose-600 rounded cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -4988,7 +5163,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                 : 'Sin impuestos (doble clic para editar)'
                             }
                             className={`text-[11px] font-semibold tabular-nums ${
-                              item.aplicaImpuestos ? 'text-[#1E60A8]' : 'text-slate-400'
+                              item.aplicaImpuestos ? 'text-teal-700' : 'text-zinc-400'
                             }`}
                           >
                             {item.aplicaImpuestos ? `Sí (${item.porcentajeImpuesto}%)` : 'No'}
@@ -5008,8 +5183,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                               } · Doble clic para cambiar CECO`
                             : item.odooCostCenterCode || resolvedCostCenter || ''
                         }
-                        className={`py-2 px-2.5 border-r border-slate-200/80 max-w-[180px] ${
-                          !isLocked ? 'cursor-pointer hover:bg-sky-50/70 transition-colors' : ''
+                        className={`py-2 px-2.5 border-r border-stone-200/80 max-w-[180px] ${
+                          !isLocked ? 'cursor-pointer hover:bg-teal-50/70 transition-colors' : ''
                         }`}
                       >
                         {isEditingCell('odooCostCenterCode') ? (
@@ -5023,7 +5198,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             onKeyDown={(e) => {
                               if (e.key === 'Escape') cancelInlineEdit();
                             }}
-                            className="w-44 px-1.5 py-1 text-xs bg-white border border-[#1E60A8] rounded focus:outline-hidden"
+                            className="w-44 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
                           >
                             <option value="">
                               Heredar ({resolvedCostCenter || 'sin asignar'})
@@ -5041,7 +5216,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             type="button"
                             disabled={isLocked}
                             onClick={() => startInlineEdit(item, 'odooCostCenterCode')}
-                            className="text-left w-full truncate font-semibold text-[#132B63] disabled:cursor-default cursor-pointer"
+                            className="text-left w-full truncate font-semibold text-zinc-900 disabled:cursor-default cursor-pointer"
                           >
                             {item.odooCostCenterCode}
                           </button>
@@ -5050,64 +5225,89 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             type="button"
                             disabled={isLocked}
                             onClick={() => startInlineEdit(item, 'odooCostCenterCode')}
-                            className="text-left w-full truncate text-[11px] text-slate-400 italic disabled:cursor-default cursor-pointer"
+                            className="text-left w-full truncate text-[11px] text-zinc-400 italic disabled:cursor-default cursor-pointer"
                           >
                             Heredado{resolvedCostCenter ? ` (${resolvedCostCenter.split(' ')[0]})` : ''}
                           </button>
                         )}
                       </td>
 
-                      {/* Dividir Gasto entre empleados */}
-                      <td
-                        onDoubleClick={() => openSplitModalForItem(item)}
-                        title={
-                          Array.isArray(item.splitEmployeeNames) &&
-                          item.splitEmployeeNames.length >= 2
-                            ? `Dividido entre ${item.splitEmployeeNames.length}: ${item.splitEmployeeNames.join(', ')}`
-                            : !isLocked
-                            ? 'Clic o doble clic para dividir este gasto entre varios empleados'
-                            : 'Sin dividir'
-                        }
-                        className="py-2 px-2.5 border-r border-slate-200/80 whitespace-nowrap text-center"
-                      >
-                        {(() => {
-                          const splitNames = Array.isArray(item.splitEmployeeNames)
-                            ? item.splitEmployeeNames.filter(Boolean)
-                            : [];
-                          const hasSplit =
-                            (item.splitByEmployeesCount || 0) >= 2 && splitNames.length >= 2;
-                          if (hasSplit) {
-                            return (
+                      {/* Dividir Gasto (Centros de Costo o Empleados) */}
+                      {(() => {
+                        const splitCecos = Array.isArray(item.odooSplitCostCenters)
+                          ? item.odooSplitCostCenters.filter(Boolean)
+                          : item.odooSplitCostCentersText
+                          ? String(item.odooSplitCostCentersText)
+                              .split(/[,;\n]+/)
+                              .map((s) => s.trim())
+                              .filter(Boolean)
+                          : [];
+                        const splitNames = Array.isArray(item.splitEmployeeNames)
+                          ? item.splitEmployeeNames.filter(Boolean)
+                          : [];
+                        const hasCecoSplit = splitCecos.length >= 2;
+                        const hasEmpSplit =
+                          !hasCecoSplit &&
+                          (item.splitByEmployeesCount || 0) >= 2 &&
+                          splitNames.length >= 2;
+
+                        return (
+                          <td
+                            onDoubleClick={() => openSplitModalForItem(item)}
+                            title={
+                              hasCecoSplit
+                                ? `Dividido en ${splitCecos.length} CECOs: ${splitCecos.join(', ')}`
+                                : hasEmpSplit
+                                ? `Dividido entre ${splitNames.length} empleados: ${splitNames.join(', ')}`
+                                : !isLocked
+                                ? 'Clic o doble clic para dividir este gasto entre centros de costo o empleados'
+                                : 'Sin dividir'
+                            }
+                            className="py-2 px-2.5 border-r border-stone-200/80 whitespace-nowrap text-center"
+                          >
+                            {hasCecoSplit ? (
                               <button
                                 type="button"
                                 disabled={isLocked}
                                 onClick={() => openSplitModalForItem(item)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
                                   isLocked
-                                    ? 'bg-sky-50 text-[#132B63] border-sky-200 cursor-default'
-                                    : 'bg-[#EFF6FF] hover:bg-sky-100 text-[#132B63] border-[#1E60A8]/35 cursor-pointer'
+                                    ? 'bg-teal-50 text-teal-900 border-teal-200 cursor-default'
+                                    : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-300 cursor-pointer'
                                 }`}
                               >
-                                <Users className="w-3 h-3 text-[#1E60A8]" />
+                                <Layers className="w-3 h-3 text-teal-700" />
+                                <span>÷ {splitCecos.length} CECOs</span>
+                              </button>
+                            ) : hasEmpSplit ? (
+                              <button
+                                type="button"
+                                disabled={isLocked}
+                                onClick={() => openSplitModalForItem(item)}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
+                                  isLocked
+                                    ? 'bg-amber-50 text-amber-900 border-amber-200 cursor-default'
+                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 cursor-pointer'
+                                }`}
+                              >
+                                <Users className="w-3 h-3 text-amber-700" />
                                 <span>÷ {splitNames.length} pers.</span>
                               </button>
-                            );
-                          }
-                          if (isLocked) {
-                            return <span className="text-[11px] text-slate-300">—</span>;
-                          }
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => openSplitModalForItem(item)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-[#132B63] hover:bg-sky-50 border border-slate-200 hover:border-[#1E60A8]/35 transition-colors cursor-pointer"
-                            >
-                              <Users className="w-3 h-3" />
-                              <span>Dividir</span>
-                            </button>
-                          );
-                        })()}
-                      </td>
+                            ) : isLocked ? (
+                              <span className="text-[11px] text-zinc-300">—</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openSplitModalForItem(item)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-zinc-500 hover:text-teal-900 hover:bg-teal-50 border border-stone-200 hover:border-teal-300 transition-colors cursor-pointer"
+                              >
+                                <Layers className="w-3 h-3" />
+                                <span>Dividir</span>
+                              </button>
+                            )}
+                          </td>
+                        );
+                      })()}
 
                       <td className="py-2.5 px-2.5 whitespace-nowrap text-center">
                         <div className="inline-flex items-center gap-1">
@@ -5124,7 +5324,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             loadingMediaIds?.has(item.attachmentId) ? (
                               <span
                                 title="Descargando factura escaneada desde la nube..."
-                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 p-2 lg:p-1.5 text-[#1E60A8] inline-flex items-center justify-center"
+                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 p-2 lg:p-1.5 text-teal-700 inline-flex items-center justify-center"
                               >
                                 <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
                               </span>
@@ -5144,7 +5344,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                   }
                                 }}
                                 title={`Descargar y ver factura escaneada: ${item.attachmentName || 'Comprobante'}`}
-                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-[#1E60A8] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Eye className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                               </button>
@@ -5152,7 +5352,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           ) : item.attachmentName ? (
                             <span
                               title={`Adjunto registrado: ${item.attachmentName}`}
-                              className="p-2 lg:p-1.5 text-slate-400 inline-flex"
+                              className="p-2 lg:p-1.5 text-zinc-400 inline-flex"
                             >
                               <Paperclip className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                             </span>
@@ -5164,7 +5364,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                 type="button"
                                 onClick={() => handleEditRow(item)}
                                 title="Editar fila"
-                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-slate-500 hover:text-[#1E60A8] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-zinc-500 hover:text-teal-700 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Pencil className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                               </button>
@@ -5175,7 +5375,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                                   onDeleteItem(item.id);
                                 }}
                                 title="Eliminar fila"
-                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-2 lg:p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                               </button>
@@ -5191,20 +5391,20 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
             {/* Official Footer Total Row */}
             <tfoot>
-              <tr className="border-t-2 border-slate-800 bg-slate-50">
-                <td colSpan={!isLocked ? 6 : 5} className="py-3 px-3 text-[11px] font-medium text-slate-500">
+              <tr className="border-t-2 border-zinc-800 bg-stone-50">
+                <td colSpan={!isLocked ? 6 : 5} className="py-3 px-3 text-[11px] font-medium text-zinc-500">
                   Premex Corp · Planilla de Liquidación
                 </td>
                 <td
                   colSpan={3}
-                  className="py-3 px-3 text-center text-xs font-extrabold text-slate-900 border-x-2 border-slate-800 bg-white"
+                  className="py-3 px-3 text-center text-xs font-extrabold text-zinc-900 border-x-2 border-zinc-800 bg-white"
                 >
                   Total Liquidación
                 </td>
-                <td className="py-3 px-2.5 text-right text-sm font-extrabold font-mono tabular-nums text-[#132B63] bg-[#DCEEF5] border-r-2 border-slate-800">
+                <td className="py-3 px-2.5 text-right text-sm font-extrabold font-mono tabular-nums text-teal-900 bg-teal-50 border-r-2 border-zinc-800">
                   {formatViaticoAmount(liquidation.totalLiquidacion)}
                 </td>
-                <td colSpan={9} className="py-3 px-3 text-[11px] font-semibold text-slate-600">
+                <td colSpan={9} className="py-3 px-3 text-[11px] font-semibold text-zinc-600">
                   {formatViaticoAmount(
                     liquidation.totalLiquidacion,
                     liquidation.monedaBase,
@@ -5221,17 +5421,17 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       {/* Receipt Lightbox Viewer */}
       {lightboxItem && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
+          className="fixed inset-0 z-50 bg-zinc-950/75 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
           onClick={() => {
             setReceiptZoom(1);
             setLightboxItem(null);
           }}
         >
           <div
-            className="bg-white rounded-t-3xl lg:rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-hidden flex flex-col pb-safe"
+            className="bg-white rounded-t-3xl lg:rounded-2xl border border-stone-200 shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-hidden flex flex-col pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 lg:px-5 py-3.5 bg-[#132B63] text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="px-4 lg:px-5 py-3.5 bg-[#141820] text-white flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="text-base lg:text-sm font-bold truncate">
                   {lightboxItem.item.proveedor} ·{' '}
@@ -5241,7 +5441,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     true
                   )}
                 </div>
-                <div className="text-xs lg:text-[11px] text-sky-200 truncate">
+                <div className="text-xs lg:text-[11px] text-teal-300 truncate">
                   Fecha: {lightboxItem.item.fechaDoc || '-'} · Doc:{' '}
                   {[lightboxItem.item.serieDoc, lightboxItem.item.noDoc]
                     .filter(Boolean)
@@ -5282,7 +5482,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 <a
                   href={lightboxItem.media.dataUrl}
                   download={lightboxItem.media.fileName || 'factura.jpg'}
-                  className="inline-flex items-center gap-1.5 min-h-[42px] lg:min-h-0 px-3 py-2 lg:py-1.5 text-xs lg:text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white rounded-xl lg:rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] lg:min-h-0 px-3 py-2 lg:py-1.5 text-xs lg:text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white rounded-xl lg:rounded-lg transition-colors whitespace-nowrap"
                   title="Descargar factura escaneada"
                 >
                   <Download className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
@@ -5294,7 +5494,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setReceiptZoom(1);
                     setLightboxItem(null);
                   }}
-                  className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-1.5 text-blue-200 hover:text-white hover:bg-white/10 rounded-xl lg:rounded-lg cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 inline-flex items-center justify-center p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl lg:rounded-lg cursor-pointer"
                   aria-label="Cerrar vista previa"
                 >
                   <X className="w-6 h-6 lg:w-5 lg:h-5" />
@@ -5302,25 +5502,25 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 bg-slate-900/5 overflow-auto flex items-center justify-center p-4 min-h-[340px] lg:min-h-[420px]">
+            <div className="flex-1 bg-zinc-950/5 overflow-auto flex items-center justify-center p-4 min-h-[340px] lg:min-h-[420px]">
               {lightboxItem.media.mimeType === 'application/pdf' ? (
                 <>
                   <iframe
                     src={lightboxItem.media.dataUrl}
                     title={lightboxItem.media.fileName}
-                    className="hidden lg:block w-full h-[70vh] rounded-lg border border-slate-200 bg-white"
+                    className="hidden lg:block w-full h-[70vh] rounded-lg border border-stone-200 bg-white"
                   />
                   <div className="lg:hidden flex flex-col items-center justify-center gap-3 p-6 text-center">
                     <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
                       <FileText className="w-8 h-8" />
                     </div>
-                    <div className="text-base font-bold text-slate-900 break-all">
+                    <div className="text-base font-bold text-zinc-900 break-all">
                       {lightboxItem.media.fileName}
                     </div>
                     <a
                       href={lightboxItem.media.dataUrl}
                       download={lightboxItem.media.fileName || 'factura.pdf'}
-                      className="inline-flex items-center gap-2 min-h-[50px] px-5 py-3 text-sm font-bold text-white bg-[#1E60A8] rounded-2xl"
+                      className="inline-flex items-center gap-2 min-h-[50px] px-5 py-3 text-sm font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-2xl"
                     >
                       <Download className="w-4 h-4" />
                       <span>Abrir / Descargar PDF</span>
@@ -5348,33 +5548,33 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         </div>
       )}
 
-      {/* Row-level Split Expense Modal ("Dividir gasto entre empleados") */}
+      {/* Row-level Split Expense Modal ("Dividir gasto entre Centros de Costo o Empleados") */}
       {splitModalItem && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
+          className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
           onClick={() => {
             setSplitModalItem(null);
             setSplitModalError(null);
           }}
         >
           <div
-            className="bg-white rounded-t-3xl lg:rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col pb-safe"
+            className="bg-white rounded-t-3xl lg:rounded-2xl border border-stone-200 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col pb-safe"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 bg-[#132B63] text-white flex items-center justify-between gap-3">
+            <div className="px-5 py-3.5 bg-[#141820] text-white flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-bold flex items-center gap-2 truncate">
-                  <Users className="w-4 h-4 text-sky-300 shrink-0" />
+                  <Layers className="w-4 h-4 text-teal-400 shrink-0" />
                   <span className="truncate">
                     Dividir Gasto · {splitModalItem.proveedor || 'Factura'}
                   </span>
                 </div>
-                <div className="text-[11px] text-sky-200 truncate mt-0.5">
+                <div className="text-[11px] text-zinc-300 truncate mt-0.5 tabular-nums">
                   Total:{' '}
                   {formatViaticoAmount(splitModalItem.valorReintegrar, baseCurrency, true)} · Doc:{' '}
                   {[splitModalItem.serieDoc, splitModalItem.noDoc].filter(Boolean).join('-') ||
                     'S/N'}{' '}
-                  · Mantiene al liquidador principal en Odoo
+                  · Selecciona centros de costo o empleados
                 </div>
               </div>
               <button
@@ -5384,65 +5584,72 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   setSplitModalError(null);
                 }}
                 aria-label="Cerrar división de gasto"
-                className="p-1.5 text-sky-200 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
+                className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Cantidad de personas *
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={2}
-                    max={30}
-                    step={1}
-                    value={splitModalCount}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      const parsed = Math.floor(Number(raw) || 0);
-                      setSplitModalCount(raw);
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitModalTargetMode('cecos');
+                      setSplitModalSearch('');
                       setSplitModalError(null);
-                      if (parsed >= 2 && splitModalNames.length > parsed) {
-                        setSplitModalNames((prev) => prev.slice(0, parsed));
-                      }
                     }}
-                    className="w-full px-3 py-1.5 text-sm font-mono font-bold text-[#132B63] rounded-lg border border-slate-300"
-                  />
+                    className={`px-3.5 py-2 cursor-pointer transition-colors ${
+                      splitModalTargetMode === 'cecos'
+                        ? 'bg-teal-700 text-white'
+                        : 'text-zinc-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    Centros de Costo ({allSplitCostCenters.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitModalTargetMode('employees');
+                      setSplitModalSearch('');
+                      setSplitModalError(null);
+                    }}
+                    className={`px-3.5 py-2 cursor-pointer transition-colors ${
+                      splitModalTargetMode === 'employees'
+                        ? 'bg-teal-700 text-white'
+                        : 'text-zinc-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    Empleados ({catalogs.employees.filter((e) => e.activo !== false).length})
+                  </button>
                 </div>
 
-                <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Buscar empleado Odoo ({splitModalNames.length}/
-                    {Math.max(2, Math.floor(Number(splitModalCount) || 2))})
-                  </label>
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={splitModalSearch}
-                      onChange={(e) => setSplitModalSearch(e.target.value)}
-                      placeholder="Nombre o centro de costo..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-slate-50 focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="sm:col-span-3 flex sm:justify-end">
+                <div className="flex items-center gap-4">
                   <div className="text-right">
-                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                    <div className="text-[10px] font-semibold uppercase text-zinc-500">
+                      Seleccionados
+                    </div>
+                    <div className="text-xs font-extrabold font-mono text-teal-800 tabular-nums">
+                      {splitModalTargetMode === 'cecos'
+                        ? `${splitModalCostCenterLabels.length} CECOs`
+                        : `${splitModalNames.length} pers.`}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] font-semibold uppercase text-zinc-500">
                       Monto aprox. c/u
                     </div>
-                    <div className="text-xs font-extrabold font-mono text-[#132B63]">
+                    <div className="text-xs font-extrabold font-mono text-zinc-900 tabular-nums">
                       {formatViaticoAmount(
                         roundMoney(
                           splitModalItem.valorReintegrar /
-                            Math.max(2, Math.floor(Number(splitModalCount) || 2))
+                            Math.max(
+                              2,
+                              splitModalTargetMode === 'cecos'
+                                ? splitModalCostCenterLabels.length
+                                : splitModalNames.length
+                            )
                         ),
                         baseCurrency,
                         true
@@ -5452,37 +5659,99 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                 </div>
               </div>
 
-              {(() => {
-                const targetMax = Math.max(
-                  2,
-                  Math.min(30, Math.floor(Number(splitModalCount) || 2))
-                );
-                const q = splitModalSearch.trim().toLowerCase();
-                const activeEmployees = catalogs.employees.filter((emp) => {
-                  if (emp.activo === false) return false;
-                  if (!q) return true;
-                  return (
-                    emp.nombreCompleto.toLowerCase().includes(q) ||
-                    (emp.centroCosto || '').toLowerCase().includes(q)
-                  );
-                });
-                const limitReached = splitModalNames.length >= targetMax;
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={splitModalSearch}
+                  onChange={(e) => setSplitModalSearch(e.target.value)}
+                  placeholder={
+                    splitModalTargetMode === 'cecos'
+                      ? 'Buscar centro de costo por código, nombre o cuenta analítica...'
+                      : 'Buscar empleado por nombre o centro de costo...'
+                  }
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-stone-300 bg-stone-50 focus:bg-white"
+                />
+              </div>
 
-                return (
-                  <div className="max-h-60 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                    {activeEmployees.map((emp) => {
+              {splitModalTargetMode === 'cecos' ? (
+                <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                  {allSplitCostCenters
+                    .filter((cc) => {
+                      const q = splitModalSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        cc.label.toLowerCase().includes(q) ||
+                        cc.codigo.toLowerCase().includes(q) ||
+                        cc.analyticDistribution.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((cc) => {
+                      const isChecked = splitModalCostCenterLabels.includes(cc.label);
+                      const isDisabled =
+                        !isChecked && splitModalCostCenterLabels.length >= 30;
+                      return (
+                        <label
+                          key={cc.key}
+                          className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                            isChecked
+                              ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                              : isDisabled
+                              ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                              : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={isDisabled}
+                            onChange={() => {
+                              setSplitModalError(null);
+                              setSplitModalCostCenterLabels((prev) =>
+                                prev.includes(cc.label)
+                                  ? prev.filter((x) => x !== cc.label)
+                                  : prev.length >= 30
+                                  ? prev
+                                  : [...prev, cc.label]
+                              );
+                            }}
+                            className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold truncate">{cc.label}</div>
+                            <div className="text-[10px] text-zinc-500 font-mono truncate">
+                              {cc.analyticDistribution || cc.codigo}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                </div>
+              ) : (
+                <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                  {catalogs.employees
+                    .filter((emp) => {
+                      if (emp.activo === false) return false;
+                      const q = splitModalSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        emp.nombreCompleto.toLowerCase().includes(q) ||
+                        (emp.centroCosto || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((emp) => {
                       const upperName = emp.nombreCompleto.trim().toUpperCase();
                       const isChecked = splitModalNames.includes(upperName);
-                      const isEmpDisabled = !isChecked && limitReached;
+                      const isEmpDisabled = !isChecked && splitModalNames.length >= 30;
                       return (
                         <label
                           key={emp.id}
                           className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
                             isChecked
-                              ? 'bg-[#1E60A8]/10 border-[#1E60A8]/50 text-[#132B63] cursor-pointer'
+                              ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
                               : isEmpDisabled
-                              ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
-                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                              ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                              : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
                           }`}
                         >
                           <input
@@ -5491,28 +5760,27 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             disabled={isEmpDisabled}
                             onChange={() => {
                               setSplitModalError(null);
-                              setSplitModalNames((prev) => {
-                                if (prev.includes(upperName)) {
-                                  return prev.filter((x) => x !== upperName);
-                                }
-                                if (prev.length >= targetMax) return prev;
-                                return [...prev, upperName];
-                              });
+                              setSplitModalNames((prev) =>
+                                prev.includes(upperName)
+                                  ? prev.filter((x) => x !== upperName)
+                                  : prev.length >= 30
+                                  ? prev
+                                  : [...prev, upperName]
+                              );
                             }}
-                            className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-[#1E60A8]"
+                            className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                            <div className="text-[10px] text-slate-500 truncate">
+                            <div className="text-[10px] text-zinc-500 truncate">
                               {emp.centroCosto || 'Sin CECO'}
                             </div>
                           </div>
                         </label>
                       );
                     })}
-                  </div>
-                );
-              })()}
+                </div>
+              )}
 
               {splitModalError && (
                 <div className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center gap-2">
@@ -5522,19 +5790,21 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-3.5 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
               <div>
-                {(splitModalItem.splitByEmployeesCount || 0) >= 2 &&
-                  Array.isArray(splitModalItem.splitEmployeeNames) &&
-                  splitModalItem.splitEmployeeNames.length >= 2 && (
-                    <button
-                      type="button"
-                      onClick={handleClearRowSplitModal}
-                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer"
-                    >
-                      Quitar división
-                    </button>
-                  )}
+                {((Array.isArray(splitModalItem.odooSplitCostCenters) &&
+                  splitModalItem.odooSplitCostCenters.length >= 2) ||
+                  ((splitModalItem.splitByEmployeesCount || 0) >= 2 &&
+                    Array.isArray(splitModalItem.splitEmployeeNames) &&
+                    splitModalItem.splitEmployeeNames.length >= 2)) && (
+                  <button
+                    type="button"
+                    onClick={handleClearRowSplitModal}
+                    className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer"
+                  >
+                    Quitar división
+                  </button>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -5543,14 +5813,14 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     setSplitModalItem(null);
                     setSplitModalError(null);
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-white border border-stone-300 rounded-lg cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveRowSplitModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar división</span>
@@ -5577,19 +5847,37 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
   const [metrics, setMetrics] = useState({
     scrollWidth: 0,
     clientWidth: 0,
-    scrollLeft: 0,
+    atStart: true,
+    atEnd: true,
   });
+
+  const computeMetrics = (bodyEl: HTMLDivElement) => {
+    const sw = bodyEl.scrollWidth;
+    const cw = bodyEl.clientWidth;
+    const maxScroll = Math.max(0, sw - cw);
+    const sl = bodyEl.scrollLeft;
+    return {
+      scrollWidth: sw,
+      clientWidth: cw,
+      atStart: sl <= 1,
+      atEnd: sl >= maxScroll - 1,
+    };
+  };
 
   useEffect(() => {
     const bodyEl = bodyRef.current;
     if (!bodyEl) return;
 
     const updateMetrics = () => {
-      setMetrics({
-        scrollWidth: bodyEl.scrollWidth,
-        clientWidth: bodyEl.clientWidth,
-        scrollLeft: bodyEl.scrollLeft,
-      });
+      const next = computeMetrics(bodyEl);
+      setMetrics((prev) =>
+        prev.scrollWidth === next.scrollWidth &&
+        prev.clientWidth === next.clientWidth &&
+        prev.atStart === next.atStart &&
+        prev.atEnd === next.atEnd
+          ? prev
+          : next
+      );
     };
 
     updateMetrics();
@@ -5605,22 +5893,24 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
       ro.disconnect();
       window.removeEventListener('resize', updateMetrics);
     };
-  }, [children]);
+  }, []);
 
   const hasOverflow = metrics.scrollWidth > metrics.clientWidth + 2;
-  const maxBodyScroll = Math.max(0, metrics.scrollWidth - metrics.clientWidth);
 
   const handleBodyScroll = () => {
     const bodyEl = bodyRef.current;
     const topEl = topBarRef.current;
     if (!bodyEl) return;
 
-    setMetrics((prev) => ({
-      ...prev,
-      scrollLeft: bodyEl.scrollLeft,
-      scrollWidth: bodyEl.scrollWidth,
-      clientWidth: bodyEl.clientWidth,
-    }));
+    const next = computeMetrics(bodyEl);
+    setMetrics((prev) =>
+      prev.scrollWidth === next.scrollWidth &&
+      prev.clientWidth === next.clientWidth &&
+      prev.atStart === next.atStart &&
+      prev.atEnd === next.atEnd
+        ? prev
+        : next
+    );
 
     if (syncingSourceRef.current === 'top') {
       syncingSourceRef.current = null;
@@ -5654,7 +5944,15 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
     const bodyMax = Math.max(1, bodyEl.scrollWidth - bodyEl.clientWidth);
     syncingSourceRef.current = 'top';
     bodyEl.scrollLeft = (topEl.scrollLeft / topMax) * bodyMax;
-    setMetrics((prev) => ({ ...prev, scrollLeft: bodyEl.scrollLeft }));
+    const next = computeMetrics(bodyEl);
+    setMetrics((prev) =>
+      prev.scrollWidth === next.scrollWidth &&
+      prev.clientWidth === next.clientWidth &&
+      prev.atStart === next.atStart &&
+      prev.atEnd === next.atEnd
+        ? prev
+        : next
+    );
     requestAnimationFrame(() => {
       if (syncingSourceRef.current === 'top') {
         syncingSourceRef.current = null;
@@ -5671,13 +5969,13 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
   return (
     <div>
       {hasOverflow && (
-        <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200 px-3 py-1.5 flex items-center gap-2">
+        <div className="sticky top-0 z-20 bg-stone-50/95 backdrop-blur-xs border-b border-stone-200 px-3 py-1.5 flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollByStep(-360)}
-            disabled={metrics.scrollLeft <= 1}
+            disabled={metrics.atStart}
             title="Desplazar tabla hacia la izquierda"
-            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 disabled:opacity-40 border border-slate-300 rounded-lg cursor-pointer shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 disabled:opacity-40 border border-stone-300 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Izq.</span>
@@ -5687,7 +5985,7 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
             ref={topBarRef}
             onScroll={handleTopScroll}
             aria-label="Barra superior de desplazamiento horizontal"
-            className="flex-1 overflow-x-auto overflow-y-hidden h-4 rounded bg-slate-200/70 touch-scroll-x [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/90 [&::-webkit-scrollbar-track]:bg-slate-200/80"
+            className="flex-1 overflow-x-auto overflow-y-hidden h-4 rounded bg-stone-200/70 touch-scroll-x [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-stone-400/90 [&::-webkit-scrollbar-track]:bg-stone-200/80"
           >
             <div style={{ width: `${Math.max(metrics.scrollWidth, 1)}px`, height: '1px' }} />
           </div>
@@ -5695,9 +5993,9 @@ const SyncedHorizontalTableScroll: React.FC<SyncedHorizontalTableScrollProps> = 
           <button
             type="button"
             onClick={() => scrollByStep(360)}
-            disabled={metrics.scrollLeft >= maxBodyScroll - 1}
+            disabled={metrics.atEnd}
             title="Desplazar tabla hacia la derecha"
-            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-[#132B63] bg-white hover:bg-sky-50 disabled:opacity-40 border border-slate-300 rounded-lg cursor-pointer shrink-0"
+            className="inline-flex items-center gap-0.5 px-2 py-1 text-[11px] font-bold text-zinc-800 bg-white hover:bg-teal-50 disabled:opacity-40 border border-stone-300 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Der.</span>
             <ChevronRight className="w-3.5 h-3.5" />

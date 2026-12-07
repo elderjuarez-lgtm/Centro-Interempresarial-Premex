@@ -863,7 +863,7 @@ export async function exportViaticosOdooExcel(
   batchLabel = 'Consolidado'
 ): Promise<string> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Suite Corporativa Premex · Contabilidad';
+  wb.creator = 'Premex 360 · Contabilidad';
   wb.created = new Date();
 
   const headerStyle = (row: ExcelJS.Row) => {
@@ -1667,7 +1667,7 @@ export async function exportViaticosContabilidadPdf(
   // Page numbers
   const pages = pdfDoc.getPages();
   pages.forEach((p, idx) => {
-    p.drawText('Suite Corporativa Premex · Contabilidad de Viaticos · Preparado para Odoo', {
+    p.drawText('Premex 360 · Contabilidad de Viaticos · Preparado para Odoo', {
       x: marginX,
       y: 18,
       size: 7,

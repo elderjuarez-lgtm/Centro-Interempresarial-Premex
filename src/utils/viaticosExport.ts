@@ -48,7 +48,7 @@ export async function generateViaticosExcelBytes(
 ): Promise<{ bytes: Uint8Array; filename: string }> {
   const resolvedCostCenter = String(costCenter ?? liquidation.centroCosto ?? '').trim();
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Suite Corporativa Premex';
+  wb.creator = 'Premex 360';
   wb.created = new Date();
 
   const ws = wb.addWorksheet('Liquidación de Viáticos', {
@@ -1627,7 +1627,7 @@ export async function generateViaticosPlanillaPdfBytes(
   const allPages = pdfDoc.getPages();
   allPages.forEach((p, idx) => {
     const leftFooter = toAsciiSafe(
-      `Suite Corporativa Premex · Planilla Imprimible de Viaticos · ${liquidation.empresa}`
+      `Premex 360 · Planilla Imprimible de Viaticos · ${liquidation.empresa}`
     );
     const rightFooter = `Pagina ${idx + 1} de ${allPages.length}`;
     p.drawText(leftFooter, {
@@ -1719,7 +1719,7 @@ export function buildViaticosEmailDraft(
     `• Cantidad de comprobantes: ${liquidation.items.length}`,
     `• TOTAL LIQUIDACIÓN A REINTEGRAR: ${totalFormatted}`,
     '',
-    'Se adjuntan a este correo los archivos oficiales descargados desde la Suite Premex:',
+    'Se adjuntan a este correo los archivos oficiales descargados desde Premex 360:',
     '1. Archivo Excel (.xlsx) diligenciado con el formato oficial Premex y detalle de impuestos.',
     '2. Planilla imprimible en PDF (.pdf) y/o PDF compilado con todas las imágenes y facturas adjuntas.',
     '',

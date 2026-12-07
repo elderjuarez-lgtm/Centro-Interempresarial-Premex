@@ -15,6 +15,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import { ModuleCompanyEntry, StandaloneCompanyDbModuleId } from '../types';
@@ -269,12 +273,16 @@ export const saveModuleCompanyDirectoryToCloud = async (
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(
-        `Firestore (${path}): ${
-          errBody?.error?.message || `Error HTTP ${res.status}`
-        }`
-      );
+      const rawMsg = `Firestore (${path}): ${
+        errBody?.error?.message || `Error HTTP ${res.status}`
+      }`;
+      if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+        markFirestoreQuotaExceeded();
+        throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+      }
+      throw new Error(rawMsg);
     }
+    clearFirestoreQuotaCooldown();
     return { updatedAtIso: new Date().toISOString() };
   };
 

@@ -545,20 +545,20 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
   return (
     <div className="space-y-4">
       {/* Header + Global Journal & Expense Type Defaults */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-4">
+      <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#1E60A8] flex items-center gap-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-teal-700 flex items-center gap-1.5">
               <Database className="w-3.5 h-3.5" />
               <span>Bases de Datos Maestras Odoo · Plantilla GT S-44</span>
             </div>
-            <h3 className="text-base font-bold text-slate-900 mt-0.5">
+            <h3 className="text-base font-bold text-zinc-900 mt-0.5">
               Catálogos vinculados a Usuarios, Permisos y Documentos
             </h3>
             {catalogs.updatedByName && (
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-zinc-500 mt-0.5">
                 Última edición por{' '}
-                <strong className="text-slate-700">{catalogs.updatedByName}</strong> (
+                <strong className="text-zinc-700">{catalogs.updatedByName}</strong> (
                 {catalogs.updatedByEmail})
               </p>
             )}
@@ -569,7 +569,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
               <button
                 type="button"
                 onClick={handleRestoreDefaults}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-stone-50 hover:bg-stone-100 border border-stone-300 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Restaurar Base GT S-44</span>
@@ -586,7 +586,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     setIsAdding(true);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
               >
                 {isAdding ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                 <span>{isAdding ? 'Cerrar Formulario' : 'Agregar Registro'}</span>
@@ -596,9 +596,9 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
         </div>
 
         {/* Global Odoo Sheet 1 defaults */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-3 border-t border-stone-100">
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
               Diario por Defecto (Journal)
             </label>
             <input
@@ -612,12 +612,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 })
               }
               placeholder="PROV. CAJAS CHICAS"
-              className="w-full min-h-[40px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs font-semibold rounded-xl border border-slate-300 bg-white disabled:bg-slate-50"
+              className="w-full min-h-[40px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs font-semibold rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700 disabled:bg-stone-50"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">
               Tipo Gasto por Defecto (expense_type)
             </label>
             <select
@@ -629,7 +629,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   defaultExpenseType: e.target.value as OdooExpenseType,
                 })
               }
-              className="w-full min-h-[40px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs font-semibold rounded-xl border border-slate-300 bg-white disabled:bg-slate-50"
+              className="w-full min-h-[40px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs font-semibold rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700 disabled:bg-stone-50"
             >
               <option value="Gasto">Gasto</option>
               <option value="Tarjeta">Tarjeta</option>
@@ -638,20 +638,20 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           <div className="flex items-end">
             <div className="relative w-full">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar en el catálogo activo..."
-                className="w-full min-h-[40px] lg:min-h-0 pl-8 pr-8 py-1.5 text-sm lg:text-xs rounded-xl border border-slate-300 bg-slate-50 focus:bg-white"
+                className="w-full min-h-[40px] lg:min-h-0 pl-8 pr-8 py-1.5 text-sm lg:text-xs rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Limpiar búsqueda"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -660,7 +660,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           </div>
         </div>
 
-        {/* 5 Catalog Navigation Tabs */}
+        {/* 6 Catalog Navigation Tabs */}
         <div className="flex flex-wrap gap-1.5 pt-1">
           {[
             {
@@ -705,13 +705,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   setIsAdding(false);
                   setEditingId(null);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#132B63] text-white border-[#132B63]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-[#141820] text-white border-[#141820]'
+                    : 'bg-stone-50 text-zinc-700 border-stone-200 hover:bg-stone-100'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-teal-300' : 'text-zinc-500'}`} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -721,15 +721,15 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
       {/* Add / Edit Inline Form */}
       {isAdding && permissions.canOperate && (
-        <section className="bg-white rounded-2xl border-2 border-[#1E60A8]/30 p-4 sm:p-5">
+        <section className="bg-white rounded-2xl border-2 border-teal-700/30 p-4 sm:p-5">
           {section === 'employees' && (
             <form onSubmit={handleSaveEmployee} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId ? 'Editar Empleado Odoo y Vínculo' : 'Nuevo Empleado Odoo ↔ Permiso y Centro de Costo'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Nombre Empleado Odoo (MAYÚSCULAS) *
                   </label>
                   <input
@@ -738,11 +738,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={empNombre}
                     onChange={(e) => setEmpNombre(e.target.value)}
                     placeholder="ELDER YOVANI JUAREZ HERNANDEZ"
-                    className="w-full px-3 py-2 text-xs uppercase font-semibold rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs uppercase font-semibold rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Correo Usuario / Permiso
                   </label>
                   <input
@@ -751,7 +751,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={empEmail}
                     onChange={(e) => setEmpEmail(e.target.value)}
                     placeholder="correo@premexcorp.com"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                   <datalist id="odoo-cat-permission-emails">
                     {permissionRecords.map((p) => (
@@ -762,7 +762,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Centro de Costo
                   </label>
                   <input
@@ -780,7 +780,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                       if (match) setEmpAnalytic(match.analyticDistribution);
                     }}
                     placeholder="GT10000601 CONTABILIDAD"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                   <datalist id="odoo-cat-cc-options">
                     {catalogs.costCenters
@@ -793,7 +793,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     C.C. Interno Odoo (JSON)
                   </label>
                   <input
@@ -801,18 +801,18 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={empAnalytic}
                     onChange={(e) => setEmpAnalytic(e.target.value)}
                     placeholder='{"520": 100.0}'
-                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {onUpsertPermissionRecord ? (
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={syncToPermOnSave}
                       onChange={(e) => setSyncToPermOnSave(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-[#1E60A8]"
+                      className="w-4 h-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600"
                     />
                     <span>Sincronizar automáticamente en Permisos del usuario</span>
                   </label>
@@ -823,13 +823,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   <button
                     type="button"
                     onClick={resetForms}
-                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>Guardar Empleado</span>
@@ -841,12 +841,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           {section === 'costCenters' && (
             <form onSubmit={handleSaveCostCenter} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId ? 'Editar Centro de Costo' : 'Nuevo Centro de Costo + ID Interno Odoo'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Código *
                   </label>
                   <input
@@ -855,11 +855,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={ccCodigo}
                     onChange={(e) => setCcCodigo(e.target.value)}
                     placeholder="GT10000601"
-                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Cuenta Analítica Completa *
                   </label>
                   <input
@@ -868,11 +868,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={ccCuentaAnalitica}
                     onChange={(e) => setCcCuentaAnalitica(e.target.value)}
                     placeholder="GT10000601 CONTABILIDAD"
-                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     ID Interno Odoo o JSON *
                   </label>
                   <input
@@ -881,7 +881,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={ccOdooId}
                     onChange={(e) => setCcOdooId(e.target.value)}
                     placeholder='520 o {"520": 100.0}'
-                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
               </div>
@@ -889,13 +889,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 <button
                   type="button"
                   onClick={resetForms}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Centro de Costo</span>
@@ -906,12 +906,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           {section === 'expenseCodes' && (
             <form onSubmit={handleSaveExpenseCode} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId ? 'Editar Código de Gasto' : 'Nuevo Código de Gasto Odoo (product_id)'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Código *
                   </label>
                   <input
@@ -920,11 +920,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={expCodigo}
                     onChange={(e) => setExpCodigo(e.target.value)}
                     placeholder="720107"
-                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Nombre / Descripción *
                   </label>
                   <input
@@ -933,17 +933,17 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={expNombre}
                     onChange={(e) => setExpNombre(e.target.value)}
                     placeholder="LICENCIAS-TRAMITES"
-                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Categoría Viáticos Vinculada
                   </label>
                   <select
                     value={expCat}
                     onChange={(e) => setExpCat(e.target.value as ViaticoCategory | '')}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   >
                     <option value="">Sin categoría fija</option>
                     {VIATICO_CATEGORIES.map((cat) => (
@@ -958,13 +958,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 <button
                   type="button"
                   onClick={resetForms}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Código</span>
@@ -975,12 +975,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           {section === 'docTypes' && (
             <form onSubmit={handleSaveDocType} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId ? 'Editar Tipo Documento' : 'Nuevo Tipo de Documento Odoo'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Código *
                   </label>
                   <input
@@ -989,11 +989,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={docCodigo}
                     onChange={(e) => setDocCodigo(e.target.value)}
                     placeholder="FACT"
-                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Nombre *
                   </label>
                   <input
@@ -1002,11 +1002,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={docNombre}
                     onChange={(e) => setDocNombre(e.target.value)}
                     placeholder="Factura Electrónica"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Etiqueta Odoo (Opcional)
                   </label>
                   <input
@@ -1014,7 +1014,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={docLabel}
                     onChange={(e) => setDocLabel(e.target.value)}
                     placeholder="FACT - Factura Electrónica"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
               </div>
@@ -1022,13 +1022,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 <button
                   type="button"
                   onClick={resetForms}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Tipo</span>
@@ -1039,12 +1039,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           {section === 'taxIndicators' && (
             <form onSubmit={handleSaveTaxIndicator} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId ? 'Editar Indicador de Impuesto' : 'Nuevo Indicador de Impuesto Odoo (tax_ids)'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Código *
                   </label>
                   <input
@@ -1053,11 +1053,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={taxCodigo}
                     onChange={(e) => setTaxCodigo(e.target.value)}
                     placeholder="XA"
-                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Nombre Impuesto Odoo *
                   </label>
                   <input
@@ -1066,11 +1066,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={taxNombre}
                     onChange={(e) => setTaxNombre(e.target.value)}
                     placeholder="XA - Iva CR Fiscal Compras Gravadas Locales 12%"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Etiqueta Factura
                   </label>
                   <input
@@ -1078,11 +1078,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={taxEtiqueta}
                     onChange={(e) => setTaxEtiqueta(e.target.value)}
                     placeholder="IVA 12%"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Validez Fiscal
                   </label>
                   <input
@@ -1090,11 +1090,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={taxValidez}
                     onChange={(e) => setTaxValidez(e.target.value)}
                     placeholder="Guatemala"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     % Tasa
                   </label>
                   <input
@@ -1102,7 +1102,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     step="0.01"
                     value={taxPorcentaje}
                     onChange={(e) => setTaxPorcentaje(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono tabular-nums rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
               </div>
@@ -1110,13 +1110,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 <button
                   type="button"
                   onClick={resetForms}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Impuesto</span>
@@ -1127,14 +1127,14 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
 
           {section === 'expenseDistributions' && (
             <form onSubmit={handleSaveDistribution} className="space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#132B63]">
+              <div className="text-xs font-bold uppercase tracking-wider text-teal-900">
                 {editingId
                   ? 'Editar Opción de Distribución de Gasto'
                   : 'Nueva Opción de Distribución / Impuesto Interno (IDP, Intecap, Propina, Varios Cecos...)'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Código *
                   </label>
                   <input
@@ -1143,11 +1143,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={distCodigo}
                     onChange={(e) => setDistCodigo(e.target.value)}
                     placeholder="IDP"
-                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Nombre en Desplegable *
                   </label>
                   <input
@@ -1156,11 +1156,11 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     value={distNombre}
                     onChange={(e) => setDistNombre(e.target.value)}
                     placeholder="IDP / Intecap / Propina"
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300"
+                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Comportamiento
                   </label>
                   <select
@@ -1168,14 +1168,14 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                     onChange={(e) =>
                       setDistMode(e.target.value as OdooDistributionMode)
                     }
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                   >
                     <option value="extra_charge">Impuesto / Cargo Adicional (Línea aparte)</option>
                     <option value="multi_ceco">Dividir entre Varios Cecos</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Tipo (Bien = XB / Servicio = XO)
                   </label>
                   <select
@@ -1188,21 +1188,21 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         resolveDistributionTaxIndicator(nextNat, catalogs)
                       );
                     }}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white disabled:bg-slate-50"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700 disabled:bg-stone-50"
                   >
                     <option value="servicio">Servicio (Indicador XO)</option>
                     <option value="bien">Bien (Indicador XB)</option>
                   </select>
                 </div>
                 <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                     Cuenta / Código de Gasto Odoo Vinculado
                   </label>
                   <select
                     disabled={distMode === 'multi_ceco'}
                     value={distExpenseCode}
                     onChange={(e) => setDistExpenseCode(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white disabled:bg-slate-50"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700 disabled:bg-stone-50"
                   >
                     <option value="">
                       {distMode === 'multi_ceco'
@@ -1220,7 +1220,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 </div>
                 {distMode === 'extra_charge' && (
                   <div className="sm:col-span-2 lg:col-span-6">
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                       Indicador de Impuesto Asignado (XO servicio / XB bien)
                     </label>
                     <select
@@ -1229,7 +1229,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         resolveDistributionTaxIndicator(distNaturaleza, catalogs)
                       }
                       onChange={(e) => setDistTaxIndicator(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/20 focus:border-teal-700"
                     >
                       {catalogs.taxIndicators
                         .filter((t) => t.activo !== false)
@@ -1246,13 +1246,13 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                 <button
                   type="button"
                   onClick={resetForms}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Guardar Opción de Distribución</span>
@@ -1264,12 +1264,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
       )}
 
       {/* Active Catalog Table */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
+      <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
         <div className="overflow-x-auto">
           {section === 'employees' && (
             <table className="w-full text-left border-collapse text-xs min-w-[960px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Empleado Odoo (employee_id)</th>
                   <th className="py-3 px-3">Correo / Permiso</th>
                   <th className="py-3 px-3">Centro de Costo</th>
@@ -1281,7 +1281,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredEmployees.map((emp) => {
                   const perm = emp.email
                     ? permissionByEmailMap.get(normalizeEmail(emp.email))
@@ -1289,12 +1289,12 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   return (
                     <tr
                       key={emp.id}
-                      className={emp.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                      className={emp.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                     >
-                      <td className="py-2.5 px-4 font-bold text-slate-900">
+                      <td className="py-2.5 px-4 font-bold text-zinc-900">
                         {emp.nombreCompleto}
                         {emp.empresa && (
-                          <div className="text-[10px] font-normal text-slate-500">
+                          <div className="text-[10px] font-normal text-zinc-500">
                             {emp.empresa}
                           </div>
                         )}
@@ -1302,22 +1302,22 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                       <td className="py-2.5 px-3">
                         {emp.email ? (
                           <div>
-                            <div className="font-mono text-slate-700">{emp.email}</div>
-                            <div className="text-[10px] text-slate-500">
+                            <div className="font-mono text-zinc-700">{emp.email}</div>
+                            <div className="text-[10px] text-zinc-500">
                               {perm ? `Permiso: ${perm.role}` : 'Sin ficha en Permisos'}
                             </div>
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic">Sin correo vinculado</span>
+                          <span className="text-zinc-400 italic">Sin correo vinculado</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 font-semibold text-[#132B63]">
+                      <td className="py-2.5 px-3 font-semibold text-zinc-900">
                         {emp.centroCosto || <span className="text-amber-700 italic">Sin asignar</span>}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-[#1E60A8]">
+                      <td className="py-2.5 px-3 font-mono text-teal-700">
                         {emp.analyticDistribution || '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                      <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                         {emp.updatedByName || emp.updatedByEmail || 'Base GT S-44'}
                       </td>
                       <td className="py-2.5 px-3 text-center">
@@ -1326,7 +1326,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           disabled={!permissions.canOperate}
                           onClick={() => toggleActive('employees', emp.id)}
                           className={`text-[11px] font-bold cursor-pointer ${
-                            emp.activo ? 'text-emerald-700' : 'text-slate-400'
+                            emp.activo ? 'text-emerald-700' : 'text-zinc-400'
                           }`}
                         >
                           {emp.activo ? 'Activo' : 'Inactivo'}
@@ -1340,7 +1340,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                                 type="button"
                                 onClick={() => void handleSyncSingleEmployeePermission(emp)}
                                 title="Vincular empleado y centro de costo en Ajustes → Permisos"
-                                className="px-2 py-1 text-[11px] font-semibold text-[#1E60A8] hover:bg-sky-50 rounded-lg cursor-pointer inline-flex items-center gap-1"
+                                className="px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                               >
                                 <Link2 className="w-3 h-3" />
                                 <span>Permiso</span>
@@ -1349,7 +1349,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             <button
                               type="button"
                               onClick={() => startEditEmployee(emp)}
-                              className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                              className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer whitespace-nowrap"
                             >
                               Editar
                             </button>
@@ -1357,7 +1357,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                               type="button"
                               onClick={() => deleteEntry('employees', emp.id)}
                               title="Eliminar empleado"
-                              className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                              className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1374,7 +1374,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           {section === 'costCenters' && (
             <table className="w-full text-left border-collapse text-xs min-w-[780px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Código</th>
                   <th className="py-3 px-3">Cuenta Analítica</th>
                   <th className="py-3 px-3">ID Interno</th>
@@ -1384,17 +1384,17 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   {permissions.canOperate && <th className="py-3 px-4 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredCostCenters.map((cc) => (
                   <tr
                     key={cc.id}
-                    className={cc.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                    className={cc.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                   >
-                    <td className="py-2.5 px-4 font-mono font-bold text-[#132B63]">{cc.codigo}</td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">{cc.cuentaAnalitica}</td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700">{cc.odooAnalyticId}</td>
-                    <td className="py-2.5 px-3 font-mono text-[#1E60A8]">{cc.analyticDistribution}</td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                    <td className="py-2.5 px-4 font-mono font-bold text-teal-900">{cc.codigo}</td>
+                    <td className="py-2.5 px-3 font-semibold text-zinc-900">{cc.cuentaAnalitica}</td>
+                    <td className="py-2.5 px-3 font-mono text-zinc-700">{cc.odooAnalyticId}</td>
+                    <td className="py-2.5 px-3 font-mono text-teal-700">{cc.analyticDistribution}</td>
+                    <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                       {cc.updatedByName || cc.updatedByEmail || 'Base GT S-44'}
                     </td>
                     <td className="py-2.5 px-3 text-center">
@@ -1403,7 +1403,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         disabled={!permissions.canOperate}
                         onClick={() => toggleActive('costCenters', cc.id)}
                         className={`text-[11px] font-bold cursor-pointer ${
-                          cc.activo ? 'text-emerald-700' : 'text-slate-400'
+                          cc.activo ? 'text-emerald-700' : 'text-zinc-400'
                         }`}
                       >
                         {cc.activo ? 'Activo' : 'Inactivo'}
@@ -1420,7 +1420,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             setCcCuentaAnalitica(cc.cuentaAnalitica);
                             setCcOdooId(cc.analyticDistribution || cc.odooAnalyticId);
                           }}
-                          className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer mr-1"
+                          className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer mr-1 whitespace-nowrap"
                         >
                           Editar
                         </button>
@@ -1428,7 +1428,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           type="button"
                           onClick={() => deleteEntry('costCenters', cc.id)}
                           title="Eliminar"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                          className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1443,7 +1443,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           {section === 'expenseCodes' && (
             <table className="w-full text-left border-collapse text-xs min-w-[780px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Código</th>
                   <th className="py-3 px-3">Etiqueta Odoo (product_id)</th>
                   <th className="py-3 px-3">Categoría Vinculada</th>
@@ -1452,18 +1452,18 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   {permissions.canOperate && <th className="py-3 px-4 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredExpenseCodes.map((exp) => (
                   <tr
                     key={exp.id}
-                    className={exp.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                    className={exp.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                   >
-                    <td className="py-2.5 px-4 font-mono font-bold text-[#132B63]">{exp.codigo}</td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">{exp.labelOdoo}</td>
-                    <td className="py-2.5 px-3 text-slate-600">
+                    <td className="py-2.5 px-4 font-mono font-bold text-teal-900">{exp.codigo}</td>
+                    <td className="py-2.5 px-3 font-semibold text-zinc-900">{exp.labelOdoo}</td>
+                    <td className="py-2.5 px-3 text-zinc-600">
                       {exp.categoriaVinculada || 'General'}
                     </td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                    <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                       {exp.updatedByName || exp.updatedByEmail || 'Base GT S-44'}
                     </td>
                     <td className="py-2.5 px-3 text-center">
@@ -1472,7 +1472,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         disabled={!permissions.canOperate}
                         onClick={() => toggleActive('expenseCodes', exp.id)}
                         className={`text-[11px] font-bold cursor-pointer ${
-                          exp.activo ? 'text-emerald-700' : 'text-slate-400'
+                          exp.activo ? 'text-emerald-700' : 'text-zinc-400'
                         }`}
                       >
                         {exp.activo ? 'Activo' : 'Inactivo'}
@@ -1489,7 +1489,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             setExpNombre(exp.nombre);
                             setExpCat(exp.categoriaVinculada || '');
                           }}
-                          className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer mr-1"
+                          className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer mr-1 whitespace-nowrap"
                         >
                           Editar
                         </button>
@@ -1497,7 +1497,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           type="button"
                           onClick={() => deleteEntry('expenseCodes', exp.id)}
                           title="Eliminar"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                          className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1512,7 +1512,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           {section === 'docTypes' && (
             <table className="w-full text-left border-collapse text-xs min-w-[720px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Código</th>
                   <th className="py-3 px-3">Nombre</th>
                   <th className="py-3 px-3">l10n_gt_edi_doc_type</th>
@@ -1521,16 +1521,16 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   {permissions.canOperate && <th className="py-3 px-4 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredDocTypes.map((doc) => (
                   <tr
                     key={doc.id}
-                    className={doc.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                    className={doc.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                   >
-                    <td className="py-2.5 px-4 font-mono font-bold text-[#132B63]">{doc.codigo}</td>
-                    <td className="py-2.5 px-3 text-slate-800">{doc.nombre}</td>
-                    <td className="py-2.5 px-3 font-semibold text-[#1E60A8]">{doc.labelOdoo}</td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                    <td className="py-2.5 px-4 font-mono font-bold text-teal-900">{doc.codigo}</td>
+                    <td className="py-2.5 px-3 text-zinc-800">{doc.nombre}</td>
+                    <td className="py-2.5 px-3 font-semibold text-teal-700">{doc.labelOdoo}</td>
+                    <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                       {doc.updatedByName || doc.updatedByEmail || 'Base GT S-44'}
                     </td>
                     <td className="py-2.5 px-3 text-center">
@@ -1539,7 +1539,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         disabled={!permissions.canOperate}
                         onClick={() => toggleActive('docTypes', doc.id)}
                         className={`text-[11px] font-bold cursor-pointer ${
-                          doc.activo ? 'text-emerald-700' : 'text-slate-400'
+                          doc.activo ? 'text-emerald-700' : 'text-zinc-400'
                         }`}
                       >
                         {doc.activo ? 'Activo' : 'Inactivo'}
@@ -1556,7 +1556,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             setDocNombre(doc.nombre);
                             setDocLabel(doc.labelOdoo);
                           }}
-                          className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer mr-1"
+                          className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer mr-1 whitespace-nowrap"
                         >
                           Editar
                         </button>
@@ -1564,7 +1564,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           type="button"
                           onClick={() => deleteEntry('docTypes', doc.id)}
                           title="Eliminar"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                          className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1579,7 +1579,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           {section === 'taxIndicators' && (
             <table className="w-full text-left border-collapse text-xs min-w-[780px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Código</th>
                   <th className="py-3 px-3">Nombre Impuesto Odoo (tax_ids)</th>
                   <th className="py-3 px-3">Etiqueta</th>
@@ -1589,17 +1589,17 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   {permissions.canOperate && <th className="py-3 px-4 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredTaxIndicators.map((tax) => (
                   <tr
                     key={tax.id}
-                    className={tax.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                    className={tax.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                   >
-                    <td className="py-2.5 px-4 font-mono font-bold text-[#132B63]">{tax.codigo}</td>
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">{tax.nombreImpuesto}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{tax.etiquetaFactura}</td>
+                    <td className="py-2.5 px-4 font-mono font-bold text-teal-900">{tax.codigo}</td>
+                    <td className="py-2.5 px-3 font-semibold text-zinc-900">{tax.nombreImpuesto}</td>
+                    <td className="py-2.5 px-3 text-zinc-700">{tax.etiquetaFactura}</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">{tax.porcentaje}%</td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                    <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                       {tax.updatedByName || tax.updatedByEmail || 'Base GT S-44'}
                     </td>
                     <td className="py-2.5 px-3 text-center">
@@ -1608,7 +1608,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         disabled={!permissions.canOperate}
                         onClick={() => toggleActive('taxIndicators', tax.id)}
                         className={`text-[11px] font-bold cursor-pointer ${
-                          tax.activo ? 'text-emerald-700' : 'text-slate-400'
+                          tax.activo ? 'text-emerald-700' : 'text-zinc-400'
                         }`}
                       >
                         {tax.activo ? 'Activo' : 'Inactivo'}
@@ -1628,7 +1628,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             setTaxTipo(tax.tipoImpuesto);
                             setTaxPorcentaje(String(tax.porcentaje));
                           }}
-                          className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer mr-1"
+                          className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer mr-1 whitespace-nowrap"
                         >
                           Editar
                         </button>
@@ -1636,7 +1636,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           type="button"
                           onClick={() => deleteEntry('taxIndicators', tax.id)}
                           title="Eliminar"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                          className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1651,7 +1651,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
           {section === 'expenseDistributions' && (
             <table className="w-full text-left border-collapse text-xs min-w-[920px]">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4">Código</th>
                   <th className="py-3 px-3">Opción (Desplegable)</th>
                   <th className="py-3 px-3">Modo</th>
@@ -1663,21 +1663,21 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                   {permissions.canOperate && <th className="py-3 px-4 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredDistributions.map((dist) => (
                   <tr
                     key={dist.id}
-                    className={dist.activo ? 'hover:bg-slate-50/80' : 'bg-slate-50 opacity-60'}
+                    className={dist.activo ? 'hover:bg-stone-50/80' : 'bg-stone-50 opacity-60'}
                   >
-                    <td className="py-2.5 px-4 font-mono font-bold text-[#132B63]">
+                    <td className="py-2.5 px-4 font-mono font-bold text-teal-900">
                       {dist.codigo}
                     </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">{dist.nombre}</td>
+                    <td className="py-2.5 px-3 font-bold text-zinc-900">{dist.nombre}</td>
                     <td className="py-2.5 px-3">
                       <span
-                        className={`inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                        className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           dist.mode === 'multi_ceco'
-                            ? 'bg-sky-50 text-[#1E60A8] border border-sky-200'
+                            ? 'bg-teal-50 text-teal-800 border border-teal-200'
                             : 'bg-amber-50 text-amber-900 border border-amber-200'
                         }`}
                       >
@@ -1686,19 +1686,19 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           : 'Cargo / Impuesto Adicional'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-700 font-semibold">
+                    <td className="py-2.5 px-3 text-zinc-700 font-semibold">
                       {dist.mode === 'multi_ceco'
                         ? 'Según doc. original'
                         : dist.naturaleza === 'servicio'
                         ? 'Servicio (XO)'
                         : 'Bien (XB)'}
                     </td>
-                    <td className="py-2.5 px-3 font-medium text-[#132B63]">
+                    <td className="py-2.5 px-3 font-medium text-zinc-900">
                       {dist.mode === 'multi_ceco'
                         ? 'Mantiene cuenta original'
                         : dist.expenseCodeLabel || 'Hereda cuenta original'}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-700">
+                    <td className="py-2.5 px-3 text-zinc-700">
                       {dist.mode === 'multi_ceco'
                         ? 'Mantiene indicador original'
                         : resolveDistributionTaxIndicator(
@@ -1707,7 +1707,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             dist.taxIndicatorName
                           )}
                     </td>
-                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                    <td className="py-2.5 px-3 text-[11px] text-zinc-500">
                       {dist.updatedByName || dist.updatedByEmail || 'Base GT S-44'}
                     </td>
                     <td className="py-2.5 px-3 text-center">
@@ -1716,7 +1716,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                         disabled={!permissions.canOperate}
                         onClick={() => toggleActive('expenseDistributions', dist.id)}
                         className={`text-[11px] font-bold cursor-pointer ${
-                          dist.activo ? 'text-emerald-700' : 'text-slate-400'
+                          dist.activo ? 'text-emerald-700' : 'text-zinc-400'
                         }`}
                       >
                         {dist.activo ? 'Activo' : 'Inactivo'}
@@ -1736,7 +1736,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                             setDistExpenseCode(dist.expenseCodeLabel);
                             setDistTaxIndicator(dist.taxIndicatorName);
                           }}
-                          className="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer mr-1"
+                          className="px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-stone-100 rounded-lg cursor-pointer mr-1 whitespace-nowrap"
                         >
                           Editar
                         </button>
@@ -1744,7 +1744,7 @@ export const ViaticosOdooCatalogsPanel: React.FC<ViaticosOdooCatalogsPanelProps>
                           type="button"
                           onClick={() => deleteEntry('expenseDistributions', dist.id)}
                           title="Eliminar"
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                          className="p-1 text-zinc-400 hover:text-rose-600 rounded-lg cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

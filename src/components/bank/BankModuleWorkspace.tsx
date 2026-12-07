@@ -1460,7 +1460,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased print:bg-white">
+    <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased print:bg-white">
       <BankSidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -1522,7 +1522,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
         />
 
         {/* Reconciliation Lifecycle Control Bar (Close / Open Sequential Control) */}
-        <div className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 print:hidden">
+        <div className="bg-white border-b border-stone-200/90 px-4 sm:px-6 lg:px-8 py-2.5 print:hidden">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             {/* Left: Current Period Status */}
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs min-w-0">
@@ -1532,17 +1532,17 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                     <LockOpen className="w-3.5 h-3.5 shrink-0" />
                     <span>Conciliación abierta</span>
                   </span>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span className="font-bold text-slate-900 whitespace-nowrap">
+                  <span className="text-zinc-300" aria-hidden="true">·</span>
+                  <span className="font-bold text-zinc-900 whitespace-nowrap">
                     {data.openPeriod}
                   </span>
-                  <span className="text-slate-300 hidden sm:inline" aria-hidden="true">·</span>
-                  <span className="text-slate-500 font-mono tabular-nums hidden sm:inline whitespace-nowrap">
+                  <span className="text-zinc-300 hidden sm:inline" aria-hidden="true">·</span>
+                  <span className="text-zinc-500 font-mono tabular-nums hidden sm:inline whitespace-nowrap">
                     {sidebarMetrics.squaredCount}/{data.accounts.length} cuadradas
                   </span>
                   {isSelectedPeriodClosed && (
                     <>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="text-zinc-300" aria-hidden="true">·</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -1554,7 +1554,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                             false
                           )
                         }
-                        className="font-semibold text-[#1E60A8] hover:underline whitespace-nowrap cursor-pointer"
+                        className="font-semibold text-teal-700 hover:underline whitespace-nowrap cursor-pointer"
                       >
                         Volver a {data.openPeriod}
                       </button>
@@ -1563,12 +1563,12 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                 </>
               ) : (
                 <>
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 whitespace-nowrap">
-                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 whitespace-nowrap">
+                    <Lock className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                     <span>Conciliación cerrada</span>
                   </span>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span className="text-slate-600 whitespace-nowrap">
+                  <span className="text-zinc-300" aria-hidden="true">·</span>
+                  <span className="text-zinc-600 whitespace-nowrap">
                     {data.closedReconciliations[0]
                       ? `Último cierre: ${data.closedReconciliations[0].period}`
                       : 'Sin periodo abierto actualmente'}
@@ -1587,8 +1587,8 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                     onClick={() => setIsCloseModalOpen(true)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
                       data.openPeriod
-                        ? 'bg-[#132B63] hover:bg-[#0E224D] text-white cursor-pointer'
-                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                        ? 'bg-zinc-900 hover:bg-teal-700 text-white cursor-pointer'
+                        : 'bg-stone-100 text-zinc-400 border border-stone-200 cursor-not-allowed'
                     }`}
                     title={
                       data.openPeriod
@@ -1605,8 +1605,8 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                     onClick={handleRequestOpenReconciliation}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       data.openPeriod
-                        ? 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 border border-slate-200'
-                        : 'bg-[#1E60A8] hover:bg-[#132B63] text-white'
+                        ? 'bg-stone-100 text-zinc-600 hover:bg-stone-200/80 border border-stone-200'
+                        : 'bg-teal-700 hover:bg-teal-800 text-white'
                     }`}
                     title={
                       data.openPeriod
@@ -1615,7 +1615,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                     }
                   >
                     {data.openPeriod ? (
-                      <Lock className="w-3.5 h-3.5 text-slate-500" />
+                      <Lock className="w-3.5 h-3.5 text-zinc-500" />
                     ) : (
                       <FolderPlus className="w-3.5 h-3.5" />
                     )}
@@ -1628,9 +1628,9 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('historial')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <History className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <History className="w-3.5 h-3.5 text-teal-700" />
                   <span>Historial ({data.closedReconciliations.length})</span>
                 </button>
               )}
@@ -1645,9 +1645,9 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
           (!permissions.isReadOnly && data.hasUnsavedChanges)) && (
           <div className="px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto w-full space-y-2 print:hidden">
             {isSelectedPeriodClosed && activeTab !== 'historial' && activeTab !== 'cuentas' && (
-              <div className="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-100/90 text-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 py-2.5 rounded-xl border border-stone-300 bg-stone-100/90 text-zinc-800 text-xs flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Lock className="w-4 h-4 text-[#132B63] shrink-0" />
+                  <Lock className="w-4 h-4 text-teal-800 shrink-0" />
                   <span>
                     El periodo <strong>{effectiveMonth}</strong> está cerrado (modo solo lectura).
                     {!data.openPeriod &&
@@ -1666,7 +1666,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleRequestOpenReconciliation}
-                      className="px-3 py-1 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      className="px-3 py-1 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
                       Abrir Nueva Conciliación
                     </button>
@@ -1676,8 +1676,8 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
             )}
 
             {permissions.getModuleCompanyScope('bancos') === 'selected' && (
-              <div className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs flex items-center gap-2">
-                <Building2 className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+              <div className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-zinc-600 text-xs flex items-center gap-2">
+                <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                 <span className="truncate">
                   <strong className="font-semibold text-slate-800">
                     Sociedades autorizadas (Bancos):
@@ -1994,10 +1994,10 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                  isActive ? 'text-[#132B63]' : 'text-slate-500'
+                  isActive ? 'text-teal-800' : 'text-zinc-500'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${isActive ? 'text-[#1E60A8]' : 'text-slate-400'}`} />
+                <Icon className={`w-5 h-5 ${isActive ? 'text-teal-700' : 'text-zinc-400'}`} />
                 <span className="truncate max-w-[74px]">{item.label}</span>
               </button>
             );

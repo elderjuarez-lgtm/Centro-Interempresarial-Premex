@@ -269,3 +269,49 @@ export async function dispatchSapPackageToLocalAgent(
   }
   return payload;
 }
+
+export interface StagedN8nIngestBatch {
+  batchId: string;
+  receivedAtIso: string;
+  source: string;
+  counts: {
+    transactions: number;
+    workManagerInvoices: number;
+    wmResults: number;
+    vendors: number;
+  };
+  payload: unknown;
+}
+
+export async function fetchN8nQueuedBatches(): Promise<{
+  ok: boolean;
+  secretConfigured: boolean;
+  pendingCount: number;
+  batches: StagedN8nIngestBatch[];
+}> {
+  const res = await fetch('/api/clara/n8n-ingest', { method: 'GET' });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error || `Error consultando cola n8n (HTTP ${res.status}).`);
+  }
+  return {
+    ok: Boolean(payload.ok),
+    secretConfigured: Boolean(payload.secretConfigured),
+    pendingCount: Number(payload.pendingCount || 0),
+    batches: Array.isArray(payload.batches) ? payload.batches : [],
+  };
+}
+
+export async function ackN8nQueuedBatch(batchId?: string, clearAll = false): Promise<void> {
+  const qs = clearAll
+    ? '?all=1'
+    : batchId
+    ? `?batchId=${encodeURIComponent(batchId)}`
+    : '';
+  const res = await fetch(`/api/clara/n8n-ingest${qs}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    throw new Error(payload?.error || `Error confirmando lote n8n (HTTP ${res.status}).`);
+  }
+}
+

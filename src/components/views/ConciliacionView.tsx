@@ -122,15 +122,15 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-[11px] border-collapse select-none">
             <thead>
-              {/* Header Row: Dark Navy Blue Background */}
-              <tr className="bg-[#1b365d] text-white font-semibold">
-                <th className="px-3 py-2.5 text-left border-r border-blue-900/60 sticky left-0 z-20 bg-[#1b365d] min-w-[170px] uppercase tracking-wide">
+              {/* Header Row: Obsidian Indigo Background */}
+              <tr className="bg-[#141820] text-white font-semibold">
+                <th className="px-3 py-2.5 text-left border-r border-white/10 sticky left-0 z-20 bg-[#141820] min-w-[170px] uppercase tracking-wide">
                   {title}
                 </th>
                 {symmetricMatrix.entities.map((ent) => (
                   <th
                     key={ent}
-                    className="px-2.5 py-2.5 text-center border-r border-blue-800/40 min-w-[105px] max-w-[130px] truncate font-medium text-[11px]"
+                    className="px-2.5 py-2.5 text-center border-r border-white/10 min-w-[105px] max-w-[130px] truncate font-medium text-[11px]"
                     title={ent}
                   >
                     {ent}
@@ -215,18 +215,18 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Unified View Toolbar + Color Legend */}
-      <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
         <div className="px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {/* Subtab switcher */}
-            <div className="p-1 bg-slate-100 rounded-xl inline-flex items-center gap-1 text-xs font-semibold">
+            <div className="p-1 bg-stone-100 rounded-xl inline-flex items-center gap-1 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setSelectedSubTab('bilateral')}
                 className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                   selectedSubTab === 'bilateral'
-                    ? 'bg-white text-[#132B63] shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-indigo-800 shadow-2xs font-bold'
+                    : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 Vista Bilateral Exacta
@@ -236,17 +236,17 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
                 onClick={() => setSelectedSubTab('ambas')}
                 className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                   selectedSubTab === 'ambas'
-                    ? 'bg-white text-[#132B63] shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-indigo-800 shadow-2xs font-bold'
+                    : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 Con Totales
               </button>
             </div>
 
-            <span className="text-xs text-slate-500 tabular-nums">
-              <strong className="font-semibold text-slate-800">{symmetricMatrix.entities.length}</strong> empresas ·{' '}
-              <strong className="font-semibold text-slate-800">{movements.length}</strong> partidas
+            <span className="text-xs text-zinc-500 tabular-nums">
+              <strong className="font-semibold text-zinc-800">{symmetricMatrix.entities.length}</strong> empresas ·{' '}
+              <strong className="font-semibold text-zinc-800">{movements.length}</strong> partidas
             </span>
           </div>
 
@@ -275,9 +275,9 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
             <button
               type="button"
               onClick={handleDownloadExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl transition-colors cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <Download className="w-3.5 h-3.5 text-indigo-600" />
               <span>Descargar Matriz Excel</span>
             </button>
 
@@ -349,13 +349,13 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
       {selectedSubTab === 'ambas' && (
         <div className="space-y-6">
           {/* CTAS X COBRAR with totals */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div className="p-4 bg-gradient-to-r from-blue-900 to-blue-800 text-white flex items-center justify-between">
+          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+            <div className="p-4 bg-gradient-to-r from-[#141820] to-indigo-950 text-white flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-sm text-white">Matriz Cuentas por Cobrar (CXC) con Totales</h4>
-                <p className="text-xs text-blue-200">Suma total por fila y por columna</p>
+                <p className="text-xs text-indigo-200">Suma total por fila y por columna</p>
               </div>
-              <span className="text-xs font-mono font-bold bg-white/20 px-3 py-1 rounded-full">
+              <span className="text-xs font-mono font-bold bg-white/15 px-3 py-1 rounded-lg">
                 Total: {formatCurrency(matrizCxc.grandTotal)}
               </span>
             </div>
@@ -404,7 +404,7 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
                         {formatNumber(matrizCxc.colTotals[cp] || 0)}
                       </td>
                     ))}
-                    <td className="px-4 py-2 text-right text-blue-950 bg-blue-100/70 font-bold">
+                    <td className="px-4 py-2 text-right text-indigo-950 bg-indigo-100/70 font-bold tabular-nums">
                       {formatCurrency(matrizCxc.grandTotal)}
                     </td>
                   </tr>
@@ -414,13 +414,13 @@ export const ConciliacionView: React.FC<ConciliacionViewProps> = ({
           </div>
 
           {/* CTAS X PAGAR with totals */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div className="p-4 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex items-center justify-between">
+          <div className="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden">
+            <div className="p-4 bg-gradient-to-r from-[#141820] to-indigo-950 text-white flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-sm text-white">Matriz Cuentas por Pagar (CXP) con Totales</h4>
                 <p className="text-xs text-indigo-200">Suma total por fila y por columna</p>
               </div>
-              <span className="text-xs font-mono font-bold bg-white/20 px-3 py-1 rounded-full">
+              <span className="text-xs font-mono tabular-nums font-bold bg-white/15 px-3 py-1 rounded-md">
                 Total: {formatCurrency(matrizCxp.grandTotal)}
               </span>
             </div>

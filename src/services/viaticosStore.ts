@@ -15,6 +15,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import {
@@ -42,6 +46,34 @@ import {
 } from '../utils/viaticosOdooCatalogs';
 
 export const DEFAULT_VIATICOS_DOC_ID = 'premex-viaticos-principal';
+
+interface ViaticosCloudBaseline {
+  title: string;
+  activeLiquidationId: string;
+  consultoresJson: string;
+  liquidacionesJson: string;
+  emailGroupsJson: string;
+  odooCatalogsJson: string;
+}
+
+const knownExistingViaticosDocs = new Set<string>();
+const lastCloudBaselineByDoc = new Map<string, ViaticosCloudBaseline>();
+
+const buildBaseline = (data: {
+  title: string;
+  activeLiquidationId?: string;
+  consultores: ViaticoConsultor[];
+  liquidaciones: ViaticoLiquidation[];
+  emailGroups?: ViaticoEmailGroup[];
+  odooCatalogs?: ViaticoOdooCatalogs;
+}): ViaticosCloudBaseline => ({
+  title: data.title,
+  activeLiquidationId: data.activeLiquidationId || '',
+  consultoresJson: JSON.stringify(data.consultores),
+  liquidacionesJson: JSON.stringify(data.liquidaciones),
+  emailGroupsJson: JSON.stringify(data.emailGroups || []),
+  odooCatalogsJson: data.odooCatalogs ? JSON.stringify(data.odooCatalogs) : '',
+});
 
 export interface SavedViaticosWorkspaceDoc {
   id: string;
@@ -449,7 +481,7 @@ const fetchAuthViaticosViaRest = async (
   Object.entries(raw.fields || {}).forEach(([k, v]) => {
     fields[k] = fromFirestoreValue(v as Record<string, any>);
   });
-  return {
+  const parsed: SavedViaticosWorkspaceDoc = {
     id: docId,
     ownerId: String(fields.ownerId || ''),
     ownerName: fields.ownerName ? String(fields.ownerName) : undefined,
@@ -471,6 +503,9 @@ const fetchAuthViaticosViaRest = async (
     odooCatalogs: sanitizeOdooCatalogs(fields.odooCatalogs),
     updatedAtIso: fields.updatedAt ? String(fields.updatedAt) : undefined,
   };
+  knownExistingViaticosDocs.add(docId);
+  lastCloudBaselineByDoc.set(docId, buildBaseline(parsed));
+  return parsed;
 };
 
 export const subscribeToViaticosWorkspace = (
@@ -498,7 +533,7 @@ export const subscribeToViaticosWorkspace = (
         return;
       }
       const data = snapshot.data();
-      onData({
+      const parsed: SavedViaticosWorkspaceDoc = {
         id: snapshot.id,
         ownerId: String(data.ownerId || ''),
         ownerName: data.ownerName ? String(data.ownerName) : undefined,
@@ -522,7 +557,10 @@ export const subscribeToViaticosWorkspace = (
           data.updatedAt instanceof Timestamp
             ? data.updatedAt.toDate().toISOString()
             : undefined,
-      });
+      };
+      knownExistingViaticosDocs.add(snapshot.id);
+      lastCloudBaselineByDoc.set(snapshot.id, buildBaseline(parsed));
+      onData(parsed);
     },
     (error) => {
       if (!isActive || isRecoverableFirestoreSdkError(error)) return;
@@ -573,7 +611,7 @@ export const saveViaticosWorkspaceToCloud = async (params: {
   const ownerName = String(user.displayName || user.email || 'Usuario').slice(0, 120);
   const activeLiqId = String(params.activeLiquidationId || '').slice(0, 128);
 
-  const updateFields: Record<string, unknown> = {
+  const fullUpdateFields: Record<string, unknown> = {
     ownerName,
     title: safeTitle,
     activeLiquidationId: activeLiqId,
@@ -584,26 +622,90 @@ export const saveViaticosWorkspaceToCloud = async (params: {
     liquidacionesCount: cleanLiquidaciones.length,
   };
   if (cleanOdooCatalogs) {
-    updateFields.odooCatalogs = cleanOdooCatalogs;
+    fullUpdateFields.odooCatalogs = cleanOdooCatalogs;
+  }
+
+  const nextBaseline = buildBaseline({
+    title: safeTitle,
+    activeLiquidationId: activeLiqId,
+    consultores: cleanConsultores,
+    liquidaciones: cleanLiquidaciones,
+    emailGroups: cleanEmailGroups,
+    odooCatalogs: cleanOdooCatalogs,
+  });
+  const prevBaseline = lastCloudBaselineByDoc.get(docId);
+
+  // Differential update payload: avoid re-sending unchanged heavy catalogs (odooCatalogs, consultores, emailGroups)
+  let diffUpdateFields: Record<string, unknown> = fullUpdateFields;
+  if (knownExistingViaticosDocs.has(docId) && prevBaseline) {
+    const changed: Record<string, unknown> = {};
+    if (nextBaseline.title !== prevBaseline.title) changed.title = safeTitle;
+    if (nextBaseline.activeLiquidationId !== prevBaseline.activeLiquidationId) {
+      changed.activeLiquidationId = activeLiqId;
+    }
+    if (nextBaseline.consultoresJson !== prevBaseline.consultoresJson) {
+      changed.consultores = cleanConsultores;
+      changed.consultoresCount = cleanConsultores.length;
+    }
+    if (nextBaseline.liquidacionesJson !== prevBaseline.liquidacionesJson) {
+      changed.liquidaciones = cleanLiquidaciones;
+      changed.liquidacionesCount = cleanLiquidaciones.length;
+    }
+    if (nextBaseline.emailGroupsJson !== prevBaseline.emailGroupsJson) {
+      changed.emailGroups = cleanEmailGroups;
+    }
+    if (cleanOdooCatalogs && nextBaseline.odooCatalogsJson !== prevBaseline.odooCatalogsJson) {
+      changed.odooCatalogs = cleanOdooCatalogs;
+    }
+    if (Object.keys(changed).length === 0) {
+      // Zero semantic changes compared to cloud baseline -> skip write completely
+      return { id: docId, updatedAtIso: new Date().toISOString() };
+    }
+    changed.ownerName = ownerName;
+    diffUpdateFields = changed;
   }
 
   try {
     const ref = doc(db, 'viaticos_workspaces', docId);
-    const snap = await withFirestoreTimeout(getDoc(ref), 8500, path);
-    if (snap.exists()) {
-      await withFirestoreTimeout(
-        updateDoc(ref, {
-          ...updateFields,
-          updatedAt: serverTimestamp(),
-        }),
-        8500,
-        path
-      );
+    let docExists = knownExistingViaticosDocs.has(docId);
+    if (!docExists) {
+      const snap = await withFirestoreTimeout(getDoc(ref), 8500, path);
+      docExists = snap.exists();
+    }
+
+    if (docExists) {
+      try {
+        await withFirestoreTimeout(
+          updateDoc(ref, {
+            ...diffUpdateFields,
+            updatedAt: serverTimestamp(),
+          }),
+          8500,
+          path
+        );
+      } catch (updateErr: any) {
+        const msg = String(updateErr?.message || '').toLowerCase();
+        if (updateErr?.code === 'not-found' || msg.includes('no document to update')) {
+          knownExistingViaticosDocs.delete(docId);
+          await withFirestoreTimeout(
+            setDoc(ref, {
+              ownerId: user.uid,
+              ...fullUpdateFields,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+            8500,
+            path
+          );
+        } else {
+          throw updateErr;
+        }
+      }
     } else {
       await withFirestoreTimeout(
         setDoc(ref, {
           ownerId: user.uid,
-          ...updateFields,
+          ...fullUpdateFields,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }),
@@ -611,14 +713,24 @@ export const saveViaticosWorkspaceToCloud = async (params: {
         path
       );
     }
+    knownExistingViaticosDocs.add(docId);
+    lastCloudBaselineByDoc.set(docId, nextBaseline);
+    clearFirestoreQuotaCooldown();
   } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      markFirestoreQuotaExceeded();
+      throw new Error(formatFirestoreQuotaErrorMessage(error));
+    }
     if (isRecoverableFirestoreSdkError(error)) {
-      const existing = await fetchAuthViaticosViaRest(docId);
-      const isUpdate = Boolean(existing);
+      let isUpdate = knownExistingViaticosDocs.has(docId);
+      if (!isUpdate) {
+        const existing = await fetchAuthViaticosViaRest(docId);
+        isUpdate = Boolean(existing);
+      }
       const idToken = await user.getIdToken();
       const rawFields: Record<string, unknown> = isUpdate
-        ? updateFields
-        : { ownerId: user.uid, ...updateFields };
+        ? diffUpdateFields
+        : { ownerId: user.uid, ...fullUpdateFields };
       const firestoreFields: Record<string, unknown> = {};
       Object.entries(rawFields).forEach(([k, v]) => {
         firestoreFields[k] = toFirestoreValue(v);
@@ -639,17 +751,7 @@ export const saveViaticosWorkspaceToCloud = async (params: {
       };
       if (isUpdate) {
         writeOp.updateMask = {
-          fieldPaths: [
-            'ownerName',
-            'title',
-            'activeLiquidationId',
-            'consultores',
-            'liquidaciones',
-            'emailGroups',
-            ...(cleanOdooCatalogs ? ['odooCatalogs'] : []),
-            'consultoresCount',
-            'liquidacionesCount',
-          ],
+          fieldPaths: Object.keys(diffUpdateFields),
         };
       }
 
@@ -667,11 +769,18 @@ export const saveViaticosWorkspaceToCloud = async (params: {
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
+        const rawMsg =
           body?.error?.message ||
-            `Error HTTP ${res.status} al guardar viáticos en la nube (${path}).`
-        );
+          `Error HTTP ${res.status} al guardar viáticos en la nube (${path}).`;
+        if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+          markFirestoreQuotaExceeded();
+          throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+        }
+        throw new Error(rawMsg);
       }
+      knownExistingViaticosDocs.add(docId);
+      lastCloudBaselineByDoc.set(docId, nextBaseline);
+      clearFirestoreQuotaCooldown();
     } else {
       handleFirestoreError(error, OperationType.WRITE, path);
     }

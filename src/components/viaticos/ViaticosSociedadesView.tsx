@@ -159,25 +159,25 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Header & Scope Strip */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+        <div className="px-4 sm:px-6 py-4 border-b border-stone-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-[#1E60A8] shrink-0" />
-              <h2 className="text-base font-bold text-[#132B63] truncate">
+              <Building2 className="w-5 h-5 text-teal-700 shrink-0" />
+              <h2 className="text-base font-bold text-zinc-900 truncate">
                 Sociedades Asignadas · Liquidación de Viáticos
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-zinc-500 mt-1">
               {isRestrictedScope
-                ? 'Se muestran únicamente las sociedades asignadas a tu usuario desde Permisos.'
-                : 'Tienes acceso a todas las sociedades activas configuradas para Viáticos.'}
+                ? 'Solo sociedades asignadas en Permisos.'
+                : 'Acceso a todas las sociedades activas.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#1E60A8]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-zinc-700 tabular-nums whitespace-nowrap">
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
               <span>
                 {isRestrictedScope
                   ? `Permisos: ${visibleCompanies.length} asignada${visibleCompanies.length === 1 ? '' : 's'}`
@@ -189,13 +189,13 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Agregar Sociedad</span>
               </button>
             ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-500 whitespace-nowrap">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 border border-stone-200 text-xs font-semibold text-zinc-500 whitespace-nowrap">
                 <Lock className="w-3.5 h-3.5" />
                 <span>Solo lectura</span>
               </div>
@@ -207,16 +207,16 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
         {isAddOpen && canEditCatalog && (
           <form
             onSubmit={handleAddSociety}
-            className="px-4 sm:px-6 py-4 bg-[#F7F9FC] border-b border-slate-200/80 space-y-3"
+            className="px-4 sm:px-6 py-4 bg-stone-50 border-b border-stone-200/80 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#132B63]">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
                 Nueva Sociedad en Viáticos
               </span>
               <button
                 type="button"
                 onClick={resetAddForm}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="text-xs font-semibold text-zinc-500 hover:text-zinc-800 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -224,7 +224,7 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
               <div className="lg:col-span-4">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
                   Nombre de Sociedad *
                 </label>
                 <input
@@ -233,12 +233,12 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                   value={newNombre}
                   onChange={(e) => setNewNombre(e.target.value)}
                   placeholder="Ej. Premex S.A. / Anitox Guatemala"
-                  className="w-full px-3 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs font-semibold text-zinc-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
               </div>
 
               <div className="lg:col-span-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
                   Código
                 </label>
                 <input
@@ -246,12 +246,12 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                   value={newCodigo}
                   onChange={(e) => setNewCodigo(e.target.value)}
                   placeholder="Ej. PMX-GT"
-                  className="w-full px-3 py-2 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs font-mono text-zinc-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
               </div>
 
               <div className="lg:col-span-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
                   NIT / Tax ID
                 </label>
                 <input
@@ -259,12 +259,12 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                   value={newNit}
                   onChange={(e) => setNewNit(e.target.value)}
                   placeholder="Opcional"
-                  className="w-full px-3 py-2 text-xs font-mono text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs font-mono text-zinc-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
               </div>
 
               <div className="lg:col-span-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
                   País
                 </label>
                 <input
@@ -272,18 +272,18 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                   value={newPais}
                   onChange={(e) => setNewPais(e.target.value)}
                   placeholder="Guatemala"
-                  className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs text-zinc-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
               </div>
 
               <div className="lg:col-span-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
                   Moneda
                 </label>
                 <select
                   value={newMoneda}
                   onChange={(e) => setNewMoneda(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs font-semibold text-zinc-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 >
                   {VIATICO_CURRENCIES.map((cur) => (
                     <option key={cur} value={cur}>
@@ -298,7 +298,7 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
               <button
                 type="submit"
                 disabled={isSaving || !newNombre.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#141820] hover:bg-zinc-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -312,45 +312,45 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
         )}
 
         {/* Search Filter */}
-        <div className="px-4 sm:px-6 py-3 bg-slate-50/70 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-6 py-3 bg-stone-50/70 border-b border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar sociedad por nombre, código, NIT o país..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/25 focus:border-[#1E60A8]"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
             />
           </div>
-          <div className="text-xs text-slate-500 tabular-nums">
-            Mostrando <strong className="text-slate-900">{filteredCompanies.length}</strong> de{' '}
-            <strong className="text-slate-900">{visibleCompanies.length}</strong> sociedades permitidas
+          <div className="text-xs text-zinc-500 tabular-nums">
+            Mostrando <strong className="text-zinc-900">{filteredCompanies.length}</strong> de{' '}
+            <strong className="text-zinc-900">{visibleCompanies.length}</strong> sociedades permitidas
           </div>
         </div>
 
         {/* Societies Table */}
         {filteredCompanies.length === 0 ? (
           <div className="px-6 py-12 text-center space-y-2">
-            <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <div className="w-11 h-11 rounded-2xl bg-stone-100 text-zinc-400 flex items-center justify-center mx-auto">
               <Building2 className="w-5 h-5" />
             </div>
-            <div className="text-sm font-bold text-slate-800">
+            <div className="text-sm font-bold text-zinc-800">
               {visibleCompanies.length === 0
                 ? 'No tienes sociedades asignadas en Permisos'
                 : 'Ninguna sociedad coincide con tu búsqueda'}
             </div>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <p className="text-xs text-zinc-500 max-w-md mx-auto">
               {visibleCompanies.length === 0
-                ? 'Solicita a un administrador que te asigne sociedades en Ajustes -> Permisos o agrega una nueva sociedad si tienes permisos de edición.'
-                : 'Prueba limpiando el filtro de búsqueda para ver todas tus sociedades asignadas.'}
+                ? 'Solicita asignación de sociedades en Ajustes → Permisos.'
+                : 'Limpia el filtro de búsqueda para ver todas.'}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <tr className="bg-stone-50 border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="py-3 px-4 sm:px-6">Sociedad</th>
                   <th className="py-3 px-3">Código</th>
                   <th className="py-3 px-3">NIT / Tax ID</th>
@@ -359,22 +359,22 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                   {canEditCatalog && <th className="py-3 px-4 sm:px-6 text-right">Acciones</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {filteredCompanies.map((comp) => {
                   const isConfirming = confirmRemoveId === comp.id;
                   return (
-                    <tr key={comp.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 sm:px-6 font-bold text-[#132B63]">
+                    <tr key={comp.id} className="hover:bg-stone-50/70 transition-colors">
+                      <td className="py-3 px-4 sm:px-6 font-bold text-zinc-900">
                         {comp.nombre}
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-600">
+                      <td className="py-3 px-3 font-mono text-zinc-600">
                         {comp.codigo || '—'}
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-600 tabular-nums">
+                      <td className="py-3 px-3 font-mono text-zinc-600 tabular-nums">
                         {comp.nit || '—'}
                       </td>
-                      <td className="py-3 px-3 text-slate-700">{comp.pais || '—'}</td>
-                      <td className="py-3 px-3 font-medium text-slate-700">
+                      <td className="py-3 px-3 text-zinc-700">{comp.pais || '—'}</td>
+                      <td className="py-3 px-3 font-medium text-zinc-700">
                         {comp.moneda || 'Quetzales'}
                       </td>
                       {canEditCatalog && (
@@ -394,7 +394,7 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
                                 type="button"
                                 disabled={isSaving}
                                 onClick={() => setConfirmRemoveId(null)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer whitespace-nowrap"
                               >
                                 <X className="w-3 h-3" />
                                 <span>Cancelar</span>

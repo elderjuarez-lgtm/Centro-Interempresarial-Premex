@@ -59,6 +59,8 @@ interface SuiteModuleDefinition {
   status: 'active' | 'planned';
   targetModule?: ActiveModuleId;
   accentBorderHover: string;
+  accentTopBar: string;
+  accentActionText: string;
   roadmapDetails?: {
     objective: string;
     inputs: string[];
@@ -75,7 +77,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Matrices CxC vs CxP, control de diferencias y cierre mensual.',
     status: 'active',
     targetModule: 'intercompany',
-    accentBorderHover: 'hover:border-[#2169B5]/60',
+    accentBorderHover: 'hover:border-indigo-500/60',
+    accentTopBar: 'bg-indigo-600',
+    accentActionText: 'text-indigo-700',
   },
   {
     id: 'bancos',
@@ -84,7 +88,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Conciliación bancaria SAP (00/01/02), partidas abiertas e historial.',
     status: 'active',
     targetModule: 'bancos',
-    accentBorderHover: 'hover:border-teal-600/50',
+    accentBorderHover: 'hover:border-teal-600/60',
+    accentTopBar: 'bg-teal-600',
+    accentActionText: 'text-teal-700',
   },
   {
     id: 'viaticos',
@@ -93,7 +99,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Registro de facturas, liquidación comercial y exportación contable.',
     status: 'active',
     targetModule: 'viaticos',
-    accentBorderHover: 'hover:border-sky-600/50',
+    accentBorderHover: 'hover:border-amber-600/60',
+    accentTopBar: 'bg-amber-600',
+    accentActionText: 'text-amber-700',
   },
   {
     id: 'actividades',
@@ -102,7 +110,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Matriz por sociedad y responsable con Gmail y Google Tasks.',
     status: 'active',
     targetModule: 'actividades',
-    accentBorderHover: 'hover:border-emerald-600/50',
+    accentBorderHover: 'hover:border-emerald-600/60',
+    accentTopBar: 'bg-emerald-600',
+    accentActionText: 'text-emerald-700',
   },
   {
     id: 'clara',
@@ -111,7 +121,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Extracción de gastos Clara, lectura IA de facturas, cruce Work Manager (:8037) y despacho a bot SAP.',
     status: 'active',
     targetModule: 'clara',
-    accentBorderHover: 'hover:border-violet-600/50',
+    accentBorderHover: 'hover:border-violet-600/60',
+    accentTopBar: 'bg-violet-600',
+    accentActionText: 'text-violet-700',
   },
   {
     id: 'anticipos',
@@ -120,6 +132,8 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Control de anticipos, legalizaciones y antigüedad de saldos.',
     status: 'planned',
     accentBorderHover: 'hover:border-amber-500/50',
+    accentTopBar: 'bg-amber-500',
+    accentActionText: 'text-amber-700',
     roadmapDetails: {
       objective:
         'Centralizar el seguimiento de anticipos a proveedores, contratistas y empleados hasta su legalización.',
@@ -143,6 +157,8 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Conciliación de cartera comercial y análisis de vencimientos.',
     status: 'planned',
     accentBorderHover: 'hover:border-indigo-500/50',
+    accentTopBar: 'bg-indigo-500',
+    accentActionText: 'text-indigo-700',
     roadmapDetails: {
       objective:
         'Conciliar saldos comerciales frente a contabilidad e identificar recaudos pendientes de aplicar.',
@@ -166,6 +182,8 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Cruce de estados de cuenta de proveedores contra libros.',
     status: 'planned',
     accentBorderHover: 'hover:border-rose-500/50',
+    accentTopBar: 'bg-rose-500',
+    accentActionText: 'text-rose-700',
     roadmapDetails: {
       objective:
         'Conciliar estados de cuenta de proveedores frente a las facturas registradas en ERP.',
@@ -189,7 +207,9 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
     shortDesc: 'Gestión de usuarios, roles, módulos y alcance por sociedad.',
     status: 'active',
     targetModule: 'ajustes',
-    accentBorderHover: 'hover:border-[#132B63]/60',
+    accentBorderHover: 'hover:border-zinc-700/60',
+    accentTopBar: 'bg-zinc-800',
+    accentActionText: 'text-zinc-800',
   },
 ];
 
@@ -324,12 +344,12 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
 
     if (mod.id === 'viaticos') {
       return (
-        <span className="text-xs text-slate-600 tabular-nums">
-          <strong className="font-semibold text-slate-900">
+        <span className="text-xs text-zinc-600 tabular-nums">
+          <strong className="font-semibold text-zinc-900">
             {metrics.viaticosLiquidacionesCount}
           </strong>{' '}
           liq. ·{' '}
-          <strong className="font-semibold text-sky-700">
+          <strong className="font-semibold text-amber-700">
             {metrics.viaticosOpenCount}
           </strong>{' '}
           abiertas · {metrics.viaticosTotalLabel}
@@ -395,22 +415,23 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
   const plannedFilteredModules = filteredModules.filter((m) => m.status === 'planned');
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col font-sans antialiased">
+    <div className="min-h-screen bg-[#F6F7F5] text-zinc-900 flex flex-col font-sans antialiased">
       {/* 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-slate-200/90 pt-safe">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200/90 pt-safe">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Wordmark */}
           <div className="flex items-center gap-3 min-w-0 shrink-0">
             <PremexBrandLogo className="h-9 w-auto shrink-0" />
-            <span className="hidden sm:inline text-sm font-bold text-[#132B63] tracking-tight whitespace-nowrap">
-              Suite Financiera
+            <span className="hidden sm:inline-flex items-center gap-2 text-sm font-extrabold text-zinc-900 tracking-tight whitespace-nowrap">
+              <span className="h-4 w-px bg-stone-300" aria-hidden="true" />
+              <span>360</span>
             </span>
           </div>
 
           {/* Zone 2: Clean Segmented Module Filter */}
           <nav
             aria-label="Filtrar módulos"
-            className="hidden md:flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/70"
+            className="hidden md:flex items-center bg-stone-100 p-1 rounded-lg border border-stone-200/70"
           >
             {(
               [
@@ -430,8 +451,8 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                   onClick={() => setStatusFilter(tab.id)}
                   className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-white text-[#19377B] shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-zinc-900 text-white shadow-2xs'
+                      : 'text-zinc-600 hover:text-zinc-900'
                   }`}
                 >
                   {tab.label}
@@ -453,10 +474,10 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                     <img
                       src={currentUser.photoURL}
                       alt={currentUser.displayName || 'Usuario'}
-                      className="w-8 h-8 rounded-full border border-slate-200"
+                      className="w-8 h-8 rounded-full border border-stone-200"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-[#19377B]/10 text-[#19377B] flex items-center justify-center font-bold text-xs">
+                    <div className="w-8 h-8 rounded-full bg-zinc-900 text-white flex items-center justify-center font-bold text-xs">
                       {currentUser.displayName ? currentUser.displayName[0] : 'U'}
                     </div>
                   )}
@@ -532,7 +553,7 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                 {roleLabel} · {companyScopeSummary}
               </p>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-1 text-balance">
-                Aplicaciones Financieras
+                Premex 360
               </h1>
             </div>
 
@@ -545,14 +566,14 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar aplicación..."
                   aria-label="Buscar módulo financiero"
-                  className="w-full pl-10 pr-9 py-2 bg-white text-slate-900 placeholder:text-slate-400 text-sm rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full pl-10 pr-9 py-2 bg-white text-zinc-900 placeholder:text-zinc-400 text-sm rounded-xl border border-stone-200 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Limpiar búsqueda"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -562,14 +583,14 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
           </div>
 
           {/* Single-Surface 3-Metric Operational Strip */}
-          <div className="bg-white rounded-xl border border-slate-200/90 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <div className="bg-white rounded-xl border border-stone-200/90 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-stone-100">
             <div className="px-5 py-4">
-              <div className="text-xs font-medium text-slate-500">
+              <div className="text-xs font-medium text-zinc-500">
                 Módulos disponibles
               </div>
               <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-                <span className="text-lg font-bold text-[#132B63]">{activeCount} activos</span>
-                <span className="text-xs text-slate-500">
+                <span className="text-lg font-bold text-zinc-900">{activeCount} activos</span>
+                <span className="text-xs text-zinc-500">
                   de {authorizedModules.length} habilitados
                 </span>
               </div>
@@ -577,26 +598,26 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
 
             {permissions.canAccessModule('intercompany') ? (
               <div className="px-5 py-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-zinc-500">
                   Conciliación Intercompany
                 </div>
                 <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-                  <span className="text-lg font-bold text-slate-900">
+                  <span className="text-lg font-bold text-indigo-700">
                     {metrics.intercompanyEntitiesCount} sociedades
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-zinc-500">
                     · {metrics.intercompanyDifferencesCount} diferencias
                   </span>
                 </div>
               </div>
             ) : (
               <div className="px-5 py-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-zinc-500">
                   Rol asignado
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-lg font-bold text-slate-900">{roleLabel}</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-lg font-bold text-zinc-900">{roleLabel}</span>
+                  <span className="text-xs text-zinc-500">
                     · {permissions.isReadOnly ? 'Solo lectura' : 'Operación'}
                   </span>
                 </div>
@@ -605,25 +626,25 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
 
             {permissions.canAccessModule('bancos') ? (
               <div className="px-5 py-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-zinc-500">
                   Conciliación Bancaria
                 </div>
                 <div className="mt-1 flex items-baseline gap-2 tabular-nums">
                   <span className="text-lg font-bold text-teal-700">
                     {metrics.bankReconciledPct}% conciliado
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-zinc-500">
                     · {metrics.bankAccountsCount} cuentas · {metrics.bankPendingCount} pend.
                   </span>
                 </div>
               </div>
             ) : (
               <div className="px-5 py-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-zinc-500">
                   Alcance de sociedades
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-lg font-bold text-slate-900 truncate">
+                  <span className="text-lg font-bold text-zinc-900 truncate">
                     {companyScopeSummary}
                   </span>
                 </div>
@@ -647,8 +668,8 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
               onClick={() => setStatusFilter(tab.id)}
               className={`min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 cursor-pointer ${
                 statusFilter === tab.id
-                  ? 'bg-[#19377B] text-white border-[#19377B]'
-                  : 'bg-white text-slate-600 border-slate-200'
+                  ? 'bg-zinc-900 text-white border-zinc-900'
+                  : 'bg-white text-zinc-600 border-stone-200'
               }`}
             >
               {tab.label}
@@ -658,20 +679,20 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
 
         {/* Modular App Grid */}
         {authorizedModules.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-            <p className="text-sm font-semibold text-slate-800">
+          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center">
+            <p className="text-sm font-semibold text-zinc-800">
               No tienes módulos asignados actualmente
             </p>
-            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              Tu correo ({permissions.email || 'sin sesión'}) aún no tiene módulos habilitados en el directorio de permisos. Solicita acceso al administrador ({SUPER_ADMIN_EMAIL}).
+            <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto">
+              Sin módulos asignados para {permissions.email || 'esta cuenta'}. Solicita acceso a {SUPER_ADMIN_EMAIL}.
             </p>
           </div>
         ) : filteredModules.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-            <p className="text-sm font-semibold text-slate-800">
+          <div className="bg-white border border-stone-200 rounded-xl p-12 text-center">
+            <p className="text-sm font-semibold text-zinc-800">
               No se encontraron módulos para &ldquo;{searchQuery}&rdquo;
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-zinc-500 mt-1">
               Intenta buscar otro nombre o limpia el filtro actual.
             </p>
             <button
@@ -680,7 +701,7 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                 setSearchQuery('');
                 setStatusFilter('all');
               }}
-              className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#19377B] rounded-xl transition-colors cursor-pointer"
+              className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
             >
               Mostrar módulos habilitados
             </button>
@@ -690,10 +711,10 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
             {activeFilteredModules.length > 0 && (
               <section aria-label="Aplicaciones operativas">
                 <div className="flex items-center justify-between mb-3.5">
-                  <h2 className="text-sm font-bold text-slate-800 tracking-tight">
+                  <h2 className="text-sm font-bold text-zinc-800 tracking-tight">
                     Aplicaciones Operativas
                   </h2>
-                  <span className="text-xs text-slate-500 tabular-nums">
+                  <span className="text-xs text-zinc-500 tabular-nums">
                     {activeFilteredModules.length} disponibles
                   </span>
                 </div>
@@ -704,29 +725,30 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                       key={mod.id}
                       type="button"
                       onClick={() => handleTileClick(mod)}
-                      className={`group text-left bg-white rounded-xl border border-slate-200/90 p-5 flex flex-col justify-between transition-all duration-150 hover:border-[#1E60A8]/60 hover:bg-slate-50/40 focus:outline-hidden focus:ring-2 focus:ring-[#2169B5]/40 cursor-pointer ${mod.accentBorderHover}`}
+                      className={`group relative overflow-hidden text-left bg-white rounded-xl border border-stone-200/90 p-5 flex flex-col justify-between transition-all duration-150 hover:shadow-sm hover:-translate-y-0.5 focus:outline-hidden focus:ring-2 focus:ring-teal-600/30 cursor-pointer ${mod.accentBorderHover}`}
                     >
-                      <div className="flex items-start gap-4">
+                      <span className={`absolute top-0 inset-x-0 h-1 ${mod.accentTopBar}`} />
+                      <div className="flex items-start gap-4 pt-1">
                         <ModuleEmblem
                           moduleId={mod.id}
                           className="w-12 h-12 shrink-0 transition-transform duration-150 group-hover:scale-105"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs text-slate-500 font-medium">
+                          <div className="text-[11px] text-zinc-500 font-semibold uppercase tracking-wider">
                             {mod.category}
                           </div>
-                          <h3 className="text-base font-bold text-slate-900 group-hover:text-[#19377B] transition-colors leading-snug mt-0.5">
+                          <h3 className="text-base font-bold text-zinc-900 transition-colors leading-snug mt-0.5">
                             {mod.name}
                           </h3>
-                          <p className="text-xs text-slate-600 mt-1.5 leading-relaxed line-clamp-2">
+                          <p className="text-xs text-zinc-600 mt-1.5 leading-relaxed line-clamp-2">
                             {mod.shortDesc}
                           </p>
                         </div>
                       </div>
 
-                      <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                      <div className="mt-5 pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
                         <div className="min-w-0 truncate">{renderLiveTelemetry(mod)}</div>
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E60A8] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 whitespace-nowrap ${mod.accentActionText}`}>
                           <span>Abrir</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </span>
@@ -740,10 +762,10 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
             {plannedFilteredModules.length > 0 && (
               <section aria-label="Próximos módulos">
                 <div className="flex items-center justify-between mb-3.5">
-                  <h2 className="text-sm font-semibold text-slate-600 tracking-tight">
+                  <h2 className="text-sm font-semibold text-zinc-600 tracking-tight">
                     Próximamente en Hoja de Ruta
                   </h2>
-                  <span className="text-xs text-slate-400 tabular-nums">
+                  <span className="text-xs text-zinc-400 tabular-nums">
                     {plannedFilteredModules.length} planificados
                   </span>
                 </div>
@@ -754,23 +776,23 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                       key={mod.id}
                       type="button"
                       onClick={() => handleTileClick(mod)}
-                      className="group text-left bg-white/80 rounded-xl border border-slate-200/80 p-4 flex items-center justify-between gap-3 hover:bg-white hover:border-slate-300 transition-colors cursor-pointer"
+                      className={`group text-left bg-white/85 rounded-xl border border-stone-200/80 p-4 flex items-center justify-between gap-3 hover:bg-white transition-colors cursor-pointer ${mod.accentBorderHover}`}
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <ModuleEmblem
                           moduleId={mod.id}
-                          className="w-10 h-10 shrink-0 opacity-80 group-hover:opacity-100"
+                          className="w-10 h-10 shrink-0 opacity-85 group-hover:opacity-100"
                         />
                         <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-slate-800 group-hover:text-[#19377B] truncate">
+                          <h3 className="text-sm font-semibold text-zinc-800 truncate">
                             {mod.name}
                           </h3>
-                          <div className="text-xs text-slate-500 truncate mt-0.5">
+                          <div className="text-xs text-zinc-500 truncate mt-0.5">
                             {mod.category}
                           </div>
                         </div>
                       </div>
-                      <span className="text-xs font-medium text-slate-500 group-hover:text-slate-800 shrink-0 inline-flex items-center gap-1 whitespace-nowrap">
+                      <span className={`text-xs font-semibold shrink-0 inline-flex items-center gap-1 whitespace-nowrap ${mod.accentActionText}`}>
                         <span>Alcance</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
@@ -831,7 +853,7 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                   <ul className="space-y-1.5 text-xs text-slate-600">
                     {selectedRoadmapModule.roadmapDetails.inputs.map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="text-[#1E60A8] font-bold">·</span>
+                        <span className="text-zinc-700 font-bold">·</span>
                         <span>{item}</span>
                       </li>
                     ))}
@@ -851,8 +873,8 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 text-xs text-[#19377B] bg-[#1E60A8]/5 border border-[#1E60A8]/15 rounded-xl p-3.5">
-                <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#1E60A8]" />
+              <div className="flex items-start gap-2.5 text-xs text-teal-900 bg-teal-50/70 border border-teal-200 rounded-xl p-3.5">
+                <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-teal-700" />
                 <span>{selectedRoadmapModule.roadmapDetails.integrationNote}</span>
               </div>
 
@@ -860,7 +882,7 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
               <div>
                 <label
                   htmlFor="roadmap-note"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
+                  className="block text-xs font-bold text-zinc-700 mb-1.5"
                 >
                   Notas o requerimientos específicos de Premex para este módulo
                 </label>
@@ -875,16 +897,16 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                       ? 'Perfil en modo Solo Consulta (sin edición de notas).'
                       : 'Ej. Formato de ERP a importar, sociedades prioritarias o reglas de cruce particulares...'
                   }
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-xs text-zinc-800 focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700 disabled:bg-stone-100 disabled:text-zinc-500"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-3">
+            <div className="px-6 py-4 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setSelectedRoadmapModule(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-200/60 transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:text-zinc-900 rounded-xl hover:bg-stone-200/60 transition-colors cursor-pointer"
               >
                 Cerrar
               </button>
@@ -893,7 +915,7 @@ export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveRoadmapNote}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
                 >
                   {savedNoteFeedback ? (
                     <>

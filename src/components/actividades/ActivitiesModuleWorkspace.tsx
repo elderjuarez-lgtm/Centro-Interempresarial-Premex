@@ -1711,7 +1711,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-slate-900 flex">
+    <div className="min-h-screen bg-[#F6F7F5] text-zinc-900 flex">
       <ActivitiesSidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -1802,7 +1802,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                   ? 'bg-rose-50 border-rose-200 text-rose-900'
                   : feedbackBanner.type === 'auth'
                   ? 'bg-amber-50 border-amber-200 text-amber-950'
-                  : 'bg-blue-50 border-blue-200 text-[#132B63]'
+                  : 'bg-teal-50 border-teal-200 text-teal-950'
               }`}
             >
               <div className="flex items-start gap-2.5">
@@ -1811,7 +1811,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                 ) : feedbackBanner.type === 'error' || feedbackBanner.type === 'auth' ? (
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 ) : (
-                  <Info className="w-4 h-4 text-[#1E60A8] shrink-0 mt-0.5" />
+                  <Info className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 )}
                 <span className="font-medium leading-relaxed">{feedbackBanner.message}</span>
               </div>
@@ -1824,7 +1824,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                     onClick={() => {
                       handleConnectWorkspace().catch(() => {});
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-60"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${isConnectingWorkspace ? 'animate-spin' : ''}`}
@@ -1985,10 +1985,10 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                 type="button"
                 onClick={() => setActiveTab(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                  isActive ? 'text-[#132B63]' : 'text-slate-500'
+                  isActive ? 'text-emerald-800' : 'text-zinc-500'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${isActive ? 'text-[#0F766E]' : 'text-slate-400'}`} />
+                <Icon className={`w-5 h-5 ${isActive ? 'text-emerald-700' : 'text-zinc-400'}`} />
                 <span className="truncate max-w-[78px]">{item.label}</span>
               </button>
             );

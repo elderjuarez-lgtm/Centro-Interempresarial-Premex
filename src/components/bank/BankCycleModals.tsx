@@ -68,9 +68,9 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-[#132B63] text-white">
+        <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between gap-3 bg-[#141820] text-white">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0">
               <Lock className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -82,7 +82,7 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-sky-200 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
             aria-label="Cerrar ventana"
           >
             <X className="w-4 h-4" />
@@ -92,7 +92,7 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
         {/* Body */}
         <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
           {/* Compact Quantitative Audit Summary */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border border-slate-200 rounded-xl p-4 bg-slate-50/70">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border border-stone-200 rounded-xl p-4 bg-stone-50/70">
             <div>
               <div className="text-[11px] font-medium text-slate-500">Sociedades</div>
               <div className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5">
@@ -113,7 +113,7 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
             </div>
             <div>
               <div className="text-[11px] font-medium text-slate-500">Partidas SAP</div>
-              <div className="text-lg font-bold text-[#132B63] font-mono tabular-nums mt-0.5">
+              <div className="text-lg font-bold text-teal-800 font-mono tabular-nums mt-0.5">
                 {openItemsCount}
               </div>
             </div>
@@ -181,7 +181,7 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
               onChange={(e) => setNotes(e.target.value)}
               maxLength={500}
               placeholder="Ej. Cierre mensual revisado contra extractos bancarios y FBL3N de SAP..."
-              className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+              className="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
             />
           </div>
 
@@ -191,18 +191,18 @@ export const CloseReconciliationModal: React.FC<CloseReconciliationModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <div className="px-6 py-3.5 bg-stone-50 border-t border-stone-200 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Cancelar
           </button>
           <button
             type="button"
             onClick={() => onConfirmClose(notes.trim())}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#0E224D] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileCheck2 className="w-4 h-4" />
             <span>Confirmar Cierre</span>
@@ -272,9 +272,9 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-[#1E60A8] text-white">
+        <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between gap-3 bg-[#141820] text-white">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0">
               <FolderPlus className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -286,7 +286,7 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-sky-100 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
             aria-label="Cerrar ventana"
           >
             <X className="w-4 h-4" />
@@ -318,7 +318,7 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
                   id="open-rec-month"
                   value={monthIndex}
                   onChange={(e) => setMonthIndex(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 cursor-pointer"
                 >
                   {SPANISH_MONTHS.map((m, idx) => (
                     <option key={m} value={idx}>
@@ -340,7 +340,7 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
                 id="open-rec-year"
                 value={year}
                 onChange={(e) => setYear(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8] cursor-pointer font-mono tabular-nums"
+                className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-900 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 cursor-pointer font-mono tabular-nums"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -352,12 +352,12 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
           </div>
 
           {/* Selected Period Summary */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-600">
-              <Calendar className="w-4 h-4 text-[#1E60A8] shrink-0" />
+              <Calendar className="w-4 h-4 text-teal-700 shrink-0" />
               <span>Periodo a abrir</span>
             </div>
-            <span className="text-sm font-bold text-[#132B63]">{candidatePeriod}</span>
+            <span className="text-sm font-bold text-teal-800">{candidatePeriod}</span>
           </div>
 
           {/* Duplicate Period Guard */}
@@ -375,12 +375,12 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
           )}
 
           {/* Optional Carry-over of Open Items */}
-          <label className="flex items-start gap-2.5 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3.5 rounded-xl border border-stone-200 hover:bg-stone-50 transition-colors cursor-pointer">
             <input
               type="checkbox"
               checked={carryOverOpenItems}
               onChange={(e) => setCarryOverOpenItems(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+              className="mt-0.5 h-4 w-4 rounded border-stone-300 text-teal-700 focus:ring-teal-700"
             />
             <div className="text-xs">
               <div className="font-semibold text-slate-800">
@@ -394,11 +394,11 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <div className="px-6 py-3.5 bg-stone-50 border-t border-stone-200 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Cancelar
           </button>
@@ -411,7 +411,7 @@ export const OpenReconciliationModal: React.FC<OpenReconciliationModalProps> = (
                 carryOverOpenItems,
               })
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderPlus className="w-4 h-4" />
             <span>Abrir Conciliación</span>
@@ -482,7 +482,7 @@ export const BlockedOpenNoticeModal: React.FC<BlockedOpenNoticeModalProps> = ({
               onClose();
               onProceedToCloseCurrent();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#0E224D] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Cerrar {openPeriod}</span>

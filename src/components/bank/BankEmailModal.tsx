@@ -546,16 +546,16 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
         className="bg-white w-full sm:max-w-3xl max-h-[94dvh] sm:max-h-[90vh] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-gradient-to-r from-[#0E224D] to-[#1E60A8] text-white shrink-0">
+        <div className="px-5 py-4 border-b border-stone-200 flex items-start justify-between gap-3 bg-gradient-to-r from-[#141820] to-teal-900 text-white shrink-0">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0 mt-0.5">
-              <Mail className="w-5 h-5 text-white" />
+              <Mail className="w-5 h-5 text-teal-200" />
             </div>
             <div className="min-w-0">
               <h3 id="bank-email-modal-title" className="text-base font-bold leading-snug truncate">
                 {title}
               </h3>
-              <p className="text-xs text-sky-100 mt-0.5 truncate">{subtitle}</p>
+              <p className="text-xs text-teal-100 mt-0.5 truncate">{subtitle}</p>
             </div>
           </div>
           <button
@@ -601,7 +601,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   type="button"
                   disabled={isAuthorizing}
                   onClick={() => void handleAuthorizeGoogle()}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isAuthorizing ? 'animate-spin' : ''}`} />
                   <span>{isAuthorizing ? 'Autorizando...' : 'Autorizar Gmail'}</span>
@@ -647,20 +647,20 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                     onClick={() => setFormat(opt.id)}
                     className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#132B63] text-white border-[#132B63] shadow-xs'
-                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-white hover:border-[#1E60A8]/50'
+                        ? 'bg-[#141820] text-white border-[#141820] shadow-xs'
+                        : 'bg-stone-50 text-slate-800 border-stone-200 hover:bg-white hover:border-teal-600/50'
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-sky-200' : 'text-[#1E60A8]'
+                        active ? 'text-teal-300' : 'text-teal-700'
                       }`}
                     />
                     <div className="min-w-0">
                       <div className="text-xs font-bold leading-tight">{opt.label}</div>
                       <div
                         className={`text-[10px] mt-0.5 truncate ${
-                          active ? 'text-sky-100/90' : 'text-slate-500'
+                          active ? 'text-stone-300' : 'text-slate-500'
                         }`}
                       >
                         {opt.desc}
@@ -696,8 +696,8 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                       onClick={() => handleSelectScopeMode(modeOpt.id)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#1E60A8] text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                          ? 'bg-teal-700 text-white'
+                          : 'bg-stone-100 text-slate-700 hover:bg-stone-200/80'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -721,8 +721,8 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                       onClick={() => handlePickSociety(soc.key)}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                         isSocActive || (scopeMode === 'custom' && allSocSelected)
-                          ? 'bg-[#132B63] text-white border-[#132B63]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-[#1E60A8]/50'
+                          ? 'bg-[#141820] text-white border-[#141820]'
+                          : 'bg-white text-slate-700 border-stone-200 hover:border-teal-600/50'
                       }`}
                     >
                       {soc.code ? `${soc.code} · ` : ''}
@@ -734,8 +734,8 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
             )}
 
             {/* Search & Account Checklist */}
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border border-stone-200 overflow-hidden">
+              <div className="px-3 py-2 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="relative flex-1 min-w-[180px]">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -743,7 +743,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Filtrar por banco, empresa o número de cuenta..."
-                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-lg focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
                 {scopeMode !== 'individual' && (
@@ -751,7 +751,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSelectVisible}
-                      className="text-[#1E60A8] hover:underline cursor-pointer"
+                      className="text-teal-700 hover:underline cursor-pointer"
                     >
                       Seleccionar visibles
                     </button>
@@ -767,7 +767,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                 )}
               </div>
 
-              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white">
+              <div className="max-h-44 overflow-y-auto divide-y divide-stone-100 bg-white">
                 {filteredItems.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-500">
                     No hay cuentas que coincidan con el filtro.
@@ -783,12 +783,12 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                         type="button"
                         onClick={() => handleToggleItem(itemKey)}
                         className={`w-full px-3 py-2 flex items-center justify-between gap-3 text-left text-xs transition-colors cursor-pointer ${
-                          checked ? 'bg-blue-50/60' : 'hover:bg-slate-50'
+                          checked ? 'bg-teal-50/60' : 'hover:bg-stone-50'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {checked ? (
-                            <CheckSquare className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-teal-700 shrink-0" />
                           ) : (
                             <Square className="w-4 h-4 text-slate-300 shrink-0" />
                           )}
@@ -841,7 +841,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   value={toInput}
                   onChange={(e) => setToInput(e.target.value)}
                   placeholder="auditoria@empresa.com, tesoreria@premexcorp.com"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
                 <p className="text-[10px] text-slate-500 mt-1">
                   Separa varios correos con coma o punto y coma.
@@ -856,7 +856,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   value={ccInput}
                   onChange={(e) => setCcInput(e.target.value)}
                   placeholder="copia@premexcorp.com"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 />
               </div>
             </div>
@@ -872,7 +872,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   setSubjectTouched(true);
                   setSubject(e.target.value);
                 }}
-                className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-stone-300 text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
               />
             </div>
 
@@ -887,14 +887,14 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   setBodyTouched(true);
                   setBodyText(e.target.value);
                 }}
-                className="w-full px-3 py-2 text-xs leading-relaxed rounded-xl border border-slate-300 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 text-xs leading-relaxed rounded-xl border border-stone-300 text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
               />
             </div>
 
             {/* Attachment Summary */}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-slate-700">
-                <Paperclip className="w-3.5 h-3.5 text-[#1E60A8] shrink-0" />
+                <Paperclip className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                 <span>
                   Se adjuntará:{' '}
                   <strong className="text-slate-900">
@@ -912,7 +912,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
                   type="button"
                   disabled={isAuthorizing}
                   onClick={() => void handleAuthorizeGoogle()}
-                  className="text-[11px] font-semibold text-[#1E60A8] hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
                 >
                   {isAuthorizing ? 'Autorizando...' : 'Conectar Gmail antes de enviar'}
                 </button>
@@ -952,7 +952,7 @@ export const BankEmailModal: React.FC<BankEmailModalProps> = ({
             type="button"
             disabled={isSending || selectedItems.length === 0}
             onClick={() => void handleSendViaGmail()}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors shadow-xs cursor-pointer disabled:opacity-50"
           >
             {isSending ? (
               <>

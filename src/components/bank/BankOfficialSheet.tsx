@@ -333,15 +333,15 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
               <button
                 type="button"
                 onClick={openBalanceEditor}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <Pencil className="w-3.5 h-3.5 text-teal-700" />
                 <span>Saldos 00/01/02</span>
               </button>
               <button
                 type="button"
                 onClick={() => openAddItemForm()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Agregar Partida</span>
@@ -351,7 +351,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
           <button
             type="button"
             onClick={() => onOpenAccountPartidas(account.id)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#19377B] bg-[#1E60A8]/10 hover:bg-[#1E60A8]/18 rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
           >
             <ListFilter className="w-3.5 h-3.5" />
             <span>Partidas ({totalPartidasCount})</span>
@@ -359,9 +359,9 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
           <button
             type="button"
             onClick={onOpenPrintPreview}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5 text-[#132B63]" />
+            <Printer className="w-3.5 h-3.5 text-zinc-900" />
             <span>Imprimir / PDF</span>
           </button>
           <button
@@ -379,10 +379,10 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
       {!isReadOnly && isEditingBalances && (
         <form
           onSubmit={handleSaveBalances}
-          className="px-5 py-4 bg-blue-50/70 border-b border-blue-200 space-y-3 print:hidden"
+          className="px-5 py-4 bg-teal-50/70 border-b border-teal-200 space-y-3 print:hidden"
         >
           <div className="flex items-center justify-between">
-            <div className="text-xs font-bold text-[#132B63]">
+            <div className="text-xs font-bold text-zinc-900">
               Ajuste de Subcuentas SAP (00 / 01 / 02) y Saldo Extracto ({monthBanner})
             </div>
             <button
@@ -403,7 +403,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={cutoffInput}
                 onChange={(e) => setCutoffInput(e.target.value)}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -416,7 +416,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={c00Input}
                 onChange={(e) => setC00Input(e.target.value)}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono tabular-nums focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono tabular-nums focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -429,7 +429,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={c01Input}
                 onChange={(e) => setC01Input(e.target.value)}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono tabular-nums focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono tabular-nums focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -442,7 +442,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={c02Input}
                 onChange={(e) => setC02Input(e.target.value)}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono tabular-nums focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono tabular-nums focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -455,7 +455,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={balanceExtractoInput}
                 onChange={(e) => setBalanceExtractoInput(e.target.value)}
-                className="w-full px-3 py-2 bg-[#C4D79B]/35 rounded-lg border border-slate-400 font-mono tabular-nums font-bold focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-[#C4D79B]/35 rounded-lg border border-slate-400 font-mono tabular-nums font-bold focus:outline-hidden focus:border-teal-700"
               />
             </div>
           </div>
@@ -474,7 +474,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
               <button
                 type="button"
                 onClick={() => setBalanceExtractoInput(c00Input)}
-                className="text-[#1E60A8] hover:underline font-sans font-semibold cursor-pointer"
+                className="text-teal-700 hover:underline font-sans font-semibold cursor-pointer"
               >
                 Igualar Extracto a Cta 00
               </button>
@@ -483,13 +483,13 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
               <button
                 type="button"
                 onClick={() => setIsEditingBalances(false)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 rounded-lg cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-stone-200/70 rounded-lg cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Guardar Saldos</span>
@@ -533,8 +533,8 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                   onClick={() => handleSelectSection(secKey)}
                   className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#132B63] text-white border-[#132B63] font-semibold'
-                      : 'bg-white text-slate-700 border-slate-300 hover:border-[#1E60A8]'
+                      ? 'bg-[#141820] text-white border-[#141820] font-semibold'
+                      : 'bg-white text-slate-700 border-stone-300 hover:border-teal-700'
                   }`}
                 >
                   <div className="text-[10px] uppercase tracking-wider opacity-80">
@@ -552,7 +552,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
               <select
                 value={newClase}
                 onChange={(e) => setNewClase(e.target.value)}
-                className="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-300 font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-2.5 py-2 bg-white rounded-lg border border-stone-300 font-mono focus:outline-hidden focus:border-teal-700"
               >
                 {SAP_CLASSES.map((c) => (
                   <option key={c} value={c}>
@@ -566,7 +566,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
               <select
                 value={newSubcuenta}
                 onChange={(e) => setNewSubcuenta(e.target.value as SapSubaccountType)}
-                className="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-300 font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-2.5 py-2 bg-white rounded-lg border border-stone-300 font-mono focus:outline-hidden focus:border-teal-700"
               >
                 <option value="01">01 · Ingresos Pend.</option>
                 <option value="02">02 · Egresos Pend.</option>
@@ -580,7 +580,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 value={newDoc}
                 onChange={(e) => setNewDoc(e.target.value)}
                 placeholder="Ej. 6000020548"
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -590,7 +590,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 required
                 value={newFecha}
                 onChange={(e) => setNewFecha(e.target.value)}
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -605,7 +605,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 value={newValor}
                 onChange={(e) => setNewValor(e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 font-mono tabular-nums focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 font-mono tabular-nums focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -615,7 +615,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 value={newTercero}
                 onChange={(e) => setNewTercero(e.target.value)}
                 placeholder="Cliente / proveedor"
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 focus:outline-hidden focus:border-teal-700"
               />
             </div>
           </div>
@@ -629,7 +629,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 value={newConcepto}
                 onChange={(e) => setNewConcepto(e.target.value)}
                 placeholder="Ej. RENDIMIENTOS, TRANSFERENCIA ACH EN TRANSITO"
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 focus:outline-hidden focus:border-teal-700"
               />
             </div>
             <div>
@@ -641,7 +641,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                 value={newComentario}
                 onChange={(e) => setNewComentario(e.target.value)}
                 placeholder="Referencia contable o explicación"
-                className="w-full px-3 py-2 bg-white rounded-lg border border-slate-300 focus:outline-hidden focus:border-[#1E60A8]"
+                className="w-full px-3 py-2 bg-white rounded-lg border border-stone-300 focus:outline-hidden focus:border-teal-700"
               />
             </div>
           </div>
@@ -737,7 +737,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                       : 'Saldo Libros = Cta 00 + Cta 01 + Cta 02 · Clic para editar subcuentas'
                   }
                   className={`px-2 border-t-2 border-l border-r-2 border-b-[3px] border-b-double border-slate-950 bg-white ${
-                    isReadOnly ? '' : 'cursor-pointer hover:bg-blue-50/70 transition-colors'
+                    isReadOnly ? '' : 'cursor-pointer hover:bg-teal-50/70 transition-colors'
                   }`}
                 >
                   <AmountDisplay value={summary.saldoLibros} currency={currency} bold />
@@ -761,7 +761,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                     isReadOnly
                       ? ''
                       : isInlineEditingExtracto
-                      ? 'ring-2 ring-[#1E60A8] ring-inset'
+                      ? 'ring-2 ring-teal-700 ring-inset'
                       : 'cursor-pointer hover:brightness-95 transition-all'
                   }`}
                 >
@@ -783,7 +783,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                         }
                       }}
                       aria-label="Editar Saldo en Extracto en vivo"
-                      className="w-full bg-white/95 text-slate-950 font-mono font-bold tabular-nums text-right text-[12px] px-1.5 py-0.5 rounded-xs border border-[#1E60A8] focus:outline-hidden"
+                      className="w-full bg-white/95 text-slate-950 font-mono font-bold tabular-nums text-right text-[12px] px-1.5 py-0.5 rounded-xs border border-teal-700 focus:outline-hidden"
                     />
                   ) : (
                     <AmountDisplay value={summary.saldoExtracto} currency={currency} bold />
@@ -815,7 +815,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                         type="button"
                         onClick={() => openAddItemForm('mas_notas_debito_libros')}
                         title="Agregar Nota Débito no contabilizada (+ Libros)"
-                        className="p-0.5 text-slate-400 hover:text-[#1E60A8] shrink-0 cursor-pointer print:hidden"
+                        className="p-0.5 text-slate-400 hover:text-teal-700 shrink-0 cursor-pointer print:hidden"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -841,7 +841,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                         type="button"
                         onClick={() => openAddItemForm('menos_cheques_pendientes')}
                         title="Agregar Cheque / Pago Pendiente (- Extracto)"
-                        className="p-0.5 text-slate-400 hover:text-[#1E60A8] shrink-0 cursor-pointer print:hidden"
+                        className="p-0.5 text-slate-400 hover:text-teal-700 shrink-0 cursor-pointer print:hidden"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -955,7 +955,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                         type="button"
                         onClick={() => openAddItemForm('menos_notas_credito_libros')}
                         title="Agregar Nota Crédito no contabilizada (- Libros)"
-                        className="p-0.5 text-slate-400 hover:text-[#1E60A8] shrink-0 cursor-pointer print:hidden"
+                        className="p-0.5 text-slate-400 hover:text-teal-700 shrink-0 cursor-pointer print:hidden"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -981,7 +981,7 @@ export const BankOfficialSheet: React.FC<BankOfficialSheetProps> = ({
                         type="button"
                         onClick={() => openAddItemForm('mas_consignaciones_pendientes')}
                         title="Agregar Consignación Pendiente (+ Extracto)"
-                        className="p-0.5 text-slate-400 hover:text-[#1E60A8] shrink-0 cursor-pointer print:hidden"
+                        className="p-0.5 text-slate-400 hover:text-teal-700 shrink-0 cursor-pointer print:hidden"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>

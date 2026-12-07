@@ -1,3 +1,9 @@
+import {
+  CLARA_N8N_AGENT_PROMPT,
+  CLARA_N8N_JSON_SCHEMA_EXAMPLE,
+  CLARA_N8N_WORKFLOW_GUIDE,
+} from './claraN8nPrompt';
+
 export type AgentDownloadKey =
   | 'agent_mjs'
   | 'agent_package_json'
@@ -9,7 +15,10 @@ export type AgentDownloadKey =
   | 'python_standalone_py'
   | 'python_requirements'
   | 'python_env_example'
-  | 'python_readme';
+  | 'python_readme'
+  | 'n8n_prompt_md'
+  | 'n8n_schema_json'
+  | 'n8n_guide_md';
 
 export function triggerTextFileDownload(fileName: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -277,7 +286,7 @@ SAP_DISPATCH_DIR=./sap-queue
 `;
 
 const PYTHON_AGENT_PY = `"""
-Agente Puente RPA en Python para Premex Suite (Clara + Work Manager :8037 + SAP)
+Agente Puente RPA en Python para Premex 360 (Clara + Work Manager :8037 + SAP)
 --------------------------------------------------------------------------------
 Funciona 100% compatible con la pestaña "Conectores RPA" y "Extracción Clara" de la app web.
 Expone http://127.0.0.1:4780 y permite:
@@ -1002,7 +1011,7 @@ if __name__ == "__main__":
 
 const PYTHON_README = `# Guía Rápida: Automatización en Python (Clara + Work Manager :8037)
 
-Como ya probaste que puedes autenticarte y operar Work Manager desde Python, tienes **dos formas** de conectarlo con la Suite Premex:
+Como ya probaste que puedes autenticarte y operar Work Manager desde Python, tienes **dos formas** de conectarlo con Premex 360:
 
 ## Opción 1: Puente Python en Vivo (recomendada)
 La app web se comunica en directo con tu script Python en \`http://127.0.0.1:4780\`:
@@ -1257,6 +1266,27 @@ export function getAgentTemplateSpec(key: AgentDownloadKey): {
         content: PYTHON_README,
         mime: 'text/markdown;charset=utf-8',
         title: 'README_PYTHON_RPA.md (Guía paso a paso Python)',
+      };
+    case 'n8n_prompt_md':
+      return {
+        fileName: 'PROMPT_AGENTE_N8N_CLARA_WM.md',
+        content: CLARA_N8N_AGENT_PROMPT,
+        mime: 'text/markdown;charset=utf-8',
+        title: 'PROMPT_AGENTE_N8N_CLARA_WM.md (System Prompt Oficial n8n)',
+      };
+    case 'n8n_schema_json':
+      return {
+        fileName: 'clara_wm_n8n_schema_ejemplo.json',
+        content: JSON.stringify(CLARA_N8N_JSON_SCHEMA_EXAMPLE, null, 2),
+        mime: 'application/json;charset=utf-8',
+        title: 'clara_wm_n8n_schema_ejemplo.json (Ejemplo JSON n8n)',
+      };
+    case 'n8n_guide_md':
+      return {
+        fileName: 'README_N8N_CLARA_WM.md',
+        content: CLARA_N8N_WORKFLOW_GUIDE,
+        mime: 'text/markdown;charset=utf-8',
+        title: 'README_N8N_CLARA_WM.md (Guía Conexión n8n)',
       };
   }
 }

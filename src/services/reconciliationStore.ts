@@ -16,6 +16,10 @@ import {
   withFirestoreTimeout,
   fetchWithTimeout,
   isRecoverableFirestoreSdkError,
+  isFirestoreQuotaExceededError,
+  markFirestoreQuotaExceeded,
+  clearFirestoreQuotaCooldown,
+  formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { EntityMapping, Movement, ClosedMonthRecord, ReconciliationScope } from '../types';
 
@@ -74,6 +78,12 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  if (isFirestoreQuotaExceededError(error)) {
+    markFirestoreQuotaExceeded();
+    const friendly = formatFirestoreQuotaErrorMessage(error);
+    console.warn(`Firestore Quota Exceeded (${operationType} en ${path}):`, error);
+    throw new Error(friendly);
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -396,10 +406,15 @@ const saveReconciliationViaRest = async (params: {
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
-    throw new Error(
-      errBody?.error?.message || `Error al guardar vía Firestore REST (${res.status})`
-    );
+    const rawMsg =
+      errBody?.error?.message || `Error al guardar vía Firestore REST (${res.status})`;
+    if (res.status === 429 || isFirestoreQuotaExceededError(rawMsg)) {
+      markFirestoreQuotaExceeded();
+      throw new Error(formatFirestoreQuotaErrorMessage(rawMsg));
+    }
+    throw new Error(rawMsg);
   }
+  clearFirestoreQuotaCooldown();
 
   return {
     id: targetDocId,

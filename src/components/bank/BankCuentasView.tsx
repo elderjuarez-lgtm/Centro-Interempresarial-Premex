@@ -277,14 +277,14 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Sub-navigation bar */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex bg-slate-100 p-1 rounded-xl text-xs">
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex bg-stone-100 p-1 rounded-xl text-xs">
           <button
             type="button"
             onClick={() => setSubTab('cuentas')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
               subTab === 'cuentas'
-                ? 'bg-white text-[#132B63] shadow-2xs'
+                ? 'bg-white text-teal-800 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -296,7 +296,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
             onClick={() => setSubTab('sociedades')}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold transition-colors cursor-pointer ${
               subTab === 'sociedades'
-                ? 'bg-white text-[#132B63] shadow-2xs'
+                ? 'bg-white text-teal-800 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -311,7 +311,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
               aria-label="Filtrar cuentas por sociedad"
               value={societyFilterCode}
               onChange={(e) => setSocietyFilterCode(e.target.value)}
-              className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-[#1E60A8]"
+              className="px-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl font-medium text-slate-800 focus:outline-hidden focus:border-teal-700"
             >
               <option value="ALL">Todas las sociedades</option>
               {societies.map((s) => (
@@ -326,7 +326,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
             <button
               type="button"
               onClick={subTab === 'cuentas' ? openNewAccountForm : openNewSocietyForm}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{subTab === 'cuentas' ? 'Nueva Cuenta Bancaria' : 'Nueva Sociedad'}</span>
@@ -341,11 +341,11 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
           {canEditMaster && isAccountFormOpen && (
             <form
               onSubmit={handleSaveAccount}
-              className="bg-white rounded-2xl border border-blue-200 p-5 space-y-4 shadow-xs"
+              className="bg-white rounded-2xl border border-teal-200 p-5 space-y-4 shadow-xs"
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-bold text-[#132B63]">
+                  <h4 className="text-sm font-bold text-zinc-900">
                     {editingAccountId ? 'Editar Cuenta Bancaria' : 'Nueva Cuenta Bancaria'}
                   </h4>
                 </div>
@@ -365,7 +365,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     <select
                       value={accSociedadCode}
                       onChange={(e) => handleSelectSocietyForAccount(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                      className="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                     >
                       {societies.map((s) => (
                         <option key={s.id} value={s.codigoSociedad}>
@@ -380,7 +380,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                       value={accSociedadNombre}
                       onChange={(e) => setAccSociedadNombre(e.target.value)}
                       placeholder="Nombre sociedad"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg"
                     />
                   )}
                 </div>
@@ -395,7 +395,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accBanco}
                     onChange={(e) => setAccBanco(e.target.value)}
                     placeholder="Ej. BANCO BANCOLOMBIA S.A"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
 
@@ -409,7 +409,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accNumero}
                     onChange={(e) => setAccNumero(e.target.value)}
                     placeholder="Ej. 06411-9"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
 
@@ -419,7 +419,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     <select
                       value={accTipo}
                       onChange={(e) => setAccTipo(e.target.value as BankAccountType)}
-                      className="px-2 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                      className="px-2 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                     >
                       {ACCOUNT_TYPES.map((t) => (
                         <option key={t} value={t}>
@@ -430,7 +430,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     <select
                       value={accMoneda}
                       onChange={(e) => setAccMoneda(e.target.value as BankCurrency)}
-                      className="px-2 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                      className="px-2 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                     >
                       {CURRENCIES.map((c) => (
                         <option key={c} value={c}>
@@ -452,7 +452,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accProducto}
                     onChange={(e) => setAccProducto(e.target.value)}
                     placeholder="Ej. Fondo de Valores RENTA LIQUIDEZ-1"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
 
@@ -465,7 +465,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accCta00}
                     onChange={(e) => handleCta00Change(e.target.value)}
                     placeholder="Ej. 8001502800"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
 
@@ -478,7 +478,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accCta01}
                     onChange={(e) => setAccCta01(e.target.value)}
                     placeholder="Ej. 8001502801"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
 
@@ -491,22 +491,22 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={accCta02}
                     onChange={(e) => setAccCta02(e.target.value)}
                     placeholder="Ej. 8001502802"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
                 <button
                   type="button"
                   onClick={() => setIsAccountFormOpen(false)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{editingAccountId ? 'Actualizar Cuenta' : 'Crear Cuenta'}</span>
@@ -536,7 +536,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     return (
                       <tr
                         key={acc.id}
-                        className={`hover:bg-slate-50/80 ${isActive ? 'bg-blue-50/40' : ''}`}
+                        className={`hover:bg-stone-50/80 ${isActive ? 'bg-teal-50/45' : ''}`}
                       >
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2.5">
@@ -595,7 +595,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                               type="button"
                               onClick={() => onSelectAccountAndOpen(acc.id)}
                               title="Abrir en Centro de Cuadre"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#1E60A8] bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 rounded-lg cursor-pointer"
                             >
                               <span>Abrir</span>
                               <ArrowUpRight className="w-3 h-3" />
@@ -606,7 +606,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                                   type="button"
                                   onClick={() => openEditAccountForm(acc)}
                                   title="Editar cuenta"
-                                  className="p-1.5 text-slate-500 hover:text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                                  className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
@@ -638,10 +638,10 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
           {canEditMaster && isSocietyFormOpen && (
             <form
               onSubmit={handleSaveSociety}
-              className="bg-white rounded-2xl border border-blue-200 p-5 space-y-4 shadow-xs"
+              className="bg-white rounded-2xl border border-teal-200 p-5 space-y-4 shadow-xs"
             >
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-[#132B63]">
+                <h4 className="text-sm font-bold text-zinc-900">
                   {editingSocietyId ? 'Editar Sociedad SAP' : 'Nueva Sociedad SAP'}
                 </h4>
                 <button
@@ -664,7 +664,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={socCodigo}
                     onChange={(e) => setSocCodigo(e.target.value)}
                     placeholder="Ej. 1000"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
                 <div className="lg:col-span-2">
@@ -677,7 +677,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={socNombre}
                     onChange={(e) => setSocNombre(e.target.value)}
                     placeholder="Ej. Premex S.A.S."
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
                 <div>
@@ -688,7 +688,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={socPais}
                     onChange={(e) => setSocPais(e.target.value)}
                     placeholder="Colombia"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
                 <div>
@@ -696,7 +696,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                   <select
                     value={socMoneda}
                     onChange={(e) => setSocMoneda(e.target.value as BankCurrency)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   >
                     {CURRENCIES.map((c) => (
                       <option key={c} value={c}>
@@ -717,22 +717,22 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                     value={socNit}
                     onChange={(e) => setSocNit(e.target.value)}
                     placeholder="Ej. 890903865-1"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono focus:outline-hidden focus:border-[#1E60A8]"
+                    className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg font-mono focus:outline-hidden focus:border-teal-700"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
                 <button
                   type="button"
                   onClick={() => setIsSocietyFormOpen(false)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-stone-100 rounded-lg cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{editingSocietyId ? 'Actualizar Sociedad' : 'Crear Sociedad'}</span>
@@ -761,7 +761,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                       accountCountsBySoc.get(soc.codigoSociedad.trim().toUpperCase()) || 0;
                     return (
                       <tr key={soc.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4 font-mono font-bold text-[#132B63]">
+                        <td className="py-3 px-4 font-mono font-bold text-teal-800">
                           {soc.codigoSociedad}
                         </td>
                         <td className="py-3 px-3 font-semibold text-slate-900">{soc.nombre}</td>
@@ -780,7 +780,7 @@ export const BankCuentasView: React.FC<BankCuentasViewProps> = ({
                                 type="button"
                                 onClick={() => openEditSocietyForm(soc)}
                                 title="Editar sociedad"
-                                className="p-1.5 text-slate-500 hover:text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                                className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>

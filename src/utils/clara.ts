@@ -10,6 +10,7 @@ import {
   ClaraWorkManagerInvoice,
   ClaraWorkManagerRadicacionStatus,
   ClaraWorkManagerStatus,
+  ClaraWorkspaceData,
   EffectivePermissions,
 } from '../types';
 
@@ -2187,5 +2188,941 @@ export const downloadWmPendingForPythonJson = (transactions: ClaraTransaction[])
 
   return { fileName, count: candidates.length };
 };
+
+// ============================================================================
+// Agente n8n Exchange & Auto-Reconciliation Helpers (Webhook / JSON / Context)
+// ============================================================================
+
+export interface ParsedClaraN8nPayload {
+  schemaVersion: string;
+  source: string;
+  transactions: ClaraTransaction[];
+  workManagerInvoices: ClaraWorkManagerInvoice[];
+  wmResults: Array<PythonWmCheckResultItem & { claraTxId?: string }>;
+  vendors: ClaraVendor[];
+  warnings: string[];
+}
+
+export interface N8nReconciliationMergeSummary {
+  addedTxs: number;
+  updatedTxs: number;
+  addedWmInvoices: number;
+  updatedWmInvoices: number;
+  wmUpdatesApplied: number;
+  addedVendors: number;
+  cuadreOkCount: number;
+  readySapCount: number;
+}
+
+function tryParseJsonString(val: string): unknown {
+  const cleaned = val
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const firstBracket = cleaned.indexOf('[');
+    const startIdx =
+      firstBrace === -1
+        ? firstBracket
+        : firstBracket === -1
+        ? firstBrace
+        : Math.min(firstBrace, firstBracket);
+    if (startIdx >= 0) {
+      const lastBrace = cleaned.lastIndexOf('}');
+      const lastBracket = cleaned.lastIndexOf(']');
+      const endIdx = Math.max(lastBrace, lastBracket);
+      if (endIdx > startIdx) {
+        try {
+          return JSON.parse(cleaned.slice(startIdx, endIdx + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+}
+
+function unwrapN8nRoot(rawInput: unknown): Record<string, unknown> {
+  let current: unknown = rawInput;
+  if (typeof current === 'string') {
+    current = tryParseJsonString(current);
+  }
+
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (Array.isArray(current)) {
+      const unwrapped = current.map((item) => {
+        if (item && typeof item === 'object' && 'json' in (item as Record<string, unknown>)) {
+          const inner = (item as Record<string, unknown>).json;
+          return typeof inner === 'string' ? tryParseJsonString(inner) ?? inner : inner;
+        }
+        return item;
+      });
+
+      // If elements are envelope batches containing transactions/workManagerInvoices, merge them
+      const hasContainer = unwrapped.some(
+        (el) =>
+          el &&
+          typeof el === 'object' &&
+          ('transactions' in (el as Record<string, unknown>) ||
+            'workManagerInvoices' in (el as Record<string, unknown>) ||
+            'wmResults' in (el as Record<string, unknown>) ||
+            'output' in (el as Record<string, unknown>))
+      );
+
+      if (hasContainer) {
+        const mergedTxs: unknown[] = [];
+        const mergedWmInv: unknown[] = [];
+        const mergedWmRes: unknown[] = [];
+        const mergedVendors: unknown[] = [];
+        let schemaVersion = 'premex-clara-n8n-v1';
+        let source = 'n8n-agent';
+
+        unwrapped.forEach((el) => {
+          const container =
+            el && typeof el === 'object' && 'output' in (el as Record<string, unknown>)
+              ? unwrapN8nRoot((el as Record<string, unknown>).output)
+              : (el as Record<string, unknown>);
+          if (!container || typeof container !== 'object') return;
+          if (typeof container.schemaVersion === 'string') schemaVersion = container.schemaVersion;
+          if (typeof container.source === 'string') source = container.source;
+          if (Array.isArray(container.transactions)) mergedTxs.push(...container.transactions);
+          if (Array.isArray(container.items)) mergedTxs.push(...container.items);
+          if (Array.isArray(container.workManagerInvoices)) mergedWmInv.push(...container.workManagerInvoices);
+          if (Array.isArray(container.wmInvoices)) mergedWmInv.push(...container.wmInvoices);
+          if (Array.isArray(container.wmResults)) mergedWmRes.push(...container.wmResults);
+          if (Array.isArray(container.results)) mergedWmRes.push(...container.results);
+          if (Array.isArray(container.vendors)) mergedVendors.push(...container.vendors);
+        });
+
+        return {
+          schemaVersion,
+          source,
+          transactions: mergedTxs,
+          workManagerInvoices: mergedWmInv,
+          wmResults: mergedWmRes,
+          vendors: mergedVendors,
+        };
+      }
+
+      return { transactions: unwrapped };
+    }
+
+    if (current && typeof current === 'object') {
+      const obj = current as Record<string, unknown>;
+      if (typeof obj.output === 'string') {
+        const parsedOutput = tryParseJsonString(obj.output);
+        if (parsedOutput) {
+          current = parsedOutput;
+          continue;
+        }
+      }
+      if (obj.output && typeof obj.output === 'object') {
+        current = obj.output;
+        continue;
+      }
+      if (obj.json && typeof obj.json === 'object') {
+        current = obj.json;
+        continue;
+      }
+      if (typeof obj.text === 'string') {
+        const parsedText = tryParseJsonString(obj.text);
+        if (parsedText) {
+          current = parsedText;
+          continue;
+        }
+      }
+      if (obj.payload && typeof obj.payload === 'object' && !('transactions' in obj)) {
+        current = obj.payload;
+        continue;
+      }
+      if (obj.data && typeof obj.data === 'object' && !('transactions' in obj)) {
+        current = obj.data;
+        continue;
+      }
+      if (obj.body && typeof obj.body === 'object' && !('transactions' in obj)) {
+        current = obj.body;
+        continue;
+      }
+      return obj;
+    }
+
+    break;
+  }
+
+  return {};
+}
+
+function normalizeEstadoDian(raw: unknown): ClaraWorkManagerInvoice['estadoDian'] {
+  const s = normalizeTextKey(String(raw || ''));
+  if (s.includes('reclamo') || s.includes('rechaz')) return 'Con Reclamo';
+  if (s.includes('aprobad')) return 'Aprobada';
+  if (s.includes('pendient')) return 'Pendiente';
+  return 'Recibida';
+}
+
+function normalizeErpTarget(raw: unknown): ClaraErpTarget {
+  const s = String(raw || '').trim().toUpperCase();
+  if (s === 'SAP') return 'SAP';
+  if (s === 'ODOO') return 'Odoo';
+  return 'Por definir';
+}
+
+export const parseClaraN8nPayload = (
+  rawInput: unknown,
+  options?: { defaultSociedad?: string; detectExteriorAuto?: boolean }
+): ParsedClaraN8nPayload => {
+  const defaultSociedad = options?.defaultSociedad || 'PREMEX';
+  const detectExteriorAuto = options?.detectExteriorAuto ?? true;
+  const warnings: string[] = [];
+
+  const root = unwrapN8nRoot(rawInput);
+  const schemaVersion = String(root.schemaVersion || 'premex-clara-n8n-v1').trim();
+  const source = String(root.source || 'n8n-agent').trim();
+
+  const rawTxs = (
+    Array.isArray(root.transactions)
+      ? root.transactions
+      : Array.isArray(root.gastos)
+      ? root.gastos
+      : Array.isArray(root.movimientos)
+      ? root.movimientos
+      : Array.isArray(root.items)
+      ? root.items
+      : []
+  ) as unknown[];
+
+  const rawWmInvoices = (
+    Array.isArray(root.workManagerInvoices)
+      ? root.workManagerInvoices
+      : Array.isArray(root.wmInvoices)
+      ? root.wmInvoices
+      : Array.isArray(root.facturasWm)
+      ? root.facturasWm
+      : Array.isArray(root.facturas_wm)
+      ? root.facturas_wm
+      : []
+  ) as unknown[];
+
+  const rawWmResults = (
+    Array.isArray(root.wmResults)
+      ? root.wmResults
+      : Array.isArray(root.wm_results)
+      ? root.wm_results
+      : Array.isArray(root.results)
+      ? root.results
+      : Array.isArray(root.validacionesWm)
+      ? root.validacionesWm
+      : []
+  ) as unknown[];
+
+  const rawVendors = (
+    Array.isArray(root.vendors)
+      ? root.vendors
+      : Array.isArray(root.terceros)
+      ? root.terceros
+      : Array.isArray(root.proveedores)
+      ? root.proveedores
+      : []
+  ) as unknown[];
+
+  const rawRows = Array.isArray(root.rows) ? root.rows : [];
+
+  const transactions: ClaraTransaction[] = [];
+
+  rawTxs.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object') return;
+    const rawEntry = entry as Record<string, unknown>;
+    const obj =
+      rawEntry.json && typeof rawEntry.json === 'object'
+        ? (rawEntry.json as Record<string, unknown>)
+        : rawEntry;
+
+    const nestedFactura =
+      obj.factura && typeof obj.factura === 'object'
+        ? (obj.factura as Record<string, unknown>)
+        : obj.invoice && typeof obj.invoice === 'object'
+        ? (obj.invoice as Record<string, unknown>)
+        : {};
+
+    const nestedWm =
+      obj.workManager && typeof obj.workManager === 'object'
+        ? (obj.workManager as Record<string, unknown>)
+        : obj.wm && typeof obj.wm === 'object'
+        ? (obj.wm as Record<string, unknown>)
+        : {};
+
+    const comercio = String(
+      obj.comercio ??
+        obj.merchant ??
+        obj.merchantName ??
+        obj.establecimiento ??
+        obj.proveedor ??
+        nestedFactura.razonSocialEmisor ??
+        ''
+    ).trim();
+
+    const valor = parseSpreadsheetNumber(
+      obj.valor ?? obj.amount ?? obj.monto ?? obj.total_clara ?? obj.importe ?? obj.total ?? 0
+    );
+
+    if (!comercio && valor <= 0) {
+      warnings.push(`Fila ${index + 1}: sin comercio ni valor positivo, omitida.`);
+      return;
+    }
+
+    const fecha = parseSpreadsheetDate(
+      obj.fecha ?? obj.date ?? obj.fecha_gasto ?? obj.createdAt ?? obj.facturaFecha
+    );
+    const moneda =
+      String(obj.moneda ?? obj.currency ?? nestedFactura.moneda ?? 'COP').trim().toUpperCase() ||
+      'COP';
+    const sociedad =
+      String(obj.sociedad ?? obj.company ?? obj.empresa ?? obj.legalEntity ?? defaultSociedad).trim() ||
+      defaultSociedad;
+    const pais = String(obj.pais ?? obj.country ?? 'Colombia').trim() || 'Colombia';
+
+    const autoForeign = detectExteriorAuto
+      ? detectIsForeignExpense({ pais, moneda, comercio, sociedad })
+      : { isForeign: false };
+    const origenRaw = String(obj.origenGasto ?? obj.origen_gasto ?? obj.origen ?? '')
+      .trim()
+      .toLowerCase();
+    const isExterior =
+      origenRaw === 'exterior' ||
+      Boolean(obj.esExterior ?? obj.is_foreign) ||
+      (origenRaw !== 'nacional' && autoForeign.isForeign);
+
+    const facturaNumero = String(
+      obj.facturaNumero ??
+        obj.factura_numero ??
+        obj.numeroFactura ??
+        obj.invoiceNumber ??
+        nestedFactura.numero ??
+        nestedFactura.numeroFactura ??
+        ''
+    ).trim();
+
+    const facturaSerie = String(
+      obj.facturaSerie ?? obj.factura_serie ?? obj.serie ?? nestedFactura.serie ?? ''
+    ).trim();
+    const facturaCufe = String(
+      obj.facturaCufe ?? obj.factura_cufe ?? obj.cufe ?? obj.cude ?? nestedFactura.cufe ?? ''
+    ).trim();
+    const facturaFechaRaw =
+      obj.facturaFecha ?? obj.factura_fecha ?? obj.invoiceDate ?? nestedFactura.fecha;
+    const facturaFecha = facturaFechaRaw ? parseSpreadsheetDate(facturaFechaRaw) : undefined;
+    const facturaNit = String(
+      obj.facturaNit ??
+        obj.factura_nit ??
+        obj.nitEmisor ??
+        obj.nit_emisor ??
+        nestedFactura.nit ??
+        obj.nitComercio ??
+        obj.nit ??
+        ''
+    ).trim();
+    const facturaProveedor = String(
+      obj.facturaProveedor ??
+        obj.factura_proveedor ??
+        obj.razonSocialEmisor ??
+        nestedFactura.proveedor ??
+        ''
+    ).trim();
+    const facturaMoneda = String(
+      obj.facturaMoneda ?? obj.factura_moneda ?? nestedFactura.moneda ?? (facturaNumero ? moneda : '')
+    )
+      .trim()
+      .toUpperCase();
+
+    const rawInvTotal =
+      obj.facturaTotal ?? obj.factura_total ?? obj.invoiceTotal ?? nestedFactura.total;
+    const rawInvSub =
+      obj.facturaSubtotal ?? obj.factura_subtotal ?? obj.subtotal ?? nestedFactura.subtotal;
+    const rawInvTax =
+      obj.facturaImpuesto ??
+      obj.factura_impuesto ??
+      obj.impuesto ??
+      obj.iva ??
+      nestedFactura.impuesto;
+    const rawInvPct =
+      obj.facturaPorcentajeImpuesto ??
+      obj.factura_porcentaje_impuesto ??
+      obj.porcentajeImpuesto ??
+      nestedFactura.porcentajeImpuesto;
+
+    const facturaTotal =
+      rawInvTotal !== undefined && rawInvTotal !== ''
+        ? parseSpreadsheetNumber(rawInvTotal)
+        : undefined;
+    const facturaImpuesto =
+      rawInvTax !== undefined && rawInvTax !== ''
+        ? parseSpreadsheetNumber(rawInvTax)
+        : undefined;
+    const facturaSubtotal =
+      rawInvSub !== undefined && rawInvSub !== ''
+        ? parseSpreadsheetNumber(rawInvSub)
+        : facturaTotal !== undefined && facturaImpuesto !== undefined
+        ? Math.max(0, Math.round((facturaTotal - facturaImpuesto) * 100) / 100)
+        : undefined;
+    const facturaPorcentajeImpuesto =
+      rawInvPct !== undefined && rawInvPct !== ''
+        ? parseSpreadsheetNumber(rawInvPct)
+        : undefined;
+
+    const wmRaw =
+      obj.wmRadicacionStatus ??
+      obj.wm_radicacion_status ??
+      obj.estadoWm ??
+      obj.estado_wm ??
+      obj.wmStatus ??
+      nestedWm.estado ??
+      nestedWm.status;
+
+    const wmStatus: ClaraWorkManagerRadicacionStatus = isExterior
+      ? 'exenta_exterior'
+      : wmRaw
+      ? normalizePythonWmEstado(wmRaw)
+      : facturaNumero
+      ? 'no_radicada'
+      : 'pendiente';
+
+    const erpParsed = normalizeErpTarget(obj.erpDestino ?? obj.erp_destino ?? obj.erp);
+    const claraTxId = String(
+      obj.claraTxId ??
+        obj.clara_tx_id ??
+        obj.transactionId ??
+        obj.id_clara ??
+        obj.id ??
+        `N8N-${Date.now().toString().slice(-4)}-${index + 1}`
+    ).trim();
+
+    const txIdHint = String(obj.txId ?? obj.tx_id ?? '').trim();
+
+    transactions.push({
+      id: txIdHint || `clara-n8n-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
+      claraTxId,
+      fecha,
+      sociedad,
+      tarjetahabiente: String(
+        obj.tarjetahabiente ?? obj.cardholder ?? obj.usuario ?? obj.empleado ?? obj.titular ?? 'Usuario Clara'
+      ).trim(),
+      tarjetaUltimos4: String(obj.tarjetaUltimos4 ?? obj.last4 ?? '').trim() || undefined,
+      comercio: comercio || 'Comercio Clara',
+      nitComercio: String(obj.nitComercio ?? obj.nit ?? obj.taxId ?? facturaNit ?? '').trim(),
+      pais: isExterior && pais === 'Colombia' ? 'Exterior' : pais,
+      moneda,
+      valor,
+      centroCosto: String(
+        obj.centroCosto ?? obj.centro_costo ?? obj.costCenter ?? obj.ceco ?? ''
+      ).trim(),
+      observacion: String(
+        obj.observacion ?? obj.description ?? obj.concepto ?? obj.memo ?? `Gasto Clara en ${comercio}`
+      ).trim(),
+      categoria: String(obj.categoria ?? obj.category ?? '').trim(),
+      estadoClara:
+        obj.estadoClara === 'Pendiente' ||
+        obj.estadoClara === 'Reembolso' ||
+        obj.estadoClara === 'Rechazada'
+          ? obj.estadoClara
+          : 'Autorizada',
+      origenGasto: isExterior ? 'exterior' : 'nacional',
+      motivoExterior: isExterior
+        ? String(obj.motivoExterior || autoForeign.reason || 'Detectado como exterior por Agente n8n')
+        : undefined,
+      workManagerStatus:
+        wmStatus === 'exenta_exterior'
+          ? 'exenta_exterior'
+          : wmStatus === 'radicada'
+          ? 'validada'
+          : wmStatus === 'inconsistencia'
+          ? 'diferencia_valor'
+          : 'pendiente_factura',
+      wmRadicacionStatus: wmStatus,
+      wmRadicacionNumero:
+        String(obj.wmRadicacionNumero ?? nestedWm.numero ?? facturaNumero).trim() || undefined,
+      wmRadicacionFecha:
+        String(obj.wmRadicacionFecha ?? obj.radicacionFecha ?? nestedWm.fecha ?? '').trim() ||
+        undefined,
+      wmMensajeValidacion:
+        String(obj.wmMensajeValidacion ?? obj.mensajeWm ?? nestedWm.mensaje ?? '').trim() || undefined,
+      facturaNumero: facturaNumero || undefined,
+      facturaSerie: facturaSerie || undefined,
+      facturaCufe: facturaCufe || undefined,
+      facturaFecha,
+      facturaNit: facturaNit || undefined,
+      facturaProveedor: facturaProveedor || undefined,
+      facturaMoneda: facturaMoneda || undefined,
+      facturaSubtotal,
+      facturaImpuesto,
+      facturaPorcentajeImpuesto,
+      facturaTotal,
+      facturaArchivoNombre:
+        String(obj.facturaArchivoNombre ?? obj.archivoFactura ?? nestedFactura.archivo ?? '').trim() ||
+        undefined,
+      erpDestino: erpParsed === 'Por definir' ? 'SAP' : erpParsed,
+      indicadorImpuesto:
+        String(obj.indicadorImpuesto ?? obj.indicador_impuesto ?? '').trim() ||
+        (isExterior ? 'S0' : ''),
+      cuentaContable: String(obj.cuentaContable ?? obj.cuenta_contable ?? '').trim(),
+      sapSociedad: String(obj.sapSociedad ?? obj.sap_sociedad ?? '').trim() || undefined,
+      sapCentroCosto: String(obj.sapCentroCosto ?? obj.sap_centro_costo ?? '').trim() || undefined,
+      sapClaseFactura: String(obj.sapClaseFactura ?? obj.sap_clase_factura ?? '').trim() || undefined,
+      estadoContable: 'borrador',
+      origenRegistro: 'api_clara',
+      notasRevision: String(obj.notasRevision ?? obj.notas_revision ?? '').trim() || undefined,
+    });
+  });
+
+  if (transactions.length === 0 && rawRows.length > 0) {
+    rawRows.forEach((row, index) => {
+      if (!Array.isArray(row)) return;
+      const mapped = mapRawTableRowToClaraTx(
+        row.map((c) => String(c ?? '')),
+        index,
+        defaultSociedad,
+        detectExteriorAuto
+      );
+      if (mapped) transactions.push(mapped);
+    });
+  }
+
+  const workManagerInvoices: ClaraWorkManagerInvoice[] = [];
+  rawWmInvoices.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object') return;
+    const item = entry as Record<string, unknown>;
+    const numeroFactura = String(
+      item.numeroFactura ?? item.numero_factura ?? item.factura ?? item.documento ?? ''
+    ).trim();
+    const razonSocialEmisor = String(
+      item.razonSocialEmisor ?? item.razon_social ?? item.emisor ?? item.proveedor ?? ''
+    ).trim();
+    const total = parseSpreadsheetNumber(item.total ?? item.valor ?? item.importe ?? 0);
+    if (!numeroFactura && !razonSocialEmisor && total <= 0) return;
+    const impuesto = parseSpreadsheetNumber(item.impuesto ?? item.iva ?? 0);
+    const subtotalRaw = parseSpreadsheetNumber(item.subtotal ?? item.base ?? 0);
+    const subtotal = subtotalRaw > 0 ? subtotalRaw : Math.max(0, total - impuesto);
+
+    workManagerInvoices.push({
+      id: `wm-n8n-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
+      numeroFactura: numeroFactura || `WM-N8N-${index + 1}`,
+      cufe: String(item.cufe ?? item.cude ?? '').trim(),
+      fechaEmision: parseSpreadsheetDate(item.fechaEmision ?? item.fecha_emision ?? item.fecha),
+      nitEmisor: String(item.nitEmisor ?? item.nit_emisor ?? item.nit ?? '').trim(),
+      razonSocialEmisor: razonSocialEmisor || 'Emisor Work Manager',
+      sociedadReceptora:
+        String(item.sociedadReceptora ?? item.sociedad ?? defaultSociedad).trim() || defaultSociedad,
+      moneda: String(item.moneda ?? item.currency ?? 'COP').trim().toUpperCase() || 'COP',
+      subtotal,
+      impuesto,
+      total,
+      estadoDian: normalizeEstadoDian(item.estadoDian ?? item.estado_dian ?? item.estado),
+      origenCarga: 'api_wm',
+    });
+  });
+
+  const wmResults: Array<PythonWmCheckResultItem & { claraTxId?: string }> = [];
+  rawWmResults.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const item = entry as Record<string, unknown>;
+    wmResults.push({
+      txId: item.txId ? String(item.txId).trim() : undefined,
+      claraTxId: item.claraTxId ? String(item.claraTxId).trim() : undefined,
+      numeroFactura: item.numeroFactura ? String(item.numeroFactura).trim() : undefined,
+      estado: normalizePythonWmEstado(item.estado ?? item.status ?? item.wmRadicacionStatus),
+      radicacionFecha: item.radicacionFecha ? parseSpreadsheetDate(item.radicacionFecha) : undefined,
+      mensaje:
+        item.mensaje || item.message
+          ? String(item.mensaje ?? item.message).trim()
+          : undefined,
+    });
+  });
+
+  const vendors: ClaraVendor[] = [];
+  rawVendors.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object') return;
+    const v = entry as Record<string, unknown>;
+    const razonSocial = String(v.razonSocial ?? v.razon_social ?? v.nombre ?? '').trim();
+    const nitTaxId = String(v.nitTaxId ?? v.nit ?? v.taxId ?? '').trim();
+    if (!razonSocial && !nitTaxId) return;
+
+    const aliases = Array.isArray(v.aliasComerciosClara)
+      ? v.aliasComerciosClara.map((a) => String(a || '').trim()).filter(Boolean)
+      : Array.isArray(v.aliases)
+      ? v.aliases.map((a) => String(a || '').trim()).filter(Boolean)
+      : razonSocial
+      ? [razonSocial]
+      : [];
+
+    const erpObj =
+      String(v.erpObjetivo || '').toUpperCase() === 'ODOO'
+        ? 'Odoo'
+        : String(v.erpObjetivo || '').toUpperCase() === 'AMBOS'
+        ? 'Ambos'
+        : 'SAP';
+
+    vendors.push({
+      id: `vnd-n8n-${Date.now()}-${index}`,
+      nitTaxId: nitTaxId || 'PENDIENTE-NIT',
+      razonSocial: (razonSocial || nitTaxId).toUpperCase(),
+      aliasComerciosClara: aliases,
+      pais: String(v.pais || (v.esExterior ? 'Exterior' : 'Colombia')).trim(),
+      esExterior: Boolean(v.esExterior),
+      tipoPersona: v.esExterior ? 'Extranjero' : 'Jurídica',
+      regimenFiscal: String(
+        v.regimenFiscal || (v.esExterior ? 'Proveedor del Exterior' : 'Responsable de IVA')
+      ).trim(),
+      erpObjetivo: erpObj,
+      codigoTerceroSap: String(v.codigoTerceroSap || '').trim(),
+      partnerIdOdoo: String(v.partnerIdOdoo || '').trim(),
+      cuentaGastoDefault: String(v.cuentaGastoDefault || '').trim(),
+      estadoCreacion: v.codigoTerceroSap
+        ? 'creado_sap'
+        : v.partnerIdOdoo
+        ? 'creado_odoo'
+        : 'pendiente_crear',
+      notas: 'Detectado e importado por Agente n8n.',
+    });
+  });
+
+  return {
+    schemaVersion,
+    source,
+    transactions,
+    workManagerInvoices,
+    wmResults,
+    vendors,
+    warnings,
+  };
+};
+
+export const mergeN8nReconciliationPayload = (params: {
+  current: ClaraWorkspaceData;
+  parsed: ParsedClaraN8nPayload;
+}): {
+  nextData: ClaraWorkspaceData;
+  summary: N8nReconciliationMergeSummary;
+} => {
+  const { current, parsed } = params;
+  const tolerance = Math.max(1, Number(current.connectorConfig.toleranciaCruceMonto) || 5);
+
+  const nextTransactions = current.transactions.map((t) => ({ ...t }));
+  let addedTxs = 0;
+  let updatedTxs = 0;
+
+  const findExistingTxIndex = (inc: ClaraTransaction): number => {
+    const byId = nextTransactions.findIndex(
+      (t) => t.id === inc.id || (inc.claraTxId && t.id === inc.claraTxId)
+    );
+    if (byId >= 0) return byId;
+
+    if (inc.claraTxId) {
+      const incClaraUpper = inc.claraTxId.trim().toUpperCase();
+      const byClaraId = nextTransactions.findIndex(
+        (t) => t.claraTxId && t.claraTxId.trim().toUpperCase() === incClaraUpper
+      );
+      if (byClaraId >= 0) return byClaraId;
+    }
+
+    const incMerchantKey = normalizeTextKey(inc.comercio);
+    return nextTransactions.findIndex(
+      (t) =>
+        t.fecha === inc.fecha &&
+        incMerchantKey &&
+        normalizeTextKey(t.comercio) === incMerchantKey &&
+        Math.abs(Number(t.valor) - Number(inc.valor)) <= Math.max(tolerance, 1)
+    );
+  };
+
+  const newlyPrepended: ClaraTransaction[] = [];
+
+  parsed.transactions.forEach((inc) => {
+    const idx = findExistingTxIndex(inc);
+    if (idx >= 0) {
+      const existing = nextTransactions[idx];
+      nextTransactions[idx] = {
+        ...existing,
+        claraTxId: existing.claraTxId || inc.claraTxId,
+        nitComercio: inc.nitComercio || existing.nitComercio,
+        pais: inc.pais || existing.pais,
+        centroCosto: existing.centroCosto || inc.centroCosto,
+        observacion: existing.observacion || inc.observacion,
+        categoria: existing.categoria || inc.categoria,
+        origenGasto: inc.origenGasto || existing.origenGasto,
+        motivoExterior: inc.motivoExterior || existing.motivoExterior,
+        facturaNumero: inc.facturaNumero || existing.facturaNumero,
+        facturaSerie: inc.facturaSerie || existing.facturaSerie,
+        facturaCufe: inc.facturaCufe || existing.facturaCufe,
+        facturaFecha: inc.facturaFecha || existing.facturaFecha,
+        facturaNit: inc.facturaNit || existing.facturaNit,
+        facturaProveedor: inc.facturaProveedor || existing.facturaProveedor,
+        facturaMoneda: inc.facturaMoneda || existing.facturaMoneda,
+        facturaSubtotal: inc.facturaSubtotal ?? existing.facturaSubtotal,
+        facturaImpuesto: inc.facturaImpuesto ?? existing.facturaImpuesto,
+        facturaPorcentajeImpuesto:
+          inc.facturaPorcentajeImpuesto ?? existing.facturaPorcentajeImpuesto,
+        facturaTotal: inc.facturaTotal ?? existing.facturaTotal,
+        facturaArchivoNombre: inc.facturaArchivoNombre || existing.facturaArchivoNombre,
+        wmRadicacionStatus:
+          inc.wmRadicacionStatus && inc.wmRadicacionStatus !== 'pendiente'
+            ? inc.wmRadicacionStatus
+            : existing.wmRadicacionStatus,
+        wmRadicacionNumero: inc.wmRadicacionNumero || existing.wmRadicacionNumero,
+        wmRadicacionFecha: inc.wmRadicacionFecha || existing.wmRadicacionFecha,
+        wmMensajeValidacion: inc.wmMensajeValidacion || existing.wmMensajeValidacion,
+        workManagerNumeroFactura:
+          inc.facturaNumero || inc.wmRadicacionNumero || existing.workManagerNumeroFactura,
+        indicadorImpuesto: existing.indicadorImpuesto || inc.indicadorImpuesto,
+        cuentaContable: existing.cuentaContable || inc.cuentaContable,
+        sapSociedad: existing.sapSociedad || inc.sapSociedad,
+        sapCentroCosto: existing.sapCentroCosto || inc.sapCentroCosto,
+        sapClaseFactura: existing.sapClaseFactura || inc.sapClaseFactura,
+        notasRevision: inc.notasRevision || existing.notasRevision,
+      };
+      updatedTxs += 1;
+    } else {
+      newlyPrepended.push(inc);
+      addedTxs += 1;
+    }
+  });
+
+  let mergedTxs = [...newlyPrepended, ...nextTransactions];
+
+  // Apply explicit wmResults[] onto merged transactions
+  let wmUpdatesApplied = 0;
+  if (parsed.wmResults.length > 0) {
+    const byTxId = new Map<string, PythonWmCheckResultItem>();
+    const byClaraId = new Map<string, PythonWmCheckResultItem>();
+    const byFactura = new Map<string, PythonWmCheckResultItem>();
+
+    parsed.wmResults.forEach((r) => {
+      if (r.txId) byTxId.set(r.txId, r);
+      if (r.claraTxId) byClaraId.set(r.claraTxId.toUpperCase(), r);
+      if (r.numeroFactura) byFactura.set(r.numeroFactura.toUpperCase(), r);
+    });
+
+    mergedTxs = mergedTxs.map((tx) => {
+      const match =
+        byTxId.get(tx.id) ||
+        (tx.claraTxId ? byClaraId.get(tx.claraTxId.toUpperCase()) : undefined) ||
+        (tx.facturaNumero ? byFactura.get(tx.facturaNumero.toUpperCase()) : undefined);
+      if (!match) return tx;
+      wmUpdatesApplied += 1;
+      return {
+        ...tx,
+        wmRadicacionStatus: match.estado,
+        wmRadicacionNumero: match.numeroFactura || tx.wmRadicacionNumero,
+        wmRadicacionFecha: match.radicacionFecha || tx.wmRadicacionFecha,
+        wmMensajeValidacion: match.mensaje || tx.wmMensajeValidacion,
+        workManagerStatus:
+          match.estado === 'radicada'
+            ? 'validada'
+            : match.estado === 'inconsistencia'
+            ? 'diferencia_valor'
+            : match.estado === 'exenta_exterior'
+            ? 'exenta_exterior'
+            : 'pendiente_factura',
+      };
+    });
+  }
+
+  // Upsert Work Manager Invoices deduplicating by (numeroFactura + nitEmisor) or CUFE
+  const nextWmInvoices = current.workManagerInvoices.map((inv) => ({ ...inv }));
+  let addedWmInvoices = 0;
+  let updatedWmInvoices = 0;
+  const prependedWmInvoices: ClaraWorkManagerInvoice[] = [];
+
+  parsed.workManagerInvoices.forEach((incInv) => {
+    const incNum = incInv.numeroFactura.trim().toUpperCase();
+    const incNit = normalizeNitKey(incInv.nitEmisor);
+    const incCufe = (incInv.cufe || '').trim().toLowerCase();
+
+    const idx = nextWmInvoices.findIndex((existing) => {
+      if (incCufe && existing.cufe && existing.cufe.trim().toLowerCase() === incCufe) {
+        return true;
+      }
+      const exNum = existing.numeroFactura.trim().toUpperCase();
+      const exNit = normalizeNitKey(existing.nitEmisor);
+      return Boolean(incNum && exNum === incNum && (!incNit || !exNit || incNit === exNit));
+    });
+
+    if (idx >= 0) {
+      const ex = nextWmInvoices[idx];
+      nextWmInvoices[idx] = {
+        ...ex,
+        cufe: incInv.cufe || ex.cufe,
+        subtotal: incInv.subtotal > 0 ? incInv.subtotal : ex.subtotal,
+        impuesto: incInv.impuesto >= 0 ? incInv.impuesto : ex.impuesto,
+        total: incInv.total > 0 ? incInv.total : ex.total,
+        estadoDian: incInv.estadoDian || ex.estadoDian,
+        nitEmisor: incInv.nitEmisor || ex.nitEmisor,
+        razonSocialEmisor: incInv.razonSocialEmisor || ex.razonSocialEmisor,
+      };
+      updatedWmInvoices += 1;
+    } else {
+      prependedWmInvoices.push(incInv);
+      addedWmInvoices += 1;
+    }
+  });
+
+  const combinedWmInvoices = [...prependedWmInvoices, ...nextWmInvoices];
+
+  // Upsert Vendors without wiping existing SAP/Odoo IDs
+  const nextVendors = current.vendors.map((v) => ({ ...v }));
+  let addedVendors = 0;
+  const prependedVendors: ClaraVendor[] = [];
+
+  parsed.vendors.forEach((incVendor) => {
+    const nitKey = normalizeNitKey(incVendor.nitTaxId);
+    const nameKey = normalizeTextKey(incVendor.razonSocial);
+    const exists = nextVendors.some(
+      (v) =>
+        (nitKey && normalizeNitKey(v.nitTaxId) === nitKey) ||
+        (nameKey && normalizeTextKey(v.razonSocial) === nameKey)
+    );
+    if (!exists) {
+      prependedVendors.push(incVendor);
+      addedVendors += 1;
+    }
+  });
+
+  const combinedVendors = [...prependedVendors, ...nextVendors];
+
+  // Run full reconciliation engine
+  const reconciled = reconcileClaraState({
+    transactions: mergedTxs,
+    workManagerInvoices: combinedWmInvoices,
+    vendors: combinedVendors,
+    costCenterRules: current.costCenterRules,
+    connectorConfig: current.connectorConfig,
+  });
+
+  const cuadreOkCount = reconciled.transactions.filter(
+    (t) => t.facturaCuadreEstado === 'cuadra_ok'
+  ).length;
+  const readySapCount = reconciled.transactions.filter((t) => {
+    const wm = t.wmRadicacionStatus || (t.origenGasto === 'exterior' ? 'exenta_exterior' : 'pendiente');
+    return (wm === 'radicada' || wm === 'exenta_exterior') && evaluateTransactionReadiness(t, combinedVendors).ready;
+  }).length;
+
+  return {
+    nextData: {
+      ...current,
+      transactions: reconciled.transactions,
+      workManagerInvoices: reconciled.workManagerInvoices,
+      vendors: combinedVendors,
+    },
+    summary: {
+      addedTxs,
+      updatedTxs,
+      addedWmInvoices,
+      updatedWmInvoices,
+      wmUpdatesApplied,
+      addedVendors,
+      cuadreOkCount,
+      readySapCount,
+    },
+  };
+};
+
+export const buildN8nPendingContextPayload = (
+  data: ClaraWorkspaceData,
+  scopedTransactions: ClaraTransaction[]
+) => {
+  const pendingTransactions = scopedTransactions.filter((t) => {
+    const missingInvoice = t.origenGasto !== 'exterior' && !t.facturaNumero;
+    const needsWm =
+      t.origenGasto !== 'exterior' &&
+      t.wmRadicacionStatus !== 'radicada' &&
+      t.wmRadicacionStatus !== 'exenta_exterior';
+    return missingInvoice || needsWm;
+  });
+
+  return {
+    schemaVersion: 'premex-clara-n8n-context-v1',
+    generatedAtIso: new Date().toISOString(),
+    selectedPeriod: data.selectedPeriod,
+    portals: {
+      claraUrl: data.connectorConfig.claraUrl || 'https://colombia.clara.com/auth/login',
+      workManagerUrl:
+        data.connectorConfig.workManagerUrl || 'https://pan.iluma.bio:8037/Account/Login',
+    },
+    reconciliationRules: {
+      toleranciaCruceMonto: data.connectorConfig.toleranciaCruceMonto,
+      diasVentanaCruce: data.connectorConfig.diasVentanaCruce,
+      detectarExteriorAutomatico: data.connectorConfig.detectarExteriorAutomatico,
+      sociedadesSap: {
+        PREMEX: 'CO10',
+        ADIQUIM: 'CO20',
+        NUTREO: 'CO60',
+        'PREMEX CORP': 'CO90',
+      },
+    },
+    pendingCount: pendingTransactions.length,
+    pendingTransactions: pendingTransactions.map((t) => ({
+      txId: t.id,
+      claraTxId: t.claraTxId || t.id,
+      fecha: t.fecha,
+      sociedad: t.sociedad,
+      tarjetahabiente: t.tarjetahabiente,
+      comercio: t.comercio,
+      nitComercio: t.nitComercio || '',
+      pais: t.pais || 'Colombia',
+      moneda: t.moneda,
+      valor: t.valor,
+      centroCosto: t.centroCosto,
+      observacion: t.observacion,
+      origenGasto: t.origenGasto,
+      facturaNumero: t.facturaNumero || '',
+      facturaNit: t.facturaNit || '',
+      wmRadicacionStatus: t.wmRadicacionStatus || 'pendiente',
+    })),
+    costCenterRules: data.costCenterRules
+      .filter((r) => r.activa)
+      .map((r) => ({
+        sociedad: r.sociedad,
+        centroCostoClara: r.centroCostoClara,
+        erpDestino: r.erpDestino,
+        codigoCentroCostoErp: r.codigoCentroCostoErp,
+        sociedadSap: r.sociedadSap || '',
+        cuentaContableDefault: r.cuentaContableDefault || '',
+      })),
+    vendorsCatalog: data.vendors.map((v) => ({
+      nitTaxId: v.nitTaxId,
+      razonSocial: v.razonSocial,
+      aliasComerciosClara: v.aliasComerciosClara,
+      esExterior: v.esExterior,
+      erpObjetivo: v.erpObjetivo,
+      codigoTerceroSap: v.codigoTerceroSap || '',
+      partnerIdOdoo: v.partnerIdOdoo || '',
+    })),
+  };
+};
+
+export const downloadN8nPendingContextJson = (
+  data: ClaraWorkspaceData,
+  scopedTransactions: ClaraTransaction[]
+): { fileName: string; count: number } => {
+  const payload = buildN8nPendingContextPayload(data, scopedTransactions);
+  const fileName = `clara_wm_contexto_n8n_${new Date().toISOString().slice(0, 10)}.json`;
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return { fileName, count: payload.pendingCount };
+};
+
 
 

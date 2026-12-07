@@ -184,6 +184,51 @@ export const isRecoverableFirestoreSdkError = (err: unknown): boolean => {
   );
 };
 
+// --- Firestore Daily Quota Circuit Breaker & Friendly Diagnostics ---
+const FIRESTORE_QUOTA_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes backoff for automatic background writes
+let firestoreQuotaBlockedUntilMs = 0;
+
+export const isFirestoreQuotaExceededError = (err: unknown): boolean => {
+  const raw = err instanceof Error ? `${err.name} ${err.message}` : String(err || '');
+  const lower = raw.toLowerCase();
+  return (
+    lower.includes('quota limit exceeded') ||
+    lower.includes('quota exceeded') ||
+    lower.includes('resource-exhausted') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('free daily write units') ||
+    lower.includes('free_tier') ||
+    lower.includes('error http 429')
+  );
+};
+
+export const markFirestoreQuotaExceeded = (durationMs = FIRESTORE_QUOTA_COOLDOWN_MS): void => {
+  firestoreQuotaBlockedUntilMs = Math.max(firestoreQuotaBlockedUntilMs, Date.now() + durationMs);
+};
+
+export const clearFirestoreQuotaCooldown = (): void => {
+  firestoreQuotaBlockedUntilMs = 0;
+};
+
+export const isFirestoreQuotaCooldownActive = (): boolean =>
+  Date.now() < firestoreQuotaBlockedUntilMs;
+
+export const getFirestoreQuotaRemainingMinutes = (): number => {
+  const rem = firestoreQuotaBlockedUntilMs - Date.now();
+  return rem > 0 ? Math.max(1, Math.ceil(rem / 60000)) : 0;
+};
+
+export const formatFirestoreQuotaErrorMessage = (err?: unknown): string => {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (raw && !isFirestoreQuotaExceededError(raw)) {
+    return raw;
+  }
+  return (
+    'Cuota diaria gratuita de escrituras en Firestore alcanzada (se restablece automáticamente mañana). ' +
+    'Tus cambios están guardados localmente en este navegador sin pérdida de datos; usa "Guardar*" más adelante para respaldar en la nube.'
+  );
+};
+
 export const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/drive.file',

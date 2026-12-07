@@ -482,18 +482,18 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-zinc-950/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-[1280px] h-[94dvh] sm:h-[92vh] flex flex-col overflow-hidden pb-safe"
+        className="bg-white rounded-t-3xl sm:rounded-2xl border border-stone-200 shadow-2xl w-full max-w-[1280px] h-[94dvh] sm:h-[92vh] flex flex-col overflow-hidden pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="px-4 sm:px-6 py-3.5 bg-[#132B63] text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 bg-[#141820] text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
           <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-200 truncate">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300 truncate">
                 Vista Planilla · Semana #{liquidation.semana || '-'} ·{' '}
                 {liquidation.monedaBase}
               </div>
@@ -506,7 +506,7 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
               type="button"
               onClick={onClose}
               aria-label="Cerrar vista previa"
-              className="sm:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
+              className="sm:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -516,9 +516,9 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
             <button
               type="button"
               onClick={handlePrintPlanilla}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-bold text-[#132B63] bg-white hover:bg-sky-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-bold text-zinc-900 bg-white hover:bg-stone-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Printer className="w-4 h-4 text-[#1E60A8]" />
+              <Printer className="w-4 h-4 text-teal-700" />
               <span>Imprimir</span>
             </button>
 
@@ -526,7 +526,7 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
               type="button"
               onClick={handleDownloadPdf}
               disabled={!pdfBlobUrl || isGenerating}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-sky-600 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-0 px-3 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-600 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               {isGenerating ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -554,7 +554,7 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
               type="button"
               onClick={onClose}
               aria-label="Cerrar vista previa"
-              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] items-center justify-center text-blue-200 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer"
+              className="hidden sm:inline-flex min-w-[40px] min-h-[40px] items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-xl cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -562,15 +562,15 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
         </div>
 
         {/* Sub-Toolbar: View Switcher & Metadata */}
-        <div className="px-4 sm:px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="grid grid-cols-2 sm:inline-flex items-center bg-slate-200/80 p-0.5 rounded-xl w-full sm:w-auto">
+        <div className="px-4 sm:px-6 py-2.5 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 sm:inline-flex items-center bg-stone-200/80 p-0.5 rounded-xl w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setViewMode('sheet')}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                 viewMode === 'sheet'
-                  ? 'bg-white text-[#132B63] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-zinc-900 shadow-2xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
               <TableIcon className="w-3.5 h-3.5" />
@@ -579,10 +579,10 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
             <button
               type="button"
               onClick={() => setViewMode('pdf')}
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                 viewMode === 'pdf'
-                  ? 'bg-white text-[#132B63] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-zinc-900 shadow-2xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -590,20 +590,20 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600">
             <span>
-              <strong className="text-slate-800">C.C.:</strong>{' '}
+              <strong className="text-zinc-800">C.C.:</strong>{' '}
               {costCenter || 'Sin asignar'}
             </span>
-            <span className="text-slate-300">·</span>
-            <span className="font-mono font-bold text-[#132B63] tabular-nums">
+            <span className="text-stone-300">·</span>
+            <span className="font-mono font-bold text-teal-900 tabular-nums">
               {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
             </span>
           </div>
         </div>
 
         {/* Main Preview Canvas */}
-        <div className="flex-1 overflow-auto bg-slate-200/70 p-3 sm:p-6">
+        <div className="flex-1 overflow-auto bg-stone-200/70 p-3 sm:p-6">
           {errorMsg && (
             <div className="mb-4 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -614,13 +614,13 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
           {viewMode === 'pdf' ? (
             <div className="h-full min-h-[520px] flex flex-col">
               {isGenerating ? (
-                <div className="flex-1 bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-3 p-8 text-center">
-                  <Loader2 className="w-8 h-8 animate-spin text-[#1E60A8]" />
-                  <div className="text-sm font-bold text-[#132B63]">
+                <div className="flex-1 bg-white rounded-xl border border-stone-200 flex flex-col items-center justify-center gap-3 p-8 text-center">
+                  <Loader2 className="w-8 h-8 animate-spin text-teal-700" />
+                  <div className="text-sm font-bold text-zinc-900">
                     Renderizando planilla oficial en formato PDF...
                   </div>
-                  <p className="text-xs text-slate-500">
-                    Ajustando las 14 columnas en hoja horizontal carta para impresión limpia.
+                  <p className="text-xs text-zinc-500">
+                    Formato carta horizontal (14 columnas).
                   </p>
                 </div>
               ) : pdfBlobUrl ? (
@@ -630,24 +630,24 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
                     ref={pdfIframeRef}
                     src={pdfBlobUrl}
                     title={pdfFilename}
-                    className="hidden md:block w-full flex-1 min-h-[560px] rounded-xl border border-slate-300 bg-white shadow-sm"
+                    className="hidden md:block w-full flex-1 min-h-[560px] rounded-xl border border-stone-300 bg-white shadow-sm"
                   />
                   {/* Mobile fallback notice (mobile browsers don't embed blob PDFs cleanly) */}
-                  <div className="md:hidden bg-white rounded-xl border border-slate-200 p-6 text-center space-y-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#132B63]/10 text-[#132B63] flex items-center justify-center mx-auto">
+                  <div className="md:hidden bg-white rounded-xl border border-stone-200 p-6 text-center space-y-3">
+                    <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center mx-auto">
                       <FileText className="w-6 h-6" />
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900">
+                    <h4 className="text-sm font-bold text-zinc-900">
                       PDF Horizontal listo para descargar o imprimir
                     </h4>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      En teléfonos móviles puedes usar <strong>Vista Hoja Imprimible</strong> para revisarlo en pantalla o descargar el PDF directamente.
+                    <p className="text-xs text-zinc-600">
+                      Usa <strong>Vista Hoja Imprimible</strong> o descarga el PDF.
                     </p>
                     <div className="flex flex-wrap justify-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={handleDownloadPdf}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-[#1E60A8] rounded-xl cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-teal-700 rounded-xl cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
                         <span>Descargar PDF</span>
@@ -655,7 +655,7 @@ export const ViaticosPlanillaPdfModal: React.FC<ViaticosPlanillaPdfModalProps> =
                       <button
                         type="button"
                         onClick={() => setViewMode('sheet')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#132B63] bg-slate-100 rounded-xl cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-zinc-900 bg-stone-100 rounded-xl cursor-pointer"
                       >
                         <TableIcon className="w-4 h-4" />
                         <span>Ver Hoja en Pantalla</span>

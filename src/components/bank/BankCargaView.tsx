@@ -173,8 +173,8 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
 
   if (isPeriodClosed) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-4">
-        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#132B63] flex items-center justify-center mx-auto">
+      <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center space-y-4">
+        <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-800 flex items-center justify-center mx-auto">
           <Lock className="w-6 h-6" />
         </div>
         <div className="space-y-1 max-w-md mx-auto">
@@ -191,7 +191,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
           <button
             type="button"
             onClick={onRequestOpenReconciliation}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderPlus className="w-4 h-4" />
             <span>Abrir Nueva Conciliación</span>
@@ -241,14 +241,14 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
               onClick={() => handleModeChange(tab.id)}
               className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
                 active
-                  ? 'bg-[#132B63] text-white border-[#132B63] shadow-sm'
-                  : 'bg-white text-slate-800 border-slate-200/90 hover:border-[#1E60A8]/60'
+                  ? 'bg-[#141820] text-white border-[#141820] shadow-sm'
+                  : 'bg-white text-slate-800 border-stone-200/90 hover:border-teal-600/60'
               }`}
             >
               <div className="flex items-center gap-2.5">
                 <div
                   className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    active ? 'bg-white/15 text-white' : 'bg-[#1E60A8]/10 text-[#1E60A8]'
+                    active ? 'bg-teal-500/20 text-teal-300' : 'bg-teal-50 text-teal-700'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -257,7 +257,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
               </div>
               <p
                 className={`text-[11px] mt-2 leading-relaxed ${
-                  active ? 'text-sky-100/90' : 'text-slate-500'
+                  active ? 'text-stone-300' : 'text-slate-500'
                 }`}
               >
                 {tab.subtitle}
@@ -288,7 +288,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
                 downloadSapBalanceTemplate(accounts, effectiveMonth);
               else downloadSapFbl3nTemplate(accounts, effectiveMonth);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#132B63] bg-slate-100 hover:bg-slate-200/80 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-900 bg-stone-100 hover:bg-stone-200/80 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Descargar Plantilla Excel</span>
@@ -306,7 +306,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
             const file = e.dataTransfer.files?.[0];
             if (file) void handleFilePicked(file);
           }}
-          className="border-2 border-dashed border-slate-300 hover:border-[#1E60A8] bg-slate-50/70 hover:bg-blue-50/30 rounded-2xl p-8 text-center transition-colors cursor-pointer"
+          className="border-2 border-dashed border-stone-300 hover:border-teal-700 bg-stone-50/70 hover:bg-teal-50/35 rounded-2xl p-8 text-center transition-colors cursor-pointer"
         >
           <input
             ref={fileInputRef}
@@ -321,12 +321,12 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
 
           {isParsing ? (
             <div className="flex flex-col items-center gap-2 text-slate-600">
-              <Loader2 className="w-7 h-7 animate-spin text-[#1E60A8]" />
+              <Loader2 className="w-7 h-7 animate-spin text-teal-700" />
               <span className="text-xs font-semibold">Analizando archivo SAP...</span>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-2">
-              <div className="w-11 h-11 rounded-xl bg-[#1E60A8]/10 text-[#1E60A8] flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
                 <UploadCloud className="w-5 h-5" />
               </div>
               <div className="text-sm font-bold text-slate-900">
@@ -367,7 +367,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
         <section className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-[#1E60A8]" />
+              <FileSpreadsheet className="w-4 h-4 text-teal-700" />
               <span>
                 Vista Previa Balance · {balancePreview.groups.length} banco(s) (
                 {balancePreview.rawRows.length} filas)
@@ -444,12 +444,12 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                       {formatBankMoney(g.saldoCuenta02, g.moneda)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#132B63]">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-zinc-900">
                       {formatBankMoney(g.saldoLibrosTotal, g.moneda)}
                     </td>
                     <td className="py-2.5 px-3 text-[11px] font-semibold">
                       {g.willAutoCreateAccount ? (
-                        <span className="text-blue-700">
+                        <span className="text-teal-700">
                           Crear {g.willAutoCreateSociety ? 'Sociedad y Cuenta' : 'Cuenta nueva'}
                         </span>
                       ) : (
@@ -473,13 +473,13 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg text-xs">
+              <div className="inline-flex bg-stone-200/70 p-0.5 rounded-lg text-xs">
                 <button
                   type="button"
                   onClick={() => setImportMergeMode('replace')}
                   className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
                     importMergeMode === 'replace'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
+                      ? 'bg-white text-teal-800 shadow-2xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -490,7 +490,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
                   onClick={() => setImportMergeMode('append')}
                   className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
                     importMergeMode === 'append'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
+                      ? 'bg-white text-teal-800 shadow-2xs'
                       : 'text-slate-600'
                   }`}
                 >
@@ -540,7 +540,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
                       </div>
                     </td>
                     <td className="py-2 px-3 font-mono">
-                      <span className="font-bold text-[#132B63]">{item.claseDocumento}</span> ·{' '}
+                      <span className="font-bold text-teal-800">{item.claseDocumento}</span> ·{' '}
                       {item.numeroDocumento}
                       <div className="text-[10px] font-sans text-slate-400">
                         {getSapDocumentClassLabel(item.claseDocumento)}
@@ -633,7 +633,7 @@ export const BankCargaView: React.FC<BankCargaViewProps> = ({
                       {acc.matchedAccountId ? (
                         <span className="text-emerald-700">Actualizar</span>
                       ) : (
-                        <span className="text-blue-700">Nueva cuenta</span>
+                        <span className="text-teal-700">Nueva cuenta</span>
                       )}
                     </td>
                   </tr>

@@ -399,13 +399,13 @@ export const BankPrintPreviewModal: React.FC<BankPrintPreviewModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Mode Switcher */}
-            <div className="inline-flex bg-slate-200/70 p-0.5 rounded-lg text-xs">
+            <div className="inline-flex bg-stone-200/70 p-0.5 rounded-lg text-xs">
               <button
                 type="button"
                 onClick={() => setViewMode('html')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'html'
-                    ? 'bg-white text-[#132B63] shadow-2xs'
+                    ? 'bg-white text-teal-800 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -417,7 +417,7 @@ export const BankPrintPreviewModal: React.FC<BankPrintPreviewModalProps> = ({
                 onClick={() => setViewMode('pdf')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   viewMode === 'pdf'
-                    ? 'bg-white text-[#132B63] shadow-2xs'
+                    ? 'bg-white text-teal-800 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -429,7 +429,7 @@ export const BankPrintPreviewModal: React.FC<BankPrintPreviewModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#141820] hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>{isBatch ? `Imprimir (${normalizedEntries.length})` : 'Imprimir'}</span>
@@ -439,7 +439,7 @@ export const BankPrintPreviewModal: React.FC<BankPrintPreviewModalProps> = ({
               type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={isDownloadingPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isDownloadingPdf ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -486,7 +486,7 @@ export const BankPrintPreviewModal: React.FC<BankPrintPreviewModalProps> = ({
             </div>
           ) : isGeneratingPdf ? (
             <div className="h-[600px] flex flex-col items-center justify-center text-slate-600 gap-2">
-              <Loader2 className="w-7 h-7 animate-spin text-[#1E60A8]" />
+              <Loader2 className="w-7 h-7 animate-spin text-teal-700" />
               <span className="text-xs font-semibold">
                 {isBatch
                   ? `Generando documento PDF masivo de ${normalizedEntries.length} hojas...`

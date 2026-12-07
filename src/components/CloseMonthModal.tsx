@@ -149,7 +149,7 @@ export const CloseMonthModal: React.FC<CloseMonthModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0a2540] via-[#0f3460] to-[#1a365d] text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#141820] via-[#1C2230] to-indigo-950 text-white flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center">
               <Lock className="w-5 h-5 text-amber-300" />
@@ -158,7 +158,7 @@ export const CloseMonthModal: React.FC<CloseMonthModalProps> = ({
               <h3 className="font-bold text-base sm:text-lg text-white">
                 Cerrar Conciliación del Mes
               </h3>
-              <p className="text-xs text-blue-200">
+              <p className="text-xs text-indigo-200">
                 Cierre permanente de {scopeLabel} ({targetMonth})
               </p>
             </div>
@@ -166,7 +166,7 @@ export const CloseMonthModal: React.FC<CloseMonthModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-blue-200 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1 text-zinc-300 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -175,7 +175,7 @@ export const CloseMonthModal: React.FC<CloseMonthModalProps> = ({
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-4 flex-1">
           {/* Scope Selector */}
-          <div className="p-1 bg-slate-100 rounded-xl border border-slate-200 grid grid-cols-3 gap-1">
+          <div className="p-1 bg-stone-100 rounded-xl border border-stone-200 grid grid-cols-3 gap-1">
             {INTERCOMPANY_SCOPES.map((sc) => {
               const selected = targetScope === sc;
               return (
@@ -192,8 +192,8 @@ export const CloseMonthModal: React.FC<CloseMonthModalProps> = ({
                   }}
                   className={`py-1.5 px-2 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#1E60A8] text-white shadow-2xs'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-zinc-600 hover:bg-white hover:text-zinc-900'
                   }`}
                 >
                   {getIntercompanyScopeLabel(sc)}

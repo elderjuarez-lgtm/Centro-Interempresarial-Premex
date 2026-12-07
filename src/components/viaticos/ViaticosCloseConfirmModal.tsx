@@ -109,21 +109,21 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden"
+        className="bg-white rounded-2xl border border-stone-200 shadow-2xl max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
           className={`px-4 sm:px-6 py-3.5 sm:py-4 text-white flex items-center justify-between gap-3 shrink-0 ${
-            isAlreadyClosed ? 'bg-emerald-800' : 'bg-[#132B63]'
+            isAlreadyClosed ? 'bg-emerald-800' : 'bg-[#141820]'
           }`}
         >
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">
               {isAlreadyClosed
                 ? `Liquidación Concluida · Semana #${liquidation.semana || '-'}`
                 : `Cierre de Liquidación · Semana #${liquidation.semana || '-'}`}
@@ -136,7 +136,7 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -144,53 +144,53 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
 
         <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           {/* Summary KPI Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4 border-b border-slate-200">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4 border-b border-stone-200">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Semana / Moneda
               </div>
-              <div className="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+              <div className="text-xs font-bold text-zinc-900 mt-0.5 tabular-nums">
                 Semana #{liquidation.semana || '-'}
               </div>
-              <div className="text-[11px] text-slate-500">{liquidation.monedaBase}</div>
+              <div className="text-[11px] text-zinc-500">{liquidation.monedaBase}</div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Consultor
               </div>
-              <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
+              <div className="text-xs font-bold text-zinc-900 truncate mt-0.5">
                 {liquidation.consultorNombre}
               </div>
-              <div className="text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] text-zinc-500 truncate">
                 {liquidation.empresa}
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Comprobantes
               </div>
-              <div className="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
+              <div className="text-xs font-bold text-zinc-900 mt-0.5 tabular-nums">
                 {liquidation.items.length} facturas
               </div>
-              <div className="text-[11px] text-slate-500 tabular-nums">
+              <div className="text-[11px] text-zinc-500 tabular-nums">
                 {attachedCount} foto/PDF
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 Total Liquidación
               </div>
-              <div className="text-sm font-extrabold text-[#132B63] mt-0.5 font-mono tabular-nums">
+              <div className="text-sm font-extrabold text-teal-900 mt-0.5 font-mono tabular-nums">
                 {formatViaticoAmount(
                   liquidation.totalLiquidacion,
                   liquidation.monedaBase,
                   true
                 )}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-zinc-500">
                 {isAlreadyClosed ? 'Cerrada' : 'Abierta'}
               </div>
             </div>
@@ -206,28 +206,23 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
           {!isAlreadyClosed ? (
             /* PHASE 1: Confirmation before closing */
             <div className="space-y-4">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 leading-relaxed">
-                Al cerrar esta liquidación quedará protegida contra modificaciones y disponible en{' '}
-                <strong className="text-slate-900">Liquidaciones Cerradas</strong> para descarga o envío.
+              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 text-xs text-zinc-700">
+                Al cerrar pasará a solo lectura en <strong className="text-zinc-900">Liquidaciones Cerradas</strong>.
               </div>
 
               {liquidation.items.length === 0 && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>
-                    Esta liquidación aún no tiene facturas registradas. Agrega al menos un comprobante para poder cerrarla.
-                  </span>
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span>Agrega al menos una factura para poder cerrar.</span>
                 </div>
               )}
 
               {liquidation.items.length > 0 && missingAttachments > 0 && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-amber-900 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                   <span>
-                    Hay{' '}
                     <strong className="tabular-nums">{missingAttachments}</strong>{' '}
-                    {missingAttachments === 1 ? 'registro' : 'registros'} sin imagen o PDF
-                    adjunto en este equipo. Puedes cerrar igualmente si deseas continuar.
+                    {missingAttachments === 1 ? 'registro' : 'registros'} sin archivo adjunto. Puedes continuar.
                   </span>
                 </div>
               )}
@@ -236,7 +231,7 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-semibold text-zinc-600 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Seguir Editando
                 </button>
@@ -244,7 +239,7 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
                   type="button"
                   onClick={handleConfirm}
                   disabled={isClosing || liquidation.items.length === 0}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-bold text-white bg-[#132B63] hover:bg-[#1E60A8] disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-sm sm:text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {isClosing ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -273,9 +268,9 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
                     onClose();
                     onPreviewPlanillaPdf(liquidation);
                   }}
-                  className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-[#132B63] bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Printer className="w-4 h-4 text-[#1E60A8]" />
+                  <Printer className="w-4 h-4 text-teal-700" />
                   <span>Vista PDF / Imprimir</span>
                 </button>
 
@@ -313,16 +308,16 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
               </div>
 
               {/* Next Workflow Shortcuts */}
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
                     onOpenEmailModal(liquidation.id);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-stone-100 border border-stone-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Mail className="w-3.5 h-3.5 text-[#1E60A8]" />
+                  <Mail className="w-3.5 h-3.5 text-teal-700" />
                   <span>Enviar por Correo (Opcional)</span>
                 </button>
 
@@ -333,7 +328,7 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
                       onClose();
                       onStartNewLiquidation();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#132B63] bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-900 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Nueva Liquidación</span>
@@ -345,7 +340,7 @@ export const ViaticosCloseConfirmModal: React.FC<ViaticosCloseConfirmModalProps>
                       onClose();
                       onGoToClosedArchive();
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#141820] hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Archive className="w-3.5 h-3.5" />
                     <span>Consultar Cerradas</span>

@@ -218,9 +218,9 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
               className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               {isConnectingWorkspace ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#1E60A8]" />
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
               ) : (
-                <RefreshCw className="w-3.5 h-3.5 text-[#1E60A8]" />
+                <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
               )}
               <span>Renovar acceso Google</span>
             </button>
@@ -296,8 +296,8 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                     onClick={() => setTasksPushScope('mine')}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer tabular-nums ${
                       tasksPushScope === 'mine'
-                        ? 'bg-[#132B63] text-white border-[#132B63]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-stone-100'
                     }`}
                   >
                     Mis pendientes ({myPendingAssignments.length})
@@ -307,8 +307,8 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                     onClick={() => setTasksPushScope('all')}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer tabular-nums ${
                       tasksPushScope === 'all'
-                        ? 'bg-[#132B63] text-white border-[#132B63]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-stone-100'
                     }`}
                   >
                     Todo el periodo ({pendingAssignments.length})
@@ -337,9 +337,9 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
           </div>
 
           {/* Pull from Google Tasks */}
-          <div className="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4">
+          <div className="rounded-xl border border-stone-200 p-4 flex flex-col justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#1E60A8] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
                 <DownloadCloud className="w-5 h-5" />
               </div>
               <div>
@@ -356,7 +356,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
               type="button"
               disabled={!canOperate || isSyncingGoogleTasks}
               onClick={onPullFromGoogleTasks}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-800 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
             >
               {isSyncingGoogleTasks ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -373,10 +373,10 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
         </div>
 
         {/* Independent Monthly Closure Confirmation Task Panel */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#132B63]">
-              <Flag className="w-4 h-4 text-[#1E60A8] shrink-0" />
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-zinc-900">
+              <Flag className="w-4 h-4 text-emerald-700 shrink-0" />
               <span>
                 Tarea independiente de confirmación de cierre ({closureStatus.completedTasks}/
                 {closureStatus.totalTasks})
@@ -385,13 +385,12 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                 <span className="text-[11px] font-semibold text-emerald-700">· Confirmada</span>
               )}
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Al concluir todas tus actividades del mes, marca la tarea{' '}
-              <strong className="text-slate-800">[CIERRE] Confirmar cumplimiento total</strong> en Google Tasks (o aquí) para enviar el correo de cumplimiento a:{' '}
+            <p className="text-xs text-slate-600">
+              Marca <strong className="text-slate-800">[CIERRE] Confirmar cumplimiento total</strong> en Tasks o aquí para notificar a:{' '}
               <span className="font-mono text-[11px] text-slate-800">
                 {closureStatus.recipientEmails.length > 0
                   ? closureStatus.recipientEmails.join(', ')
-                  : 'Sin destinatarios configurados'}
+                  : 'Sin destinatarios'}
               </span>
               .
             </p>
@@ -403,7 +402,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                 type="button"
                 disabled={isSyncingGoogleTasks}
                 onClick={onRequestSyncClosureTask}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#132B63] bg-white hover:bg-slate-100 border border-slate-300 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <ListTodo className="w-3.5 h-3.5 text-emerald-600" />
                 <span>
@@ -435,7 +434,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
         <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#1E60A8]">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
                 Notificaciones por Gmail
               </div>
               <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
@@ -444,13 +443,13 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+              <div className="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200">
                 <button
                   type="button"
                   onClick={() => setReminderFilter('upcoming')}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     reminderFilter === 'upcoming'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
+                      ? 'bg-white text-emerald-800 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -461,7 +460,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                   onClick={() => setReminderFilter('all_pending')}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     reminderFilter === 'all_pending'
-                      ? 'bg-white text-[#132B63] shadow-2xs'
+                      ? 'bg-white text-emerald-800 shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -473,7 +472,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                 <button
                   type="button"
                   onClick={() => onRequestSendBatchDigests(selectedGroups, customMessage)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Enviar a seleccionados ({selectedGroups.length})</span>
@@ -495,7 +494,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
               placeholder="Ej. Recordatorio de cierre mensual."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 focus:bg-white"
+              className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 focus:bg-white"
             />
           </div>
 
@@ -516,8 +515,8 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                     key={group.responsibleId}
                     className={`rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 ${
                       isSelected
-                        ? 'border-[#1E60A8] bg-blue-50/30'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-emerald-600 bg-emerald-50/40'
+                        : 'border-stone-200 bg-white hover:border-stone-300'
                     }`}
                   >
                     <div className="space-y-2.5">
@@ -528,7 +527,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                             disabled={!hasEmail}
                             checked={isSelected}
                             onChange={() => toggleResponsibleSelection(group.responsibleId)}
-                            className="mt-1 rounded border-slate-300 text-[#1E60A8] focus:ring-[#1E60A8]"
+                            className="mt-1 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                           />
                           <div className="min-w-0">
                             <div className="text-sm font-bold text-slate-900 truncate">
@@ -587,9 +586,9 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
                           type="button"
                           disabled={!hasEmail}
                           onClick={() => onRequestSendSubtleDigest(group, customMessage)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#132B63] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
                         >
-                          <Mail className="w-3.5 h-3.5 text-[#1E60A8]" />
+                          <Mail className="w-3.5 h-3.5 text-emerald-700" />
                           <span>Enviar</span>
                         </button>
                       )}
@@ -600,7 +599,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
             </div>
           )}
 
-          <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
               <Users className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
               <div className="text-xs min-w-0">
@@ -618,9 +617,9 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
             <button
               type="button"
               onClick={onNavigateConfigRecipients}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Settings2 className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <Settings2 className="w-3.5 h-3.5 text-emerald-700" />
               <span>Editar destinatarios</span>
             </button>
           </div>

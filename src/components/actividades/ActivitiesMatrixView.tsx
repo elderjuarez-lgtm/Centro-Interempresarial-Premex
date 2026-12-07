@@ -180,14 +180,14 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               disabled={assignments.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <Download className="w-3.5 h-3.5 text-emerald-700" />
               <span>Exportar Excel</span>
             </button>
             {isAdmin && canOperate && (
               <button
                 type="button"
                 onClick={onOpenNewActivity}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nueva Actividad</span>
@@ -240,14 +240,14 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               En Google Tasks
             </div>
             <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-              <span className="text-xl font-extrabold text-[#1E60A8]">{kpis.linkedTasks}</span>
+              <span className="text-xl font-extrabold text-emerald-700">{kpis.linkedTasks}</span>
               <span className="text-xs text-slate-500">en Gmail</span>
             </div>
           </div>
         </div>
 
         {/* Inline Search & Filter Strip */}
-        <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div className="px-5 py-3 bg-stone-50/80 border-t border-stone-200/80 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="relative flex-1 max-w-md">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -255,7 +255,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar actividad..."
-              className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+              className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-stone-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
             />
             {searchQuery && (
               <button
@@ -273,7 +273,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               aria-label="Filtrar periodicidad"
               value={periodicityFilter}
               onChange={(e) => setPeriodicityFilter(e.target.value as 'ALL' | ActivityPeriodicity)}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-stone-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 cursor-pointer"
             >
               <option value="ALL">Todas las periodicidades</option>
               <option value="MENSUAL">Mensual</option>
@@ -287,7 +287,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                 aria-label="Filtrar responsable"
                 value={responsibleFilter}
                 onChange={(e) => setResponsibleFilter(e.target.value)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-stone-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 cursor-pointer"
               >
                 <option value="ALL">Todos los responsables</option>
                 {data.responsibles
@@ -321,7 +321,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                   type="button"
                   disabled={isConnectingWorkspace}
                   onClick={onConnectWorkspace}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isConnectingWorkspace ? 'animate-spin' : ''}`}
@@ -368,7 +368,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
             ) : (
               <>
                 <div className="flex items-center gap-2.5 text-xs text-slate-700">
-                  <ListTodo className="w-4 h-4 text-[#1E60A8] shrink-0" />
+                  <ListTodo className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span>
                     Habilita tu <strong className="text-slate-900">tarea independiente de cierre</strong>{' '}
                     en Google Tasks para enviar la notificación por Gmail al concluir todas las actividades.
@@ -378,7 +378,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                   type="button"
                   disabled={isSyncingGoogleTasks}
                   onClick={onRequestSyncClosureTask}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <ListTodo className="w-3.5 h-3.5" />
                   <span>Habilitar tarea de cierre en Tasks</span>
@@ -397,10 +397,10 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left min-w-[780px]">
               <thead>
-                <tr className="bg-[#132B63] text-white">
+                <tr className="bg-[#141820] text-white">
                   <th
                     colSpan={3}
-                    className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-sky-200 border-r border-white/15"
+                    className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-300 border-r border-white/15"
                   >
                     Cierre {formatPeriodLabel(data.selectedPeriod)} · Vence{' '}
                     {formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod))}
@@ -483,9 +483,9 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                           <span
                             className={`text-[11px] font-bold tracking-wide ${
                               act.periodicidad === 'MENSUAL'
-                                ? 'text-[#1E60A8]'
+                                ? 'text-emerald-700'
                                 : act.periodicidad === 'TRIMESTRAL'
-                                ? 'text-indigo-700'
+                                ? 'text-teal-700'
                                 : 'text-slate-600'
                             }`}
                           >
@@ -498,7 +498,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                           className="px-3 py-3 border-r border-slate-200 align-middle whitespace-nowrap tabular-nums"
                         >
                           <div className="inline-flex items-center gap-1 font-bold text-slate-800">
-                            <Calendar className="w-3 h-3 text-[#1E60A8]" />
+                            <Calendar className="w-3 h-3 text-emerald-700" />
                             <span>Hábil #{act.diaSugerido}</span>
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium mt-0.5">
@@ -531,7 +531,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                             ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white shadow-2xs'
                             : isUpcoming
                             ? 'bg-amber-400 border-amber-500 hover:bg-amber-500 text-amber-950 shadow-2xs'
-                            : 'bg-white border-slate-200 hover:border-[#1E60A8] hover:bg-slate-50 text-slate-900';
+                            : 'bg-white border-stone-200 hover:border-emerald-600 hover:bg-emerald-50/40 text-slate-900';
 
                           const dateTextClass = isDone
                             ? 'text-emerald-100'

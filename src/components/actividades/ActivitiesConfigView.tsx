@@ -664,15 +664,15 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
               onClick={() => setSubTab(tab.id)}
               className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'bg-[#132B63] text-white'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-zinc-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-stone-100'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{tab.label}</span>
               <span
                 className={`font-mono text-[11px] tabular-nums ${
-                  active ? 'text-sky-200' : 'text-slate-400'
+                  active ? 'text-emerald-300' : 'text-slate-400'
                 }`}
               >
                 {tab.count}
@@ -685,7 +685,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       {/* TAB 1: ACTIVIDADES */}
       {subTab === 'actividades' && (
         <section className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-2xl border border-stone-200/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h3 className="text-base font-extrabold text-slate-900">
               Catálogo de Actividades
             </h3>
@@ -693,7 +693,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
               <button
                 type="button"
                 onClick={startNewActivity}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Nueva Actividad</span>
@@ -704,10 +704,10 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
           {showActivityForm && canEdit && (
             <form
               onSubmit={handleSaveActivity}
-              className="bg-white rounded-2xl border-2 border-[#1E60A8]/30 p-5 space-y-5 shadow-sm"
+              className="bg-white rounded-2xl border-2 border-emerald-600/30 p-5 space-y-5 shadow-sm"
             >
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                <h4 className="text-sm font-bold text-[#132B63]">
+                <h4 className="text-sm font-bold text-zinc-900">
                   {editingActivityId ? 'Editar Actividad' : 'Nueva Actividad'}
                 </h4>
                 <button
@@ -730,7 +730,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                     value={actNombre}
                     onChange={(e) => setActNombre(e.target.value)}
                     placeholder="Ej. CONCILIACIÓN CUENTA 2370"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1E60A8]/30"
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-600"
                   />
                 </div>
 
@@ -765,11 +765,11 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   />
                 </div>
 
-                <div className="md:col-span-4 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3.5 py-2.5 text-[11px] text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="md:col-span-4 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-[11px] text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span>
-                    <strong className="text-[#132B63]">Vencimiento en días hábiles del mes siguiente:</strong> para el cierre de {formatPeriodLabel(data.selectedPeriod)}, vence en {formatPeriodLabel(duePeriodKey)} (excluyendo sábados, domingos y feriados de cada país).
+                    <strong className="text-emerald-900">Vencimiento en días hábiles del mes siguiente:</strong> para el cierre de {formatPeriodLabel(data.selectedPeriod)}, vence en {formatPeriodLabel(duePeriodKey)} (excluyendo sábados, domingos y feriados de cada país).
                   </span>
-                  <span className="font-mono font-semibold text-[#132B63] shrink-0">
+                  <span className="font-mono font-semibold text-emerald-800 shrink-0">
                     {formatPeriodLabel(duePeriodKey)}:{' '}
                     {actBusinessDayPreviews
                       .map((p) => `${p.country} ${formatShortDateEs(p.dateYmd)}`)
@@ -831,9 +831,9 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                     <button
                       type="button"
                       onClick={handleApplySocietyDefaultsToActivity}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#132B63] bg-white hover:bg-blue-50 border border-slate-200 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-200 rounded-lg cursor-pointer"
                     >
-                      <Sparkles className="w-3 h-3 text-[#1E60A8]" />
+                      <Sparkles className="w-3 h-3 text-emerald-700" />
                       <span>Cargar responsables por sociedad</span>
                     </button>
                     {brushRespIds.length > 0 && (
@@ -870,11 +870,11 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                           onClick={() => toggleBrushResponsible(r.id)}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#132B63] text-white border-[#132B63]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-[#1E60A8]/50'
+                              ? 'bg-zinc-900 text-white border-zinc-900'
+                              : 'bg-white text-slate-700 border-stone-200 hover:border-emerald-600/50'
                           }`}
                         >
-                          {active && <Check className="w-3 h-3 text-sky-200" />}
+                          {active && <Check className="w-3 h-3 text-emerald-300" />}
                           <span>{r.nombre}</span>
                         </button>
                       );
@@ -907,15 +907,15 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                           }}
                           className={`rounded-xl border p-3 transition-all cursor-pointer select-none flex flex-col justify-between gap-2 ${
                             isAssigned
-                              ? 'bg-blue-50/70 border-[#1E60A8] shadow-2xs'
-                              : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                              ? 'bg-emerald-50/70 border-emerald-600 shadow-2xs'
+                              : 'bg-white border-stone-200 hover:border-stone-300 hover:bg-stone-50'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <Building2
                                 className={`w-3.5 h-3.5 shrink-0 ${
-                                  isAssigned ? 'text-[#1E60A8]' : 'text-slate-400'
+                                  isAssigned ? 'text-emerald-700' : 'text-slate-400'
                                 }`}
                               />
                               <span className="text-xs font-extrabold text-slate-900 truncate">
@@ -925,8 +925,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             <span
                               className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                                 isAssigned
-                                  ? 'bg-[#1E60A8] border-[#1E60A8] text-white'
-                                  : 'border-slate-300 bg-white'
+                                  ? 'bg-emerald-700 border-emerald-700 text-white'
+                                  : 'border-stone-300 bg-white'
                               }`}
                             >
                               {isAssigned && <Check className="w-3 h-3" />}
@@ -945,7 +945,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                                       handleRemoveRespFromActivitySociety(soc.codigo, rid);
                                     }}
                                     title="Quitar responsable"
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-blue-200 text-[#132B63] rounded-md hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-emerald-200 text-emerald-900 rounded-md hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
                                   >
                                     <span className="truncate max-w-[115px]">
                                       {r?.nombre || rid}
@@ -975,7 +975,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E60A8] hover:bg-[#132B63] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{editingActivityId ? 'Guardar cambios' : 'Agregar actividad'}</span>
@@ -1012,7 +1012,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-3 font-semibold text-[#1E60A8]">
+                        <td className="px-3 py-3 font-semibold text-emerald-700">
                           {act.periodicidad}
                         </td>
                         <td className="px-3 py-3 font-mono tabular-nums text-slate-700">
@@ -1052,7 +1052,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => startEditActivity(act)}
-                                className="p-1.5 text-slate-500 hover:text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                                className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer"
                                 title="Editar actividad"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1145,7 +1145,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </select>
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl cursor-pointer"
                   >
                     {editingSocId ? (
                       <Check className="w-3.5 h-3.5" />
@@ -1156,8 +1156,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 px-3.5 py-2.5 text-[11px] text-slate-700">
-                  <strong className="text-[#132B63]">
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-[11px] text-slate-700">
+                  <strong className="text-emerald-900">
                     Feriados oficiales ({normalizeActivityCountry(socPais)} · vencimiento{' '}
                     {formatPeriodLabel(duePeriodKey)}):
                   </strong>{' '}
@@ -1172,7 +1172,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </div>
 
                 {/* Multi-Responsible Picker when creating/editing society */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700">
                       Responsables de la sociedad ({socRespIds.length} seleccionado(s))
@@ -1181,7 +1181,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setSocRespIds(activeResponsibles.map((r) => r.id))}
-                        className="text-[#1E60A8] hover:underline cursor-pointer"
+                        className="text-emerald-700 hover:underline cursor-pointer"
                       >
                         Todos
                       </button>
@@ -1211,8 +1211,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             onClick={() => toggleSocResponsible(resp.id)}
                             className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                               checked
-                                ? 'bg-blue-50/80 border-[#1E60A8] text-[#132B63]'
-                                : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                                ? 'bg-emerald-50/80 border-emerald-600 text-emerald-950'
+                                : 'bg-white border-stone-200 text-slate-700 hover:border-stone-300'
                             }`}
                           >
                             <div className="min-w-0">
@@ -1224,8 +1224,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             <span
                               className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                                 checked
-                                  ? 'bg-[#1E60A8] border-[#1E60A8] text-white'
-                                  : 'border-slate-300 bg-white'
+                                  ? 'bg-emerald-700 border-emerald-700 text-white'
+                                  : 'border-stone-300 bg-white'
                               }`}
                             >
                               {checked && <Check className="w-3 h-3" />}
@@ -1268,7 +1268,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                         <td className="px-4 py-3 font-bold text-slate-900">{soc.codigo}</td>
                         <td className="px-3 py-3 text-slate-700">{soc.nombre}</td>
                         <td className="px-3 py-3">
-                          <div className="font-semibold text-[#132B63]">{socCountry}</div>
+                          <div className="font-semibold text-zinc-900">{socCountry}</div>
                           <div className="text-[10px] text-slate-500">
                             {periodHolidays.length > 0
                               ? `${periodHolidays.length} feriado(s) en ${formatPeriodLabel(
@@ -1308,7 +1308,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             <button
                               type="button"
                               onClick={() => startEditSociety(soc)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Editar</span>
@@ -1375,7 +1375,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl cursor-pointer"
                   >
                     {editingRespId ? (
                       <Check className="w-3.5 h-3.5" />
@@ -1387,7 +1387,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </div>
 
                 {/* Easy Multi-Select Grid of EMPRESAS (Societies) */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700">
                       Empresas asignadas ({respSocietyCodes.length} seleccionada(s))
@@ -1396,7 +1396,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setRespSocietyCodes(activeSocieties.map((s) => s.codigo))}
-                        className="text-[#1E60A8] hover:underline cursor-pointer"
+                        className="text-emerald-700 hover:underline cursor-pointer"
                       >
                         Todas
                       </button>
@@ -1421,14 +1421,14 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                           onClick={() => toggleRespSocietyCode(soc.codigo)}
                           className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                             checked
-                              ? 'bg-blue-50/80 border-[#1E60A8] text-[#132B63]'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                              ? 'bg-emerald-50/80 border-emerald-600 text-emerald-950'
+                              : 'bg-white border-stone-200 text-slate-700 hover:border-stone-300'
                           }`}
                         >
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Building2
                               className={`w-3.5 h-3.5 shrink-0 ${
-                                checked ? 'text-[#1E60A8]' : 'text-slate-400'
+                                checked ? 'text-emerald-700' : 'text-slate-400'
                               }`}
                             />
                             <span className="text-xs font-bold truncate">{soc.codigo}</span>
@@ -1436,8 +1436,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                           <span
                             className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                               checked
-                                ? 'bg-[#1E60A8] border-[#1E60A8] text-white'
-                                : 'border-slate-300 bg-white'
+                                ? 'bg-emerald-700 border-emerald-700 text-white'
+                                : 'border-stone-300 bg-white'
                             }`}
                           >
                             {checked && <Check className="w-3 h-3" />}
@@ -1449,10 +1449,10 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </div>
 
                 {/* Per-Responsible Notification Recipients ("Notificar cumplimiento a") */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700 inline-flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <Bell className="w-3.5 h-3.5 text-emerald-700" />
                       <span>
                         A quién notificar cuando este usuario cumpla ({respNotificarA.length})
                       </span>
@@ -1482,11 +1482,11 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                               onClick={() => toggleRespNotificarEmail(person.email)}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
                                 selected
-                                  ? 'bg-[#132B63] text-white border-[#132B63]'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:border-[#1E60A8]/50'
+                                  ? 'bg-zinc-900 text-white border-zinc-900'
+                                  : 'bg-white text-slate-700 border-stone-200 hover:border-emerald-600/50'
                               }`}
                             >
-                              {selected && <Check className="w-3 h-3 text-sky-200" />}
+                              {selected && <Check className="w-3 h-3 text-emerald-300" />}
                               <span>{person.nombre}</span>
                             </button>
                           );
@@ -1507,12 +1507,12 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                         }
                       }}
                       placeholder="Agregar otro correo a notificar (ej. jefe@premexcorp.com)"
-                      className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 font-mono"
+                      className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs text-slate-900 font-mono"
                     />
                     <button
                       type="button"
                       onClick={handleAddRespNotifInput}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#132B63] bg-white hover:bg-blue-50 border border-slate-300 rounded-xl cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-300 rounded-xl cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Agregar correo</span>
@@ -1525,7 +1525,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       {respNotificarA.map((em) => (
                         <span
                           key={em}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono font-semibold bg-white border border-blue-200 text-[#132B63] rounded-lg"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono font-semibold bg-white border border-emerald-200 text-emerald-950 rounded-lg"
                         >
                           <span>{em}</span>
                           <button
@@ -1547,7 +1547,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
             {canEdit && importableSuiteUsers.length > 0 && (
               <div className="pt-2 border-t border-slate-100">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Importar usuarios de la Suite
+                  Importar usuarios de Premex 360
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {importableSuiteUsers.slice(0, 8).map((u) => (
@@ -1555,9 +1555,9 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       key={u.email}
                       type="button"
                       onClick={() => handleImportSuiteUser(u)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-blue-50 hover:text-[#132B63] border border-slate-200 rounded-xl cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-stone-50 hover:bg-emerald-50 hover:text-emerald-900 border border-stone-200 rounded-xl cursor-pointer"
                     >
-                      <UserPlus className="w-3.5 h-3.5 text-[#1E60A8]" />
+                      <UserPlus className="w-3.5 h-3.5 text-emerald-700" />
                       <span>{u.displayName || u.email}</span>
                     </button>
                   ))}
@@ -1601,7 +1601,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                         </td>
                         <td className="px-3 py-3 text-slate-700 max-w-[240px]">
                           {notifyTargets.length > 0 ? (
-                            <div className="font-mono text-[11px] text-[#132B63] break-all">
+                            <div className="font-mono text-[11px] text-emerald-900 break-all">
                               {notifyTargets.join(', ')}
                             </div>
                           ) : (
@@ -1632,7 +1632,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             <button
                               type="button"
                               onClick={() => startEditResponsible(r)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#1E60A8] hover:bg-blue-50 rounded-lg cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Editar</span>
@@ -1652,23 +1652,23 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       {/* TAB 4: DESTINATARIOS DE NOTIFICACIÓN DE CIERRE (SOLO LISTA CONFIGURADA, SIN DEPENDER DE ROL ADMIN) */}
       {subTab === 'destinatarios' && (
         <section className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200/90 p-5 space-y-4">
             <h3 className="text-base font-extrabold text-slate-900">
               Reglas de Notificación y Cierre
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-              <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/50 text-xs space-y-1">
-                <div className="font-bold text-[#132B63] flex items-center gap-1.5">
-                  <Bell className="w-3.5 h-3.5 text-[#1E60A8]" />
+              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 text-xs space-y-1">
+                <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-emerald-700" />
                   <span>Destinatarios estrictamente configurados</span>
                 </div>
-                <p className="text-slate-600 leading-relaxed">
-                  Los correos de cumplimiento y cierre se envían únicamente a las personas agregadas en esta lista y a los destinatarios asignados en cada responsable, sin depender de si tienen rol de Administrador.
+                <p className="text-slate-600">
+                  Los avisos se envían únicamente a esta lista y a los destinatarios de cada responsable.
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 flex items-center justify-between gap-3">
                 <div className="text-xs">
                   <div className="font-bold text-slate-900">Ventana de alerta (días previos)</div>
                   <div className="text-slate-500 mt-0.5">
@@ -1696,7 +1696,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200/90 p-5 space-y-4">
             <h4 className="text-sm font-bold text-slate-900">
               Lista General de Destinatarios de Cierre
             </h4>
@@ -1721,7 +1721,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#132B63] hover:bg-[#1E60A8] rounded-xl cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Agregar destinatario</span>
