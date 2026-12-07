@@ -19,11 +19,12 @@ import {
   FileSpreadsheet,
   Send,
   Paperclip,
-  Archive,
   Calendar,
   Coins,
   Printer,
   Download,
+  ArrowLeft,
+  Unlock,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
@@ -144,6 +145,9 @@ interface ViaticosLiquidadorViewProps {
   isDownloadingExcel: boolean;
   isDownloadingPdf: boolean;
   onOpenClosedArchive: () => void;
+  isInspectingClosed?: boolean;
+  onBackToClosedArchive?: () => void;
+  onReopenLiquidation?: (id: string) => void;
   zoomPercent?: number;
 }
 
@@ -289,6 +293,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   isDownloadingExcel,
   isDownloadingPdf,
   onOpenClosedArchive,
+  isInspectingClosed = false,
+  onBackToClosedArchive,
+  onReopenLiquidation,
   zoomPercent = 100,
 }) => {
   const catalogs = useMemo(
@@ -402,8 +409,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     return '';
   }, [liquidation?.items]);
 
-  // Multi-liquidation switcher filters (Week, Currency, Status)
-  const [switcherScope, setSwitcherScope] = useState<'open' | 'closed' | 'all'>('all');
+  // Multi-liquidation switcher filters (Week, Currency) — open liquidations only
   const [switcherWeekFilter, setSwitcherWeekFilter] = useState<string>('ALL');
   const [switcherCurrencyFilter, setSwitcherCurrencyFilter] = useState<'ALL' | ViaticoCurrency>('ALL');
   const [isDesktopSwitcherFiltersOpen, setIsDesktopSwitcherFiltersOpen] = useState(false);
@@ -515,11 +521,6 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setForm(createEmptyForm(baseCurrency, lastCliente, lastObjetivo, docExchangeRate));
 
     if (liquidation) {
-      setSwitcherScope((prev) => {
-        if (prev === 'open' && liquidation.estado !== 'borrador') return 'all';
-        if (prev === 'closed' && liquidation.estado === 'borrador') return 'all';
-        return prev;
-      });
       setSwitcherWeekFilter((prev) =>
         prev !== 'ALL' && (liquidation.semana || '').trim() !== prev ? 'ALL' : prev
       );
@@ -564,19 +565,15 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     }
   }, [docExchangeRate, baseCurrency, editingItemId]);
 
-  // Distinct weeks and currencies across visible liquidations
+  // Distinct weeks and currencies across OPEN liquidations only
   const openLiquidaciones = useMemo(
     () => visibleLiquidaciones.filter((l) => l.estado === 'borrador'),
-    [visibleLiquidaciones]
-  );
-  const closedLiquidaciones = useMemo(
-    () => visibleLiquidaciones.filter((l) => l.estado !== 'borrador'),
     [visibleLiquidaciones]
   );
 
   const availableWeeks = useMemo(() => {
     const set = new Set<string>();
-    visibleLiquidaciones.forEach((l) => {
+    openLiquidaciones.forEach((l) => {
       const w = (l.semana || '').trim();
       if (w) set.add(w);
     });
@@ -586,24 +583,22 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       if (Number.isFinite(na) && Number.isFinite(nb)) return nb - na;
       return b.localeCompare(a);
     });
-  }, [visibleLiquidaciones]);
+  }, [openLiquidaciones]);
 
   const availableCurrencies = useMemo(() => {
     const set = new Set<ViaticoCurrency>();
-    visibleLiquidaciones.forEach((l) => {
+    openLiquidaciones.forEach((l) => {
       if (l.monedaBase) set.add(l.monedaBase);
     });
     return Array.from(set);
-  }, [visibleLiquidaciones]);
+  }, [openLiquidaciones]);
 
   const filterMatches = (
     l: ViaticoLiquidation,
-    scope: 'open' | 'closed' | 'all',
     week: string,
     currency: 'ALL' | ViaticoCurrency
   ) => {
-    if (scope === 'open' && l.estado !== 'borrador') return false;
-    if (scope === 'closed' && l.estado === 'borrador') return false;
+    if (l.estado !== 'borrador') return false;
     if (week !== 'ALL' && (l.semana || '').trim() !== week) return false;
     if (currency !== 'ALL' && l.monedaBase !== currency) return false;
     return true;
@@ -611,31 +606,23 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
   const filteredSwitcherLiquidaciones = useMemo(
     () =>
-      visibleLiquidaciones.filter((l) =>
-        filterMatches(l, switcherScope, switcherWeekFilter, switcherCurrencyFilter)
-      ),
-    [visibleLiquidaciones, switcherScope, switcherWeekFilter, switcherCurrencyFilter]
-  );
-
-  const openTabsList = useMemo(
-    () =>
       openLiquidaciones.filter((l) =>
-        filterMatches(l, 'open', switcherWeekFilter, switcherCurrencyFilter)
+        filterMatches(l, switcherWeekFilter, switcherCurrencyFilter)
       ),
     [openLiquidaciones, switcherWeekFilter, switcherCurrencyFilter]
   );
 
+  const openTabsList = filteredSwitcherLiquidaciones;
+
   const applySwitcherFiltersAndAutoSelect = (
-    nextScope: 'open' | 'closed' | 'all',
     nextWeek: string,
     nextCurrency: 'ALL' | ViaticoCurrency
   ) => {
-    setSwitcherScope(nextScope);
     setSwitcherWeekFilter(nextWeek);
     setSwitcherCurrencyFilter(nextCurrency);
 
-    const matches = visibleLiquidaciones.filter((l) =>
-      filterMatches(l, nextScope, nextWeek, nextCurrency)
+    const matches = openLiquidaciones.filter((l) =>
+      filterMatches(l, nextWeek, nextCurrency)
     );
     if (matches.length > 0 && (!liquidation || !matches.some((m) => m.id === liquidation.id))) {
       onSelectLiquidation(matches[0].id);
@@ -1977,181 +1964,166 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     (it) => Boolean(it.attachmentId && mediaMap[it.attachmentId])
   ).length;
 
+  const isClosedInspection = Boolean(
+    isInspectingClosed || liquidation.estado !== 'borrador'
+  );
+
   const hasActiveSwitcherFilters =
-    switcherWeekFilter !== 'ALL' ||
-    switcherCurrencyFilter !== 'ALL' ||
-    switcherScope !== 'all';
+    switcherWeekFilter !== 'ALL' || switcherCurrencyFilter !== 'ALL';
+
+  const handleReturnToCerradas = onBackToClosedArchive || onOpenClosedArchive;
 
   return (
     <div className="space-y-4 lg:space-y-5">
       {/* 1A. MOBILE PHONE LIQUIDATION CONTEXT & COLLAPSIBLE HEADER (< lg) */}
       <section className="lg:hidden bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
         <div className="px-3 py-3.5 space-y-3.5">
-          {/* Active Liquidation Picker + New Action */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
-                Liquidación activa
-              </span>
-              <div className="flex items-center gap-2">
+          {isClosedInspection ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsMobileFiltersOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 min-h-[2.5rem] px-3 py-1.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    isMobileFiltersOpen || hasActiveSwitcherFilters
-                      ? 'bg-teal-50 text-teal-900 border-teal-200'
-                      : 'bg-stone-50 text-zinc-700 border-stone-200'
-                  }`}
+                  onClick={handleReturnToCerradas}
+                  className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3 py-1.5 text-sm font-semibold text-zinc-800 bg-stone-100 hover:bg-stone-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <SlidersHorizontal className="w-4 h-4 text-teal-700" />
-                  <span>Filtros</span>
+                  <ArrowLeft className="w-4 h-4 text-teal-700" />
+                  <span>Volver a Cerradas</span>
                 </button>
-                {permissions.canOperate && (
+
+                {permissions.canOperate && onReopenLiquidation && (
                   <button
                     type="button"
-                    onClick={onCreateNewLiquidation}
-                    className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3.5 py-1.5 text-sm font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                    onClick={() => onReopenLiquidation(liquidation.id)}
+                    className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3.5 py-1.5 text-sm font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Plus className="w-4 h-4 text-teal-700" />
-                    <span>Nueva</span>
+                    <Unlock className="w-4 h-4 text-amber-700" />
+                    <span>Abrir para editar</span>
                   </button>
                 )}
               </div>
-            </div>
 
-            <select
-              value={liquidation.id}
-              aria-label="Seleccionar liquidación activa"
-              onChange={(e) => onSelectLiquidation(e.target.value)}
-              className="w-full min-h-[3.375rem] px-3.5 py-3 text-base font-bold text-zinc-900 bg-stone-50 border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
-            >
-              {!filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
-                <option value={liquidation.id}>
-                  Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion} ({liquidation.estado === 'borrador' ? 'Abierta' : liquidation.estado === 'cerrada' ? 'Cerrada' : 'Enviada'})
-                </option>
-              )}
-              {filteredSwitcherLiquidaciones.map((l) => (
-                <option key={l.id} value={l.id}>
-                  Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion} — {l.consultorNombre} (
-                  {l.estado === 'borrador' ? 'Abierta' : l.estado === 'cerrada' ? 'Cerrada' : 'Enviada'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Expandable Filter Panel on Mobile */}
-          {isMobileFiltersOpen && (
-            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
-              <div className={`grid gap-1 bg-stone-200/80 p-1 rounded-xl ${isZoomExtra ? 'grid-cols-1' : 'grid-cols-3'}`}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'open',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
-                    switcherScope === 'open'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600'
-                  }`}
-                >
-                  Abiertas ({openLiquidaciones.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'closed',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
-                    switcherScope === 'closed'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600'
-                  }`}
-                >
-                  Cerradas ({closedLiquidaciones.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'all',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`min-h-[2.625rem] px-2 text-sm font-bold rounded-lg transition-colors cursor-pointer tabular-nums ${
-                    switcherScope === 'all'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600'
-                  }`}
-                >
-                  Todas ({visibleLiquidaciones.length})
-                </button>
+              <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 flex items-center gap-2 text-xs text-zinc-700">
+                <Lock className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                <span className="truncate">
+                  Liquidación cerrada · Solo lectura
+                  {liquidation.closedAtIso
+                    ? ` (${new Date(liquidation.closedAtIso).toLocaleDateString('es-GT')})`
+                    : ''}
+                </span>
               </div>
+            </div>
+          ) : (
+            <>
+              {/* Active Open Liquidation Picker + New Action */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                    Liquidación abierta
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsMobileFiltersOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 min-h-[2.5rem] px-3 py-1.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        isMobileFiltersOpen || hasActiveSwitcherFilters
+                          ? 'bg-teal-50 text-teal-900 border-teal-200'
+                          : 'bg-stone-50 text-zinc-700 border-stone-200'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-teal-700" />
+                      <span>Filtros</span>
+                    </button>
+                    {permissions.canOperate && (
+                      <button
+                        type="button"
+                        onClick={onCreateNewLiquidation}
+                        className="inline-flex items-center gap-1.5 min-h-[2.5rem] px-3.5 py-1.5 text-sm font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-4 h-4 text-teal-700" />
+                        <span>Nueva</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-              <div className={`grid gap-2.5 ${isZoomHigh ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 <select
-                  value={switcherWeekFilter}
-                  aria-label="Filtrar por semana"
-                  onChange={(e) =>
-                    applySwitcherFiltersAndAutoSelect(
-                      switcherScope,
-                      e.target.value,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
+                  value={liquidation.id}
+                  aria-label="Seleccionar liquidación abierta"
+                  onChange={(e) => onSelectLiquidation(e.target.value)}
+                  className="w-full min-h-[3.375rem] px-3.5 py-3 text-base font-bold text-zinc-900 bg-stone-50 border border-stone-300 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
                 >
-                  <option value="ALL">Todas las semanas</option>
-                  {availableWeeks.map((w) => (
-                    <option key={w} value={w}>
-                      Sem #{w}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={switcherCurrencyFilter}
-                  aria-label="Filtrar por moneda"
-                  onChange={(e) =>
-                    applySwitcherFiltersAndAutoSelect(
-                      switcherScope,
-                      switcherWeekFilter,
-                      e.target.value as 'ALL' | ViaticoCurrency
-                    )
-                  }
-                  className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
-                >
-                  <option value="ALL">Todas monedas</option>
-                  {availableCurrencies.map((cur) => (
-                    <option key={cur} value={cur}>
-                      {cur} ({CURRENCY_SYMBOLS[cur]})
+                  {liquidation.estado === 'borrador' &&
+                    !filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
+                      <option value={liquidation.id}>
+                        Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion || 'Sin título'}
+                      </option>
+                    )}
+                  {filteredSwitcherLiquidaciones.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion || 'Sin título'} — {l.consultorNombre}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {hasActiveSwitcherFilters && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSwitcherScope('all');
-                    setSwitcherWeekFilter('ALL');
-                    setSwitcherCurrencyFilter('ALL');
-                  }}
-                  className="w-full min-h-[2.625rem] text-sm font-bold text-teal-700 bg-white border border-teal-200 rounded-xl cursor-pointer"
-                >
-                  Limpiar filtros
-                </button>
+              {/* Expandable Filter Panel on Mobile (Semana + Moneda only) */}
+              {isMobileFiltersOpen && (
+                <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 space-y-3">
+                  <div className={`grid gap-2.5 ${isZoomHigh ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    <select
+                      value={switcherWeekFilter}
+                      aria-label="Filtrar por semana"
+                      onChange={(e) =>
+                        applySwitcherFiltersAndAutoSelect(
+                          e.target.value,
+                          switcherCurrencyFilter
+                        )
+                      }
+                      className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
+                    >
+                      <option value="ALL">Todas las semanas</option>
+                      {availableWeeks.map((w) => (
+                        <option key={w} value={w}>
+                          Sem #{w}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={switcherCurrencyFilter}
+                      aria-label="Filtrar por moneda"
+                      onChange={(e) =>
+                        applySwitcherFiltersAndAutoSelect(
+                          switcherWeekFilter,
+                          e.target.value as 'ALL' | ViaticoCurrency
+                        )
+                      }
+                      className="w-full min-h-[3rem] px-3 text-base font-semibold text-zinc-800 bg-white border border-stone-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700"
+                    >
+                      <option value="ALL">Todas monedas</option>
+                      {availableCurrencies.map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur} ({CURRENCY_SYMBOLS[cur]})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {hasActiveSwitcherFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSwitcherWeekFilter('ALL');
+                        setSwitcherCurrencyFilter('ALL');
+                      }}
+                      className="w-full min-h-[2.625rem] text-sm font-bold text-teal-700 bg-white border border-teal-200 rounded-xl cursor-pointer"
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
 
           {/* Compact Summary Strip + Toggle to Edit Header Details */}
@@ -2212,22 +2184,11 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               ) : (
                 <>
                   <Pencil className="w-4 h-4 text-teal-700 shrink-0" />
-                  <span>Editar datos de liquidación</span>
+                  <span>{isLocked ? 'Ver datos de liquidación' : 'Editar datos de liquidación'}</span>
                   <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
                 </>
               )}
             </button>
-
-            {closedLiquidaciones.length > 0 && (
-              <button
-                type="button"
-                onClick={onOpenClosedArchive}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[2.875rem] px-3.5 py-2 text-sm font-semibold text-zinc-700 bg-white border border-stone-300 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Archive className="w-4 h-4 text-teal-700" />
-                <span>{closedLiquidaciones.length}</span>
-              </button>
-            )}
           </div>
 
           {/* Expanded Mobile Header Fields */}
@@ -2382,252 +2343,237 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       <section className="hidden lg:block bg-white rounded-2xl border border-stone-200 overflow-hidden">
         {/* Top Switcher Bar */}
         <div className="px-5 py-2.5 bg-stone-50/80 border-b border-stone-200/80 space-y-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <select
-                value={liquidation.id}
-                aria-label="Seleccionar liquidación activa"
-                onChange={(e) => onSelectLiquidation(e.target.value)}
-                className="text-xs font-semibold text-zinc-900 bg-white border border-stone-200 rounded-xl px-3 py-1.5 max-w-[340px] focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 cursor-pointer"
-              >
-                {!filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
-                  <option value={liquidation.id}>
-                    Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion} ({liquidation.estado === 'borrador' ? 'Abierta' : liquidation.estado === 'cerrada' ? 'Cerrada' : 'Enviada'})
-                  </option>
-                )}
-                {filteredSwitcherLiquidaciones.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion} — {l.consultorNombre} (
-                    {l.estado === 'borrador' ? 'Abierta' : l.estado === 'cerrada' ? 'Cerrada' : 'Enviada'})
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setIsDesktopSwitcherFiltersOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  isDesktopSwitcherFiltersOpen || hasActiveSwitcherFilters
-                    ? 'bg-teal-50 text-teal-900 border-teal-200'
-                    : 'bg-white text-zinc-600 border-stone-200 hover:bg-stone-50'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-teal-700" />
-                <span>Filtros</span>
-                {hasActiveSwitcherFilters && (
-                  <span className="font-mono text-[10px] font-bold text-teal-700">•</span>
-                )}
-                {isDesktopSwitcherFiltersOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
-                )}
-              </button>
-
-              {hasActiveSwitcherFilters && (
+          {isClosedInspection ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSwitcherScope('all');
-                    setSwitcherWeekFilter('ALL');
-                    setSwitcherCurrencyFilter('ALL');
-                  }}
-                  className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 px-1.5 py-1 cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={handleReturnToCerradas}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-white hover:bg-stone-100 border border-stone-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  Limpiar
+                  <ArrowLeft className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Volver a Cerradas</span>
                 </button>
-              )}
-            </div>
 
-            {/* Right: Quick Action Shortcuts & Summary */}
-            <div className="flex items-center gap-2 text-xs text-zinc-600 tabular-nums shrink-0">
-              {closedLiquidaciones.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onOpenClosedArchive}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  title="Ir a la consulta de liquidaciones cerradas"
-                >
-                  <Archive className="w-3.5 h-3.5 text-teal-700" />
-                  <span>Cerradas ({closedLiquidaciones.length})</span>
-                </button>
-              )}
-
-              {permissions.canOperate && (
-                <button
-                  type="button"
-                  onClick={onCreateNewLiquidation}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  title="Iniciar otra liquidación (semana / moneda) manteniendo abiertas las actuales"
-                >
-                  <Plus className="w-3.5 h-3.5 text-teal-700" />
-                  <span>Iniciar otra</span>
-                </button>
-              )}
-
-              <span className="text-stone-300">|</span>
-              <span>
-                <strong className="font-semibold text-zinc-900">{liquidation.items.length}</strong> fact.
-              </span>
-              <span className="text-stone-300">·</span>
-              <span>
-                <strong className="font-semibold text-zinc-900">{attachedCount}</strong> sop.
-              </span>
-              <span className="text-stone-300">·</span>
-              <span className="font-mono font-bold text-zinc-900">
-                {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
-              </span>
-            </div>
-          </div>
-
-          {/* Collapsible Switcher Filters Drawer */}
-          {isDesktopSwitcherFiltersOpen && (
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/70">
-              <div className="inline-flex items-center bg-stone-200/70 p-0.5 rounded-xl border border-stone-200">
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'open',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                    switcherScope === 'open'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  Abiertas ({openLiquidaciones.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'closed',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                    switcherScope === 'closed'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  Cerradas ({closedLiquidaciones.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    applySwitcherFiltersAndAutoSelect(
-                      'all',
-                      switcherWeekFilter,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                    switcherScope === 'all'
-                      ? 'bg-[#141820] text-white shadow-2xs'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  Todas ({visibleLiquidaciones.length})
-                </button>
+                <div className="inline-flex items-center gap-1.5 text-xs text-zinc-700 min-w-0">
+                  <Lock className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                  <span className="truncate">
+                    <strong>
+                      {liquidation.estado === 'enviada' ? 'Cerrada y enviada' : 'Cerrada'}
+                    </strong>
+                    {liquidation.closedAtIso
+                      ? ` el ${new Date(liquidation.closedAtIso).toLocaleDateString('es-GT')}`
+                      : ''}
+                    {liquidation.closedBy ? ` por ${liquidation.closedBy}` : ''} · Solo lectura
+                  </span>
+                </div>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
-                <Calendar className="w-3.5 h-3.5 text-teal-700" />
-                <select
-                  value={switcherWeekFilter}
-                  aria-label="Filtrar por semana"
-                  onChange={(e) =>
-                    applySwitcherFiltersAndAutoSelect(
-                      switcherScope,
-                      e.target.value,
-                      switcherCurrencyFilter
-                    )
-                  }
-                  className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
-                >
-                  <option value="ALL">Todas las semanas</option>
-                  {availableWeeks.map((w) => (
-                    <option key={w} value={w}>
-                      Sem #{w}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
-                <Coins className="w-3.5 h-3.5 text-teal-700" />
-                <select
-                  value={switcherCurrencyFilter}
-                  aria-label="Filtrar por moneda"
-                  onChange={(e) =>
-                    applySwitcherFiltersAndAutoSelect(
-                      switcherScope,
-                      switcherWeekFilter,
-                      e.target.value as 'ALL' | ViaticoCurrency
-                    )
-                  }
-                  className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
-                >
-                  <option value="ALL">Todas las monedas</option>
-                  {availableCurrencies.map((cur) => (
-                    <option key={cur} value={cur}>
-                      {cur} ({CURRENCY_SYMBOLS[cur]})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-
-          {/* Quick-Switch Tabs only when there is more than 1 open liquidation */}
-          {switcherScope !== 'closed' && openTabsList.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x pb-0.5 pt-1.5 border-t border-stone-200/70">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0 mr-1">
-                Abiertas:
-              </span>
-              {openTabsList.map((openLiq) => {
-                const isSelected = openLiq.id === liquidation.id;
-                return (
+              <div className="flex items-center gap-2.5 text-xs text-zinc-600 tabular-nums shrink-0">
+                {permissions.canOperate && onReopenLiquidation && (
                   <button
-                    key={openLiq.id}
                     type="button"
-                    onClick={() => onSelectLiquidation(openLiq.id)}
-                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
-                      isSelected
-                        ? 'bg-[#141820] text-white border-[#141820] font-semibold'
-                        : 'bg-white text-zinc-700 border-stone-200 hover:border-teal-600 hover:text-teal-900'
+                    onClick={() => onReopenLiquidation(liquidation.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Unlock className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Abrir para editar</span>
+                  </button>
+                )}
+
+                <span className="text-stone-300">|</span>
+                <span>
+                  <strong className="font-semibold text-zinc-900">{liquidation.items.length}</strong> fact.
+                </span>
+                <span className="text-stone-300">·</span>
+                <span>
+                  <strong className="font-semibold text-zinc-900">{attachedCount}</strong> sop.
+                </span>
+                <span className="text-stone-300">·</span>
+                <span className="font-mono font-bold text-zinc-900">
+                  {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <select
+                    value={liquidation.id}
+                    aria-label="Seleccionar liquidación abierta"
+                    onChange={(e) => onSelectLiquidation(e.target.value)}
+                    className="text-xs font-semibold text-zinc-900 bg-white border border-stone-200 rounded-xl px-3 py-1.5 max-w-[340px] focus:outline-hidden focus:ring-2 focus:ring-teal-700/25 focus:border-teal-700 cursor-pointer"
+                  >
+                    {liquidation.estado === 'borrador' &&
+                      !filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
+                        <option value={liquidation.id}>
+                          Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion || 'Sin título'}
+                        </option>
+                      )}
+                    {filteredSwitcherLiquidaciones.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion || 'Sin título'} — {l.consultorNombre}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDesktopSwitcherFiltersOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      isDesktopSwitcherFiltersOpen || hasActiveSwitcherFilters
+                        ? 'bg-teal-50 text-teal-900 border-teal-200'
+                        : 'bg-white text-zinc-600 border-stone-200 hover:bg-stone-50'
                     }`}
                   >
-                    <span className="font-mono font-bold tabular-nums">
-                      S{openLiq.semana || '-'}
-                    </span>
-                    <span
-                      className={`font-semibold ${
-                        isSelected ? 'text-teal-300' : 'text-teal-700'
-                      }`}
-                    >
-                      {CURRENCY_SYMBOLS[openLiq.monedaBase]}
-                    </span>
-                    <span className="max-w-[140px] truncate">
-                      {openLiq.lineaLiquidacion || 'Sin título'}
-                    </span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        isSelected ? 'text-white/90' : 'text-zinc-500'
-                      }`}
-                    >
-                      {formatViaticoAmount(openLiq.totalLiquidacion)}
-                    </span>
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-teal-700" />
+                    <span>Filtros</span>
+                    {hasActiveSwitcherFilters && (
+                      <span className="font-mono text-[10px] font-bold text-teal-700">•</span>
+                    )}
+                    {isDesktopSwitcherFiltersOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                    )}
                   </button>
-                );
-              })}
-            </div>
+
+                  {hasActiveSwitcherFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSwitcherWeekFilter('ALL');
+                        setSwitcherCurrencyFilter('ALL');
+                      }}
+                      className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 px-1.5 py-1 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+
+                {/* Right: Quick New Action & Summary */}
+                <div className="flex items-center gap-2 text-xs text-zinc-600 tabular-nums shrink-0">
+                  {permissions.canOperate && (
+                    <button
+                      type="button"
+                      onClick={onCreateNewLiquidation}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      title="Iniciar otra liquidación abierta (semana / moneda)"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Iniciar otra</span>
+                    </button>
+                  )}
+
+                  <span className="text-stone-300">|</span>
+                  <span>
+                    <strong className="font-semibold text-zinc-900">{liquidation.items.length}</strong> fact.
+                  </span>
+                  <span className="text-stone-300">·</span>
+                  <span>
+                    <strong className="font-semibold text-zinc-900">{attachedCount}</strong> sop.
+                  </span>
+                  <span className="text-stone-300">·</span>
+                  <span className="font-mono font-bold text-zinc-900">
+                    {formatViaticoAmount(liquidation.totalLiquidacion, liquidation.monedaBase, true)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Collapsible Switcher Filters Drawer (Semana & Moneda only) */}
+              {isDesktopSwitcherFiltersOpen && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/70">
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
+                    <Calendar className="w-3.5 h-3.5 text-teal-700" />
+                    <select
+                      value={switcherWeekFilter}
+                      aria-label="Filtrar por semana"
+                      onChange={(e) =>
+                        applySwitcherFiltersAndAutoSelect(
+                          e.target.value,
+                          switcherCurrencyFilter
+                        )
+                      }
+                      className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
+                    >
+                      <option value="ALL">Todas las semanas</option>
+                      {availableWeeks.map((w) => (
+                        <option key={w} value={w}>
+                          Sem #{w}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl px-2.5 py-1">
+                    <Coins className="w-3.5 h-3.5 text-teal-700" />
+                    <select
+                      value={switcherCurrencyFilter}
+                      aria-label="Filtrar por moneda"
+                      onChange={(e) =>
+                        applySwitcherFiltersAndAutoSelect(
+                          switcherWeekFilter,
+                          e.target.value as 'ALL' | ViaticoCurrency
+                        )
+                      }
+                      className="text-xs font-semibold text-zinc-700 bg-transparent focus:outline-hidden cursor-pointer"
+                    >
+                      <option value="ALL">Todas las monedas</option>
+                      {availableCurrencies.map((cur) => (
+                        <option key={cur} value={cur}>
+                          {cur} ({CURRENCY_SYMBOLS[cur]})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick-Switch Strip for Open Liquidations: ONLY Semana, Moneda & Valor */}
+              {openTabsList.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x pb-0.5 pt-1.5 border-t border-stone-200/70">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 shrink-0 mr-1">
+                    Abiertas:
+                  </span>
+                  {openTabsList.map((openLiq) => {
+                    const isSelected = openLiq.id === liquidation.id;
+                    return (
+                      <button
+                        key={openLiq.id}
+                        type="button"
+                        onClick={() => onSelectLiquidation(openLiq.id)}
+                        title={`${openLiq.lineaLiquidacion || 'Sin título'} · ${openLiq.consultorNombre}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
+                          isSelected
+                            ? 'bg-[#141820] text-white border-[#141820] font-semibold'
+                            : 'bg-white text-zinc-700 border-stone-200 hover:border-teal-600 hover:text-teal-900'
+                        }`}
+                      >
+                        <span className="font-mono font-bold tabular-nums">
+                          S{openLiq.semana || '-'}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            isSelected ? 'text-teal-300' : 'text-teal-700'
+                          }`}
+                        >
+                          {CURRENCY_SYMBOLS[openLiq.monedaBase]}
+                        </span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            isSelected ? 'text-white/95' : 'text-zinc-600'
+                          }`}
+                        >
+                          {formatViaticoAmount(openLiq.totalLiquidacion)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -2860,103 +2806,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         )}
       </section>
 
-      {/* Closed / Read-Only Notice with Direct Download & Archive Actions */}
-      {isLocked && (
-        <div className="p-4 rounded-2xl bg-stone-100 border border-stone-200 text-sm lg:text-xs text-zinc-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <Lock className="w-5 h-5 lg:w-4 lg:h-4 text-zinc-800 shrink-0 mt-0.5" />
-            <div className="min-w-0 leading-relaxed">
-              {liquidation.estado !== 'borrador' ? (
-                <>
-                  <span>
-                    Esta liquidación se encuentra{' '}
-                    <strong>{liquidation.estado === 'enviada' ? 'cerrada y enviada' : 'cerrada'}</strong>
-                    {liquidation.closedAtIso && (
-                      <>
-                        {' '}el{' '}
-                        <span className="font-mono tabular-nums">
-                          {new Date(liquidation.closedAtIso).toLocaleDateString('es-GT')}
-                        </span>
-                      </>
-                    )}
-                    {liquidation.closedBy ? ` por ${liquidation.closedBy}` : ''}.
-                  </span>
-                </>
-              ) : (
-                <span>
-                  Tu perfil está en modo <strong>Solo Consulta</strong>. Puedes inspeccionar facturas,
-                  ver comprobantes y descargar el Excel o PDF compilado.
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className={`grid gap-2.5 lg:gap-2 w-full lg:w-auto shrink-0 ${isZoomExtra ? 'grid-cols-1' : 'grid-cols-2 lg:flex lg:flex-wrap items-center'}`}>
-            <button
-              type="button"
-              onClick={onOpenPlanillaPdfPreview}
-              disabled={liquidation.items.length === 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Printer className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
-              <span>Vista PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={onQuickDownloadExcel}
-              disabled={liquidation.items.length === 0 || isDownloadingExcel}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              {isDownloadingExcel ? (
-                <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-emerald-700" />
-              )}
-              <span>Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={onQuickDownloadPdf}
-              disabled={liquidation.items.length === 0 || isDownloadingPdf}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-rose-800 bg-white hover:bg-rose-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              {isDownloadingPdf ? (
-                <Loader2 className="w-4 h-4 lg:w-3.5 lg:h-3.5 animate-spin" />
-              ) : (
-                <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-rose-700" />
-              )}
-              <span>PDF Fotos</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCloseEmailModal}
-              disabled={liquidation.items.length === 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-zinc-800 bg-white hover:bg-teal-50 border border-stone-300 rounded-2xl lg:rounded-lg transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <Send className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-teal-700" />
-              <span>Correo</span>
-            </button>
-            {liquidation.estado !== 'borrador' && (
-              <button
-                type="button"
-                onClick={onOpenClosedArchive}
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-white bg-[#141820] hover:bg-zinc-800 rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Archive className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-                <span>Ver Cerradas</span>
-              </button>
-            )}
-            {permissions.canOperate && (
-              <button
-                type="button"
-                onClick={onCreateNewLiquidation}
-                className="inline-flex items-center justify-center gap-2 min-h-[3rem] lg:min-h-0 px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 text-sm lg:text-xs font-bold lg:font-semibold text-teal-900 bg-teal-100 hover:bg-teal-200 rounded-2xl lg:rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-                <span>Nueva</span>
-              </button>
-            )}
-          </div>
+      {/* Read-only notice only for Solo Consulta on open liquidations (without duplicate export buttons) */}
+      {isLocked && liquidation.estado === 'borrador' && (
+        <div className="px-4 py-2.5 rounded-2xl bg-stone-100 border border-stone-200 text-xs text-zinc-700 flex items-center gap-2">
+          <Lock className="w-4 h-4 text-zinc-700 shrink-0" />
+          <span>
+            Perfil <strong>Solo Consulta</strong> · Solo lectura.
+          </span>
         </div>
       )}
 

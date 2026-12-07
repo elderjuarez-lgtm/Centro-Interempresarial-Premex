@@ -726,14 +726,14 @@ export const ViaticosCloseEmailModal: React.FC<ViaticosCloseEmailModalProps> = (
                 <Send className="w-3.5 h-3.5 text-teal-700" />
                 <span>1. Envío Directo por Gmail con Adjuntos</span>
               </h4>
-              {!isDraft && permissions.isAdmin && onReopenLiquidation && (
+              {!isDraft && permissions.canOperate && onReopenLiquidation && (
                 <button
                   type="button"
                   onClick={onReopenLiquidation}
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   <Unlock className="w-3.5 h-3.5" />
-                  <span>Reabrir (Admin)</span>
+                  <span>Abrir para editar</span>
                 </button>
               )}
             </div>

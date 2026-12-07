@@ -14,6 +14,7 @@ import { ActiveModuleId, BankAccount, BankTab, EffectivePermissions } from '../.
 import { BancosModuleLogo, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { PWAInstallButton } from '../PWAInstallPrompt';
+import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
 
 interface BankSidebarProps {
   activeTab: BankTab;
@@ -253,6 +254,13 @@ export const BankSidebar: React.FC<BankSidebarProps> = ({
           </button>
         </div>
       </aside>
+      {onToggleDesktopCollapse && (
+        <DesktopSidebarEdgeHandle
+          isCollapsed={isCollapsedDesktop}
+          onToggle={onToggleDesktopCollapse}
+          accent="teal"
+        />
+      )}
     </>
   );
 };

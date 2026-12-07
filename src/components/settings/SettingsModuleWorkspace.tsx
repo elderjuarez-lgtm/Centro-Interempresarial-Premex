@@ -85,6 +85,7 @@ import {
 import { activeFirebaseInfo } from '../../services/auth';
 import { AjustesModuleLogo, ModuleEmblem, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
+import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
 import { useDesktopSidebar } from '../../hooks/useDesktopSidebar';
 
 export interface ModuleDbSyncState {
@@ -1489,6 +1490,11 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
           </button>
         </div>
       </aside>
+      <DesktopSidebarEdgeHandle
+        isCollapsed={isSidebarCollapsed}
+        onToggle={toggleSidebarCollapsed}
+        accent="amber"
+      />
 
       {/* Main Content */}
       <div

@@ -13,6 +13,7 @@ import { ActiveModuleId, ActivitiesTab, EffectivePermissions } from '../../types
 import { ActividadesModuleLogo, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { PWAInstallButton } from '../PWAInstallPrompt';
+import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
 import { formatPeriodLabel } from '../../utils/activities';
 
 interface ActivitiesSidebarProps {
@@ -246,6 +247,13 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
           </button>
         </div>
       </aside>
+      {onToggleDesktopCollapse && (
+        <DesktopSidebarEdgeHandle
+          isCollapsed={isCollapsedDesktop}
+          onToggle={onToggleDesktopCollapse}
+          accent="emerald"
+        />
+      )}
     </>
   );
 };

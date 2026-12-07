@@ -16,6 +16,7 @@ import { ActiveModuleId, EffectivePermissions, ViaticosTab } from '../../types';
 import { PremexBrandLogo, ViaticosModuleLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { PWAInstallButton } from '../PWAInstallPrompt';
+import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
 import { ROLE_METADATA, USER_TYPE_METADATA } from '../../utils/permissions';
 
 interface ViaticosSidebarProps {
@@ -249,6 +250,13 @@ export const ViaticosSidebar: React.FC<ViaticosSidebarProps> = ({
           </button>
         </div>
       </aside>
+      {onToggleDesktopCollapse && (
+        <DesktopSidebarEdgeHandle
+          isCollapsed={isCollapsedDesktop}
+          onToggle={onToggleDesktopCollapse}
+          accent="teal"
+        />
+      )}
     </>
   );
 };

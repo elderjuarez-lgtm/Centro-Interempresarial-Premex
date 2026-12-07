@@ -156,6 +156,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
   const [closeConfirmLiqId, setCloseConfirmLiqId] = useState<string | null>(null);
   const [closeModalLiqId, setCloseModalLiqId] = useState<string | null>(null);
   const [planillaPreviewLiqId, setPlanillaPreviewLiqId] = useState<string | null>(null);
+  const [inspectedClosedLiquidationId, setInspectedClosedLiquidationId] = useState<string | null>(null);
   const [odooPostTargetLiqIds, setOdooPostTargetLiqIds] = useState<string[] | null>(null);
   const [toast, setToast] = useState<{
     type: 'success' | 'info' | 'error';
@@ -258,10 +259,12 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     [data.liquidaciones, permissions]
   );
 
-  const openLiquidacionesCount = useMemo(
-    () => visibleLiquidaciones.filter((l) => l.estado === 'borrador').length,
+  const openLiquidaciones = useMemo(
+    () => visibleLiquidaciones.filter((l) => l.estado === 'borrador'),
     [visibleLiquidaciones]
   );
+
+  const openLiquidacionesCount = openLiquidaciones.length;
 
   const closedLiquidacionesCount = useMemo(
     () => visibleLiquidaciones.filter((l) => l.estado !== 'borrador').length,
@@ -269,10 +272,28 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
   );
 
   const activeLiquidation = useMemo(() => {
-    if (visibleLiquidaciones.length === 0) return null;
-    const found = visibleLiquidaciones.find((l) => l.id === data.activeLiquidationId);
-    return found || visibleLiquidaciones[0];
-  }, [visibleLiquidaciones, data.activeLiquidationId]);
+    if (inspectedClosedLiquidationId) {
+      const inspected = visibleLiquidaciones.find(
+        (l) => l.id === inspectedClosedLiquidationId
+      );
+      if (inspected) return inspected;
+    }
+    if (openLiquidaciones.length === 0) return null;
+    const found = openLiquidaciones.find((l) => l.id === data.activeLiquidationId);
+    return found || openLiquidaciones[0];
+  }, [inspectedClosedLiquidationId, visibleLiquidaciones, openLiquidaciones, data.activeLiquidationId]);
+
+  const isInspectingClosed = Boolean(
+    inspectedClosedLiquidationId &&
+      activeLiquidation &&
+      activeLiquidation.id === inspectedClosedLiquidationId &&
+      activeLiquidation.estado !== 'borrador'
+  );
+
+  const handleSelectTab = useCallback((tab: ViaticosTab) => {
+    setInspectedClosedLiquidationId(null);
+    setActiveTab(tab);
+  }, []);
 
   const closeConfirmLiquidation = useMemo(() => {
     if (!closeConfirmLiqId) return null;
@@ -583,6 +604,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
       updatedAtIso: nowIso,
     };
 
+    setInspectedClosedLiquidationId(null);
     if (permissions.canAccessViaticosPanel('liquidador')) {
       setActiveTab('liquidador');
     }
@@ -600,6 +622,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
   };
 
   const handleSelectLiquidation = (id: string) => {
+    setInspectedClosedLiquidationId(null);
     onUpdateData(
       (prev) => ({
         ...prev,
@@ -1031,16 +1054,30 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     }));
   };
 
-  const handleReopenLiquidation = async (targetLiqId?: string) => {
+  const handleReopenLiquidation = async (
+    targetLiqId?: string,
+    opts?: { openInLiquidador?: boolean }
+  ) => {
     const resolvedId = targetLiqId || modalLiquidation?.id;
-    if (!resolvedId || !permissions.isAdmin) return;
+    if (!resolvedId || !permissions.canOperate) return;
     const nowIso = new Date().toISOString();
+    setInspectedClosedLiquidationId(null);
     await updateLiquidationStatusAndSync(resolvedId, (liq) => ({
       ...liq,
       estado: 'borrador',
       updatedAtIso: nowIso,
     }));
-    showToast('info', 'Liquidación reabierta por Administrador.');
+    onUpdateData(
+      (prev) => ({
+        ...prev,
+        activeLiquidationId: resolvedId,
+      }),
+      false
+    );
+    if (opts?.openInLiquidador && permissions.canAccessViaticosPanel('liquidador')) {
+      setActiveTab('liquidador');
+    }
+    showToast('info', 'Liquidación abierta para edición.');
   };
 
   const handleUpsertConsultor = (consultor: ViaticoConsultor) => {
@@ -1492,7 +1529,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     <div className="min-h-screen bg-[#F6F7F5] flex flex-col font-sans text-zinc-800 antialiased overflow-x-clip max-w-full">
       <ViaticosSidebar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
         isCollapsedDesktop={isSidebarCollapsed}
@@ -1647,10 +1684,10 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
             </div>
           </div>
 
-          {activeTab === 'liquidador' ? (
+          {activeTab === 'liquidador' || (activeTab === 'cerradas' && isInspectingClosed) ? (
             <ViaticosLiquidadorView
               liquidation={activeLiquidation}
-              visibleLiquidaciones={visibleLiquidaciones}
+              visibleLiquidaciones={openLiquidaciones}
               availableConsultores={scope.availableConsultores}
               moduleCompanies={visibleModuleCompanies}
               odooCatalogs={resolvedOdooCatalogs}
@@ -1698,10 +1735,25 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               isDownloadingExcel={isDownloadingExcel}
               isDownloadingPdf={isDownloadingPdf}
               onOpenClosedArchive={() => {
+                setInspectedClosedLiquidationId(null);
                 if (permissions.canAccessViaticosPanel('cerradas')) {
                   setActiveTab('cerradas');
                 }
               }}
+              isInspectingClosed={isInspectingClosed}
+              onBackToClosedArchive={() => {
+                setInspectedClosedLiquidationId(null);
+                if (permissions.canAccessViaticosPanel('cerradas')) {
+                  setActiveTab('cerradas');
+                }
+              }}
+              onReopenLiquidation={
+                permissions.canOperate
+                  ? (liqId) => {
+                      void handleReopenLiquidation(liqId, { openInLiquidador: true });
+                    }
+                  : undefined
+              }
               zoomPercent={zoomPercent}
             />
           ) : activeTab === 'sociedades' ? (
@@ -1761,9 +1813,18 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               permissions={permissions}
               isLockedToOwnConsultor={scope.isLockedToOwnConsultor}
               onOpenLiquidation={(id) => {
-                handleSelectLiquidation(id);
-                if (permissions.canAccessViaticosPanel('liquidador')) {
-                  setActiveTab('liquidador');
+                const target = visibleLiquidaciones.find((l) => l.id === id);
+                if (target && target.estado !== 'borrador') {
+                  setInspectedClosedLiquidationId(id);
+                  if (permissions.canAccessViaticosPanel('liquidador')) {
+                    setActiveTab('liquidador');
+                  }
+                } else {
+                  setInspectedClosedLiquidationId(null);
+                  handleSelectLiquidation(id);
+                  if (permissions.canAccessViaticosPanel('liquidador')) {
+                    setActiveTab('liquidador');
+                  }
                 }
               }}
               onCreateNewLiquidation={handleOpenNewLiquidationModal}
@@ -1778,9 +1839,9 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               onOpenCloseConfirmFor={(liq) => setCloseConfirmLiqId(liq.id)}
               onOpenCloseEmailFor={(liq) => setCloseModalLiqId(liq.id)}
               onReopenLiquidation={
-                permissions.isAdmin
+                permissions.canOperate
                   ? (liqId) => {
-                      void handleReopenLiquidation(liqId);
+                      void handleReopenLiquidation(liqId, { openInLiquidador: true });
                     }
                   : undefined
               }
@@ -1874,7 +1935,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         }
         onMarkAsSent={handleMarkAsSent}
         onReopenLiquidation={
-          permissions.isAdmin
+          permissions.canOperate
             ? () => handleReopenLiquidation(modalLiquidation?.id)
             : undefined
         }
@@ -1943,7 +2004,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                     key={item.id}
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => handleSelectTab(item.id)}
                     className={`relative flex flex-col items-center justify-center gap-[3px] text-[11px] font-bold transition-colors cursor-pointer ${
                       isActive ? 'text-teal-800' : 'text-zinc-500'
                     }`}

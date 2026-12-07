@@ -26,6 +26,7 @@ import {
 import { IntercompanyModuleLogo, PremexBrandLogo } from './ModuleIcons';
 import { AppSwitcherMenu } from './AppSwitcherMenu';
 import { PWAInstallButton } from './PWAInstallPrompt';
+import { DesktopSidebarEdgeHandle } from './DesktopSidebarEdgeHandle';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -296,6 +297,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
       </aside>
+      {onToggleDesktopCollapse && (
+        <DesktopSidebarEdgeHandle
+          isCollapsed={isCollapsedDesktop}
+          onToggle={onToggleDesktopCollapse}
+          accent="indigo"
+        />
+      )}
     </>
   );
 };

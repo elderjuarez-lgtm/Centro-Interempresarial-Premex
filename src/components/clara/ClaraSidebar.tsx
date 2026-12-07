@@ -15,6 +15,7 @@ import { ActiveModuleId, ClaraTab, EffectivePermissions } from '../../types';
 import { PremexBrandLogo, ClaraModuleLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { PWAInstallButton } from '../PWAInstallPrompt';
+import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
 import { ROLE_METADATA, USER_TYPE_METADATA } from '../../utils/permissions';
 
 interface ClaraSidebarProps {
@@ -234,6 +235,13 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
           </button>
         </div>
       </aside>
+      {onToggleDesktopCollapse && (
+        <DesktopSidebarEdgeHandle
+          isCollapsed={isCollapsedDesktop}
+          onToggle={onToggleDesktopCollapse}
+          accent="violet"
+        />
+      )}
     </>
   );
 };
