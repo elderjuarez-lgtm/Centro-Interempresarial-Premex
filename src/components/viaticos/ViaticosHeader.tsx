@@ -16,6 +16,9 @@ import {
   Download,
   PanelLeftClose,
   PanelLeftOpen,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ActiveModuleId,
@@ -46,6 +49,11 @@ interface ViaticosHeaderProps {
   onSignInWithGoogle: () => void;
   onSignOut: () => void;
   permissions: EffectivePermissions;
+  zoomPercent?: number;
+  canZoomOut?: boolean;
+  canZoomIn?: boolean;
+  onZoomStep?: (direction: -1 | 1) => void;
+  onResetZoom?: () => void;
 }
 
 export const ViaticosHeader: React.FC<ViaticosHeaderProps> = ({
@@ -70,19 +78,32 @@ export const ViaticosHeader: React.FC<ViaticosHeaderProps> = ({
   onSignInWithGoogle,
   onSignOut,
   permissions,
+  zoomPercent = 100,
+  canZoomOut = true,
+  canZoomIn = true,
+  onZoomStep,
+  onResetZoom,
 }) => {
   const [exportOpen, setExportOpen] = useState(false);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const zoomMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!exportOpen) return;
+    if (!exportOpen && !zoomMenuOpen) return;
     const handleClick = (e: MouseEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+      if (exportOpen && exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
         setExportOpen(false);
+      }
+      if (zoomMenuOpen && zoomMenuRef.current && !zoomMenuRef.current.contains(e.target as Node)) {
+        setZoomMenuOpen(false);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExportOpen(false);
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+        setZoomMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);
@@ -90,7 +111,7 @@ export const ViaticosHeader: React.FC<ViaticosHeaderProps> = ({
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [exportOpen]);
+  }, [exportOpen, zoomMenuOpen]);
 
   const statusInfo = (() => {
     if (!activeLiquidation) return null;
@@ -200,8 +221,77 @@ export const ViaticosHeader: React.FC<ViaticosHeaderProps> = ({
           </div>
         </div>
 
-        {/* Right: Nueva, Cloud Sync, Consolidated Export Menu, Primary Workflow CTA, Account */}
+        {/* Right: Compact Zoom, Nueva, Cloud Sync, Consolidated Export Menu, Primary Workflow CTA, Account */}
         <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+          {onZoomStep && onResetZoom && (
+            <div ref={zoomMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setZoomMenuOpen((v) => !v)}
+                aria-label={`Zoom de visualización (${zoomPercent}%)`}
+                aria-expanded={zoomMenuOpen}
+                title={`Zoom: ${zoomPercent}%`}
+                className={`inline-flex items-center justify-center gap-1 min-w-[34px] h-9 px-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                  zoomMenuOpen || zoomPercent !== 100
+                    ? 'bg-teal-50 border-teal-200 text-teal-900'
+                    : 'bg-white border-stone-200 text-zinc-600 hover:bg-stone-50 hover:text-zinc-900'
+                }`}
+              >
+                <ZoomIn className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                {zoomPercent !== 100 && (
+                  <span className="text-[11px] font-mono font-bold tabular-nums">
+                    {zoomPercent}%
+                  </span>
+                )}
+              </button>
+
+              {zoomMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-48 bg-white border border-stone-200 rounded-xl shadow-lg p-2.5 z-50 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-600">
+                    <span>Zoom</span>
+                    {zoomPercent !== 100 && (
+                      <button
+                        type="button"
+                        onClick={onResetZoom}
+                        className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>100%</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onZoomStep(-1)}
+                      disabled={!canZoomOut}
+                      aria-label="Reducir zoom"
+                      className="w-9 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-zinc-700 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onResetZoom}
+                      title="Restablecer al 100%"
+                      className="flex-1 h-8 px-2 inline-flex items-center justify-center rounded-lg border border-stone-200 bg-white text-xs font-extrabold font-mono text-zinc-900 tabular-nums cursor-pointer"
+                    >
+                      {zoomPercent}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onZoomStep(1)}
+                      disabled={!canZoomIn}
+                      aria-label="Aumentar zoom"
+                      className="w-9 h-8 inline-flex items-center justify-center rounded-lg border border-teal-600/30 bg-teal-50 hover:bg-teal-100 text-teal-900 disabled:opacity-40 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {permissions.canOperate && permissions.canAccessViaticosPanel('liquidador') && (
             <button
               type="button"

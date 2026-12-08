@@ -9,9 +9,6 @@ import {
   Archive,
   Calculator,
   FolderClock,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
   Mail,
 } from 'lucide-react';
 import {
@@ -1582,6 +1579,11 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
           onSignInWithGoogle={onSignInWithGoogle}
           onSignOut={onSignOut}
           permissions={permissions}
+          zoomPercent={zoomPercent}
+          canZoomOut={zoomPercent > ZOOM_STEPS[0]}
+          canZoomIn={zoomPercent < ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+          onZoomStep={handleStepZoom}
+          onResetZoom={() => setZoomPercent(100)}
         />
 
         {/* Company Scope & Inline Feedback Banners */}
@@ -1633,57 +1635,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         )}
 
         <main className="flex-1 px-1.5 py-2.5 lg:px-5 lg:py-5 pb-[84px] lg:pb-6 max-w-none mx-auto w-full min-w-0 space-y-3">
-          {/* Adaptive Screen Zoom Bar */}
-          <div className="bg-white rounded-2xl border border-stone-200/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-zinc-700">
-              <ZoomIn className="w-[16px] h-[16px] text-teal-700 shrink-0" />
-              <span>Zoom de visualización</span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleStepZoom(-1)}
-                disabled={zoomPercent <= ZOOM_STEPS[0]}
-                aria-label="Reducir zoom"
-                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-zinc-700 disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                <ZoomOut className="w-[16px] h-[16px]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setZoomPercent(100)}
-                title="Restablecer al 100%"
-                className="min-w-[58px] min-h-[40px] px-2.5 inline-flex items-center justify-center rounded-xl border border-stone-200 bg-white text-[13px] font-extrabold font-mono text-zinc-900 tabular-nums cursor-pointer"
-              >
-                {zoomPercent}%
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleStepZoom(1)}
-                disabled={zoomPercent >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-                aria-label="Aumentar zoom"
-                className="min-w-[42px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-teal-600/30 bg-teal-50 hover:bg-teal-100 text-teal-900 disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                <ZoomIn className="w-[16px] h-[16px]" />
-              </button>
-
-              {zoomPercent !== 100 && (
-                <button
-                  type="button"
-                  onClick={() => setZoomPercent(100)}
-                  aria-label="Restablecer zoom a 100%"
-                  className="min-h-[40px] px-2.5 inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[12px] font-semibold text-zinc-600 cursor-pointer"
-                >
-                  <RotateCcw className="w-[13px] h-[13px]" />
-                  <span>100%</span>
-                </button>
-              )}
-            </div>
-          </div>
-
           {activeTab === 'liquidador' || (activeTab === 'cerradas' && isInspectingClosed) ? (
             <ViaticosLiquidadorView
               liquidation={activeLiquidation}

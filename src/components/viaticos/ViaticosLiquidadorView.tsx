@@ -2055,12 +2055,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   {liquidation.estado === 'borrador' &&
                     !filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
                       <option value={liquidation.id}>
-                        Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion || 'Sin título'}
+                        Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.consultorNombre}
                       </option>
                     )}
                   {filteredSwitcherLiquidaciones.map((l) => (
                     <option key={l.id} value={l.id}>
-                      Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion || 'Sin título'} — {l.consultorNombre}
+                      Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.consultorNombre}
                     </option>
                   ))}
                 </select>
@@ -2408,12 +2408,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     {liquidation.estado === 'borrador' &&
                       !filteredSwitcherLiquidaciones.some((l) => l.id === liquidation.id) && (
                         <option value={liquidation.id}>
-                          Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.lineaLiquidacion || 'Sin título'}
+                          Sem #{liquidation.semana || '-'} · {CURRENCY_SYMBOLS[liquidation.monedaBase]} · {liquidation.consultorNombre}
                         </option>
                       )}
                     {filteredSwitcherLiquidaciones.map((l) => (
                       <option key={l.id} value={l.id}>
-                        Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.lineaLiquidacion || 'Sin título'} — {l.consultorNombre}
+                        Sem #{l.semana || '-'} · {CURRENCY_SYMBOLS[l.monedaBase]} · {l.consultorNombre}
                       </option>
                     ))}
                   </select>
