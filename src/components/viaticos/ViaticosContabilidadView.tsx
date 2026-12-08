@@ -1,12 +1,10 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
-  Database,
   FileSpreadsheet,
   FileText,
   Download,
   Search,
   X,
-  CheckCircle2,
   AlertTriangle,
   Building2,
   Calendar,
@@ -58,15 +56,12 @@ import {
   exportViaticosOdooCsv,
   exportViaticosOdooExcel,
 } from '../../utils/viaticosOdooExport';
-import { ViaticosOdooCatalogsPanel } from './ViaticosOdooCatalogsPanel';
 
 interface ViaticosContabilidadViewProps {
   liquidaciones: ViaticoLiquidation[];
   consultores: ViaticoConsultor[];
   odooCatalogs?: ViaticoOdooCatalogs;
   permissionRecords?: UserPermissionRecord[];
-  currentUserEmail?: string;
-  currentUserName?: string;
   permissions: EffectivePermissions;
   mediaMap?: Record<string, StoredReceiptMedia>;
   loadingMediaIds?: Set<string>;
@@ -84,10 +79,6 @@ interface ViaticosContabilidadViewProps {
     odooAnalyticDistribution?: string;
     odooEmployeeName?: string;
   }) => void;
-  onSaveOdooCatalogs?: (
-    nextCatalogs: ViaticoOdooCatalogs,
-    toastMessage?: string
-  ) => void;
   onUpdateExpenseItemOdoo?: (
     liquidationId: string,
     itemId: string,
@@ -98,15 +89,10 @@ interface ViaticosContabilidadViewProps {
     contabilizada: boolean
   ) => void;
   onOpenOdooPost?: (liquidaciones: ViaticoLiquidation[]) => void;
-  onUpsertPermissionRecord?: (record: UserPermissionRecord) => Promise<void>;
   onNotify: (type: 'success' | 'info' | 'error', message: string) => void;
 }
 
-type AccountingSubTab =
-  | 'carga_odoo'
-  | 'facturas'
-  | 'centros'
-  | 'bases_datos';
+type AccountingSubTab = 'carga_odoo' | 'facturas' | 'centros';
 type StatusScopeFilter = 'CLOSED_AND_SENT' | 'ALL' | ViaticoLiquidationStatus;
 type ContabilizadoFilter = 'ALL' | 'pendientes' | 'contabilizadas';
 
@@ -115,8 +101,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
   consultores,
   odooCatalogs,
   permissionRecords = [],
-  currentUserEmail = '',
-  currentUserName = '',
   permissions,
   mediaMap = {},
   loadingMediaIds,
@@ -126,11 +110,9 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
   onDownloadLiquidationExcel,
   onDownloadLiquidationPdf,
   onAssignConsultorCostCenter,
-  onSaveOdooCatalogs,
   onUpdateExpenseItemOdoo,
   onMarkLiquidationsContabilizadas,
   onOpenOdooPost,
-  onUpsertPermissionRecord,
   onNotify,
 }) => {
   const resolvedCatalogs = useMemo(
@@ -413,13 +395,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
     void onEnsureMediaLoaded(ids);
   }, [subTab, dataset.expenseRows, filteredLiquidaciones, onEnsureMediaLoaded]);
 
-  // Distinct liquidadores represented in the active batch
-  const distinctSelectedLiquidadores = useMemo(() => {
-    const s = new Set<string>();
-    selectedLiquidaciones.forEach((l) => s.add(l.consultorEmail || l.consultorNombre));
-    return s.size;
-  }, [selectedLiquidaciones]);
-
   const alreadyContabilizedInBatch = useMemo(
     () => selectedLiquidaciones.filter((l) => Boolean(l.contabilizada)),
     [selectedLiquidaciones]
@@ -636,12 +611,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
     setEditingCC(null);
   };
 
-  const allBalanced =
-    dataset.totalsByCurrency.length > 0 &&
-    dataset.totalsByCurrency.every((t) => t.isBalanced);
-
-  const taxableInvoicesCount = dataset.expenseRows.filter((r) => r.aplicaImpuestos).length;
-
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* 1. Executive Header + Odoo Export Toolbar */}
@@ -794,92 +763,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
         </section>
       )}
 
-      {/* 3. KPI Summary Bar */}
-      <section className="bg-white rounded-2xl border border-stone-200/90 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-100">
-        <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            Liquidaciones en Lote
-          </div>
-          <div className="mt-1.5 text-2xl font-bold text-zinc-900 font-mono tabular-nums">
-            {selectedLiquidaciones.length}
-            <span className="text-sm font-normal text-stone-400">
-              {' '}
-              / {filteredLiquidaciones.length}
-            </span>
-          </div>
-          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
-            {distinctSelectedLiquidadores}{' '}
-            {distinctSelectedLiquidadores === 1 ? 'liquidador' : 'liquidadores'} consolidados
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            Facturas / Líneas Odoo
-          </div>
-          <div className="mt-1.5 text-2xl font-bold text-zinc-900 font-mono tabular-nums">
-            {dataset.expenseRows.length}
-          </div>
-          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
-            {taxableInvoicesCount} con IVA · {dataset.expenseRows.length - taxableInvoicesCount}{' '}
-            exentas
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            IVA Crédito Fiscal
-          </div>
-          {dataset.totalsByCurrency.length === 0 ? (
-            <div className="mt-1.5 text-sm font-mono text-stone-400">—</div>
-          ) : (
-            <div className="mt-1.5 space-y-0.5">
-              {dataset.totalsByCurrency.map((t) => (
-                <div
-                  key={t.moneda}
-                  className="text-sm font-bold text-teal-700 font-mono tabular-nums"
-                >
-                  {formatViaticoAmount(t.totalImpuesto, t.moneda, true)}
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="mt-0.5 text-xs text-stone-500">
-            Cuenta {odooConfig.cuentaIvaCodigo}
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 flex items-center justify-between gap-2">
-            <span>Total a Contabilizar</span>
-            {allBalanced && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 normal-case">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Cuadrado</span>
-              </span>
-            )}
-          </div>
-          {dataset.totalsByCurrency.length === 0 ? (
-            <div className="mt-1.5 text-sm font-mono text-stone-400">—</div>
-          ) : (
-            <div className="mt-1.5 space-y-0.5">
-              {dataset.totalsByCurrency.map((t) => (
-                <div
-                  key={t.moneda}
-                  className="text-base font-extrabold text-teal-900 font-mono tabular-nums"
-                >
-                  {formatViaticoAmount(t.totalReintegrar, t.moneda, true)}
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="mt-0.5 text-xs text-stone-500 tabular-nums">
-            {dataset.costCenterSummary.length}{' '}
-            {dataset.costCenterSummary.length === 1 ? 'centro de costo' : 'centros de costo'}
-          </div>
-        </div>
-      </section>
-
       {/* 4. Missing Cost Center Warning Strip (with 1-click inline assignment) */}
       {dataset.missingCostCenterConsultores.length > 0 && (
         <div className="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-3">
@@ -986,18 +869,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
               }`}
             >
               Lote y C.C. ({selectedLiquidaciones.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('bases_datos')}
-              className={`min-h-[40px] lg:min-h-0 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                subTab === 'bases_datos'
-                  ? 'bg-[#141820] text-white shadow-2xs'
-                  : 'text-teal-700 hover:text-teal-900'
-              }`}
-            >
-              <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>Bases de Datos Odoo</span>
             </button>
           </div>
 
@@ -1275,15 +1146,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
                   </button>
                 </div>
               )}
-
-              <button
-                type="button"
-                onClick={() => setSubTab('bases_datos')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Database className="w-3.5 h-3.5" />
-                <span>Administrar Catálogos Odoo</span>
-              </button>
             </div>
           </div>
 
@@ -2542,20 +2404,6 @@ export const ViaticosContabilidadView: React.FC<ViaticosContabilidadViewProps> =
         </div>
       )}
 
-      {/* 6D. SUB-TAB 4: BASES DE DATOS MAESTRAS ODOO */}
-      {subTab === 'bases_datos' && onSaveOdooCatalogs && (
-        <ViaticosOdooCatalogsPanel
-          catalogs={resolvedCatalogs}
-          permissionRecords={permissionRecords}
-          permissions={permissions}
-          currentUserEmail={currentUserEmail}
-          currentUserName={currentUserName}
-          onSaveOdooCatalogs={onSaveOdooCatalogs}
-          onUpsertPermissionRecord={onUpsertPermissionRecord}
-          onNotify={onNotify}
-        />
-      )}
-
       {/* Quick Inline Cost Center Assignment Modal */}
       {editingCC && (
         <div
@@ -2986,7 +2834,7 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
 
       {/* 2. STICKY: total_amount_currency */}
       <td
-        className={`py-2 px-2.5 w-[116px] min-w-[116px] max-w-[116px] sticky left-[200px] z-10 text-right font-mono font-bold tabular-nums text-zinc-900 ${stickyCellBg}`}
+        className={`py-2 px-2.5 w-[116px] min-w-[116px] max-w-[116px] sticky left-[200px] z-10 text-right font-mono font-bold tabular-nums text-zinc-900 border-r border-stone-200 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.12)] ${stickyCellBg}`}
       >
         <div>{row.total_amount_currency.toFixed(2)}</div>
         {!isSubRow &&
@@ -3000,10 +2848,8 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
           )}
       </td>
 
-      {/* 3. STICKY: tax_ids */}
-      <td
-        className={`py-2 px-3 w-[200px] min-w-[200px] max-w-[200px] sticky left-[316px] z-10 border-r border-stone-200 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.12)] ${stickyCellBg}`}
-      >
+      {/* 3. tax_ids (no sticky) */}
+      <td className="py-2 px-3 w-[200px] min-w-[200px] max-w-[200px]">
         {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
           <select
             value={row.tax_ids}
@@ -3470,10 +3316,10 @@ const OdooCargaTableHeaderRow: React.FC = () => (
     <th className="py-2.5 px-3 w-[200px] min-w-[200px] sticky left-0 z-20 bg-[#141820]">
       product_id
     </th>
-    <th className="py-2.5 px-2.5 w-[116px] min-w-[116px] sticky left-[200px] z-20 bg-[#141820] text-right">
+    <th className="py-2.5 px-2.5 w-[116px] min-w-[116px] sticky left-[200px] z-20 bg-[#141820] text-right border-r border-white/15 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.35)]">
       total_amount_currency
     </th>
-    <th className="py-2.5 px-3 w-[200px] min-w-[200px] sticky left-[316px] z-20 bg-[#141820] border-r border-white/15 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.35)]">
+    <th className="py-2.5 px-3 w-[200px] min-w-[200px]">
       tax_ids
     </th>
     <th className="py-2.5 px-3">name</th>

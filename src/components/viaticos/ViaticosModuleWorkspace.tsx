@@ -1713,6 +1713,12 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               allCatalogCompanies={moduleCompanies}
               permissions={permissions}
               onSaveModuleCompanies={onSaveModuleCompanies}
+              odooCatalogs={resolvedOdooCatalogs}
+              permissionRecords={permissionRecords}
+              currentUserEmail={currentUser?.email || permissions.email || ''}
+              currentUserName={currentUser?.displayName || permissions.displayName || ''}
+              onSaveOdooCatalogs={handleSaveOdooCatalogs}
+              onUpsertPermissionRecord={onUpsertPermissionRecord}
               onNotify={showToast}
             />
           ) : activeTab === 'contabilidad' ? (
@@ -1721,8 +1727,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
               consultores={data.consultores}
               odooCatalogs={resolvedOdooCatalogs}
               permissionRecords={permissionRecords}
-              currentUserEmail={currentUser?.email || permissions.email || ''}
-              currentUserName={currentUser?.displayName || permissions.displayName || ''}
               permissions={permissions}
               mediaMap={mediaMap}
               loadingMediaIds={loadingMediaIds}
@@ -1736,7 +1740,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                 void handleQuickDownloadPdf(liq);
               }}
               onAssignConsultorCostCenter={handleAssignConsultorCostCenter}
-              onSaveOdooCatalogs={handleSaveOdooCatalogs}
               onUpdateExpenseItemOdoo={handleUpdateExpenseItemOdoo}
               onMarkLiquidationsContabilizadas={handleMarkLiquidationsContabilizadas}
               onOpenOdooPost={
@@ -1744,7 +1747,6 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                   ? (liqs) => handleOpenOdooPostModal(liqs)
                   : undefined
               }
-              onUpsertPermissionRecord={onUpsertPermissionRecord}
               onNotify={showToast}
             />
           ) : activeTab === 'correos' ? (
@@ -1920,7 +1922,7 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         const mobileNavItems = (
           [
             { id: 'liquidador' as ViaticosTab, label: 'Activas', icon: FileText },
-            { id: 'sociedades' as ViaticosTab, label: 'Sociedad', icon: Building2 },
+            { id: 'sociedades' as ViaticosTab, label: 'Soc. y Odoo', icon: Building2 },
             { id: 'cerradas' as ViaticosTab, label: 'Cerradas', icon: Archive },
             { id: 'contabilidad' as ViaticosTab, label: 'Contab.', icon: Calculator },
             { id: 'historial' as ViaticosTab, label: 'Historial', icon: FolderClock },

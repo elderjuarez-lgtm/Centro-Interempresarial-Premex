@@ -10,11 +10,19 @@ interface DesktopSidebarEdgeHandleProps {
 }
 
 const ACCENT_RAIL_CLASSES: Record<SidebarEdgeAccent, string> = {
-  indigo: 'bg-indigo-500/80 shadow-[0_0_12px_rgba(99,102,241,0.45)]',
-  teal: 'bg-teal-500/80 shadow-[0_0_12px_rgba(20,184,166,0.45)]',
-  emerald: 'bg-emerald-500/80 shadow-[0_0_12px_rgba(16,185,129,0.45)]',
-  violet: 'bg-violet-500/80 shadow-[0_0_12px_rgba(139,92,246,0.45)]',
-  amber: 'bg-amber-500/80 shadow-[0_0_12px_rgba(245,158,11,0.45)]',
+  indigo: 'bg-indigo-500/85 shadow-[0_0_14px_rgba(99,102,241,0.5)]',
+  teal: 'bg-teal-500/85 shadow-[0_0_14px_rgba(20,184,166,0.5)]',
+  emerald: 'bg-emerald-500/85 shadow-[0_0_14px_rgba(16,185,129,0.5)]',
+  violet: 'bg-violet-500/85 shadow-[0_0_14px_rgba(139,92,246,0.5)]',
+  amber: 'bg-amber-500/85 shadow-[0_0_14px_rgba(245,158,11,0.5)]',
+};
+
+const ACCENT_KNOB_RING_CLASSES: Record<SidebarEdgeAccent, string> = {
+  indigo: 'group-hover:border-indigo-400/70 group-hover:shadow-indigo-500/25',
+  teal: 'group-hover:border-teal-400/70 group-hover:shadow-teal-500/25',
+  emerald: 'group-hover:border-emerald-400/70 group-hover:shadow-emerald-500/25',
+  violet: 'group-hover:border-violet-400/70 group-hover:shadow-violet-500/25',
+  amber: 'group-hover:border-amber-400/70 group-hover:shadow-amber-500/25',
 };
 
 const ACCENT_ICON_CLASSES: Record<SidebarEdgeAccent, string> = {
@@ -26,9 +34,9 @@ const ACCENT_ICON_CLASSES: Record<SidebarEdgeAccent, string> = {
 };
 
 /**
- * Full-height desktop edge rail that highlights on hover anywhere along the
- * sidebar border (or left viewport edge when collapsed), displaying a dynamic
- * cursor-tracking handle that suggests hiding or opening the sidebar.
+ * Full-height interactive desktop edge rail with tactile grip handle (no text message)
+ * that tracks pointer height, responds to click or horizontal drag, and visually
+ * suggests sliding the sidebar open or closed.
  */
 export const DesktopSidebarEdgeHandle: React.FC<DesktopSidebarEdgeHandleProps> = ({
   isCollapsed,
@@ -40,51 +48,90 @@ export const DesktopSidebarEdgeHandle: React.FC<DesktopSidebarEdgeHandleProps> =
   const draggedActionTakenRef = useRef(false);
 
   const [isHovered, setIsHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
   const [pointerY, setPointerY] = useState<number | null>(null);
 
   const updatePointerY = (clientY: number) => {
     const el = railRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const minY = 44;
-    const maxY = Math.max(minY, rect.height - 44);
+    const minY = 48;
+    const maxY = Math.max(minY, rect.height - 48);
     const localY = Math.max(minY, Math.min(maxY, clientY - rect.top));
     setPointerY(localY);
   };
 
-  const handleMouseEnter = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handlePointerEnter = (e: React.PointerEvent<HTMLButtonElement>) => {
     setIsHovered(true);
     updatePointerY(e.clientY);
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
-    updatePointerY(e.clientY);
-    if (dragStartXRef.current !== null && !draggedActionTakenRef.current) {
-      const dx = e.clientX - dragStartXRef.current;
-      if (!isCollapsed && dx <= -24) {
-        draggedActionTakenRef.current = true;
-        onToggle();
-      } else if (isCollapsed && dx >= 24) {
-        draggedActionTakenRef.current = true;
-        onToggle();
-      }
-    }
-  };
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     dragStartXRef.current = e.clientX;
     draggedActionTakenRef.current = false;
+    setIsDragging(true);
+    setDragOffsetX(0);
+    updatePointerY(e.clientY);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
   };
 
-  const handleMouseUp = () => {
-    dragStartXRef.current = null;
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    updatePointerY(e.clientY);
+    if (dragStartXRef.current === null || draggedActionTakenRef.current) return;
+
+    const dx = e.clientX - dragStartXRef.current;
+    const clampedOffset = isCollapsed
+      ? Math.max(-6, Math.min(24, dx))
+      : Math.max(-24, Math.min(6, dx));
+    setDragOffsetX(clampedOffset);
+
+    if (!isCollapsed && dx <= -18) {
+      draggedActionTakenRef.current = true;
+      setIsDragging(false);
+      setDragOffsetX(0);
+      onToggle();
+    } else if (isCollapsed && dx >= 18) {
+      draggedActionTakenRef.current = true;
+      setIsDragging(false);
+      setDragOffsetX(0);
+      onToggle();
+    }
   };
 
-  const handleMouseLeave = () => {
-    setIsHovered(false);
+  const resetDrag = (e?: React.PointerEvent<HTMLButtonElement>) => {
+    if (e) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+    }
     dragStartXRef.current = null;
+    setIsDragging(false);
+    setDragOffsetX(0);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    resetDrag(e);
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
     draggedActionTakenRef.current = false;
+    resetDrag(e);
+  };
+
+  const handlePointerLeave = () => {
+    if (!isDragging) {
+      setIsHovered(false);
+    }
   };
 
   const handleClick = () => {
@@ -95,7 +142,14 @@ export const DesktopSidebarEdgeHandle: React.FC<DesktopSidebarEdgeHandleProps> =
     onToggle();
   };
 
-  const label = isCollapsed ? 'Abrir barra lateral' : 'Ocultar barra lateral';
+  const activeVisual = isHovered || isDragging;
+  const directionalHoverShift = isDragging
+    ? dragOffsetX
+    : activeVisual
+    ? isCollapsed
+      ? 3
+      : -3
+    : 0;
 
   return (
     <button
@@ -103,57 +157,58 @@ export const DesktopSidebarEdgeHandle: React.FC<DesktopSidebarEdgeHandleProps> =
       type="button"
       data-no-drag-scroll="true"
       onClick={handleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseMove={handleMouseMove}
-      onMouseDown={handleMouseDown}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseLeave}
-      aria-label={label}
-      title={label}
-      className={`hidden lg:flex print:hidden fixed bottom-0 z-50 items-center justify-center focus:outline-none group transition-[left,top,transform,width] duration-200 ease-out select-none ${
+      onPointerEnter={handlePointerEnter}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerLeave={handlePointerLeave}
+      aria-label={isCollapsed ? 'Abrir barra lateral' : 'Ocultar barra lateral'}
+      className={`hidden lg:flex print:hidden fixed bottom-0 z-50 items-center justify-center focus:outline-none group transition-[left,top,width] duration-200 ease-out select-none touch-none ${
         isCollapsed
-          ? 'top-14 left-0 w-3.5 cursor-e-resize'
-          : 'top-0 left-64 -translate-x-1/2 w-4 cursor-w-resize'
+          ? 'top-14 left-0 w-4 cursor-e-resize'
+          : 'top-0 left-64 -translate-x-1/2 w-5 cursor-w-resize'
       }`}
     >
-      {/* Full-height interactive highlight line */}
+      {/* Full-height interactive border highlight line */}
       <span
         aria-hidden="true"
         className={`h-full transition-all duration-150 ${
-          isHovered
+          activeVisual
             ? `w-[3px] opacity-100 ${ACCENT_RAIL_CLASSES[accent]}`
             : isCollapsed
-            ? 'w-[2px] opacity-40 bg-zinc-400/60 group-focus-visible:opacity-100'
-            : 'w-[1px] opacity-0 group-focus-visible:opacity-100 bg-white/30'
+            ? 'w-[2px] opacity-45 bg-zinc-400/70 group-focus-visible:opacity-100'
+            : 'w-[1.5px] opacity-20 bg-white/25 group-focus-visible:opacity-100'
         }`}
       />
 
-      {/* Dynamic cursor-tracking pill handle + suggestion */}
+      {/* Icon-only tactile cursor-tracking edge grip (no text tooltip/label) */}
       <span
         aria-hidden="true"
-        style={
-          pointerY !== null
-            ? { top: `${pointerY}px`, transform: 'translateY(-50%)' }
-            : { top: '50%', transform: 'translateY(-50%)' }
-        }
-        className={`pointer-events-none absolute flex items-center gap-1.5 rounded-full bg-[#141820]/95 text-white border border-white/15 shadow-lg backdrop-blur-xs px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-opacity duration-150 ${
-          isCollapsed ? 'left-2.5' : 'left-3'
-        } ${
-          isHovered
-            ? 'opacity-100'
-            : 'opacity-0 group-focus-visible:opacity-100'
+        style={{
+          top: activeVisual && pointerY !== null ? `${pointerY}px` : '50%',
+          transform: `translate(${directionalHoverShift}px, -50%) scale(${
+            isDragging ? 0.94 : activeVisual ? 1.08 : 1
+          })`,
+        }}
+        className={`pointer-events-none absolute flex flex-col items-center justify-center w-5 h-10 rounded-full bg-[#141820]/90 border border-white/15 shadow-md backdrop-blur-xs transition-[opacity,transform,border-color,box-shadow,background-color] duration-150 ease-out ${
+          isCollapsed ? 'left-1' : 'left-1/2 -ml-2.5'
+        } ${ACCENT_KNOB_RING_CLASSES[accent]} ${
+          activeVisual
+            ? 'opacity-100 shadow-lg bg-[#141820]'
+            : isCollapsed
+            ? 'opacity-70'
+            : 'opacity-45 group-focus-visible:opacity-100'
         }`}
       >
         {isCollapsed ? (
-          <>
-            <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${ACCENT_ICON_CLASSES[accent]}`} />
-            <span className="pr-0.5">Abrir barra</span>
-          </>
+          <ChevronRight
+            className={`w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 ${ACCENT_ICON_CLASSES[accent]}`}
+          />
         ) : (
-          <>
-            <ChevronLeft className={`w-3.5 h-3.5 shrink-0 ${ACCENT_ICON_CLASSES[accent]}`} />
-            <span className="pr-0.5">Ocultar barra</span>
-          </>
+          <ChevronLeft
+            className={`w-3.5 h-3.5 transition-transform duration-150 group-hover:-translate-x-0.5 ${ACCENT_ICON_CLASSES[accent]}`}
+          />
         )}
       </span>
     </button>

@@ -70,8 +70,8 @@ export const ViaticosSidebar: React.FC<ViaticosSidebarProps> = ({
     },
     {
       id: 'sociedades',
-      label: 'Sociedad',
-      description: 'Sociedades asignadas y catálogo',
+      label: 'Sociedades y Odoo',
+      description: 'Sociedades asignadas y base de datos Odoo',
       icon: Building2,
       counter: typeof sociedadesCount === 'number' ? String(sociedadesCount) : undefined,
     },

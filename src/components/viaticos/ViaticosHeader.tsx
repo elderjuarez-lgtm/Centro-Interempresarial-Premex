@@ -209,7 +209,7 @@ export const ViaticosHeader: React.FC<ViaticosHeaderProps> = ({
                   ? `${activeLiquidation.lineaLiquidacion || 'Sin título'} · Sem #${activeLiquidation.semana || '-'}`
                   : 'Panel de Liquidadores'
                 : activeTab === 'sociedades'
-                ? 'Sociedades Asignadas'
+                ? 'Sociedades y Base de Datos Odoo'
                 : activeTab === 'cerradas'
                 ? 'Liquidaciones Cerradas'
                 : activeTab === 'contabilidad'

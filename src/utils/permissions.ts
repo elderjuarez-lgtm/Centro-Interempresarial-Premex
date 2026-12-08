@@ -71,9 +71,9 @@ export const VIATICOS_PANEL_METADATA: Record<
     description: 'Captura de facturas, escaneo IA y edición de planilla activa',
   },
   sociedades: {
-    label: 'Sociedad',
-    shortLabel: 'Sociedad',
-    description: 'Ver sociedades asignadas por permisos y agregar o quitar sociedades',
+    label: 'Sociedades y Base de Datos Odoo',
+    shortLabel: 'Soc. y Odoo',
+    description: 'Sociedades asignadas y configuración de bases de datos Odoo',
   },
   cerradas: {
     label: 'Liquidaciones Cerradas',

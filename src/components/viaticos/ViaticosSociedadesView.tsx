@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Building2,
+  Database,
   Plus,
   Search,
   Trash2,
@@ -10,26 +11,51 @@ import {
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
-import { EffectivePermissions, ModuleCompanyEntry } from '../../types';
+import {
+  EffectivePermissions,
+  ModuleCompanyEntry,
+  UserPermissionRecord,
+  ViaticoOdooCatalogs,
+} from '../../types';
 import { normalizeCompanyKey } from '../../utils/permissions';
 import { sanitizeModuleCompanyEntry } from '../../utils/moduleCompanies';
 import { VIATICO_CURRENCIES } from '../../utils/viaticos';
+import { mergeOdooCatalogsWithDefaults } from '../../utils/viaticosOdooCatalogs';
+import { ViaticosOdooCatalogsPanel } from './ViaticosOdooCatalogsPanel';
 
 interface ViaticosSociedadesViewProps {
   visibleCompanies: ModuleCompanyEntry[];
   allCatalogCompanies: ModuleCompanyEntry[];
   permissions: EffectivePermissions;
   onSaveModuleCompanies?: (nextCompanies: ModuleCompanyEntry[]) => Promise<void>;
+  odooCatalogs?: ViaticoOdooCatalogs;
+  permissionRecords?: UserPermissionRecord[];
+  currentUserEmail?: string;
+  currentUserName?: string;
+  onSaveOdooCatalogs?: (
+    nextCatalogs: ViaticoOdooCatalogs,
+    toastMessage?: string
+  ) => void;
+  onUpsertPermissionRecord?: (record: UserPermissionRecord) => Promise<void>;
   onNotify: (type: 'success' | 'info' | 'error', message: string) => void;
 }
+
+type SociedadesSubTab = 'sociedades' | 'base_datos_odoo';
 
 export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
   visibleCompanies,
   allCatalogCompanies,
   permissions,
   onSaveModuleCompanies,
+  odooCatalogs,
+  permissionRecords = [],
+  currentUserEmail = '',
+  currentUserName = '',
+  onSaveOdooCatalogs,
+  onUpsertPermissionRecord,
   onNotify,
 }) => {
+  const [subTab, setSubTab] = useState<SociedadesSubTab>('sociedades');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newNombre, setNewNombre] = useState('');
@@ -39,6 +65,11 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
   const [newMoneda, setNewMoneda] = useState('Quetzales');
   const [isSaving, setIsSaving] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
+  const resolvedCatalogs = useMemo(
+    () => mergeOdooCatalogsWithDefaults(odooCatalogs),
+    [odooCatalogs]
+  );
 
   const isRestrictedScope =
     !permissions.isAdmin && permissions.getModuleCompanyScope('viaticos') === 'selected';
@@ -158,50 +189,86 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Header & Scope Strip */}
-      <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-stone-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-teal-700 shrink-0" />
-              <h2 className="text-base font-bold text-zinc-900 truncate">
-                Sociedades Asignadas · Liquidación de Viáticos
-              </h2>
-            </div>
-            <p className="text-xs text-zinc-500 mt-1">
-              {isRestrictedScope
+      {/* Sub-Tab Switcher: Sociedades vs Base de Datos Odoo */}
+      <section className="bg-white rounded-2xl border border-stone-200/90 p-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-zinc-900 truncate">
+            Sociedades y Base de Datos Odoo
+          </h2>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            {subTab === 'sociedades'
+              ? isRestrictedScope
                 ? 'Solo sociedades asignadas en Permisos.'
-                : 'Acceso a todas las sociedades activas.'}
-            </p>
-          </div>
+                : 'Sociedades activas en Liquidación de Viáticos.'
+              : 'Catálogos maestros Odoo: empleados, centros de costo, cuentas e impuestos.'}
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-zinc-700 tabular-nums whitespace-nowrap">
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
-              <span>
-                {isRestrictedScope
-                  ? `Permisos: ${visibleCompanies.length} asignada${visibleCompanies.length === 1 ? '' : 's'}`
-                  : `Todas (${visibleCompanies.length})`}
-              </span>
+        <div className="inline-flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200/70 gap-1 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setSubTab('sociedades')}
+            className={`inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'sociedades'
+                ? 'bg-white text-zinc-900 shadow-2xs'
+                : 'text-stone-600 hover:text-zinc-900'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5 text-teal-700" />
+            <span>Sociedades ({visibleCompanies.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('base_datos_odoo')}
+            className={`inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+              subTab === 'base_datos_odoo'
+                ? 'bg-[#141820] text-white shadow-2xs'
+                : 'text-teal-800 hover:text-teal-950'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Base de Datos Odoo</span>
+          </button>
+        </div>
+      </section>
+
+      {subTab === 'sociedades' ? (
+        <section className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-stone-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Building2 className="w-4 h-4 text-teal-700 shrink-0" />
+              <h3 className="text-sm font-bold text-zinc-900 truncate">
+                Sociedades Asignadas · Liquidación de Viáticos
+              </h3>
             </div>
 
-            {canEditCatalog ? (
-              <button
-                type="button"
-                onClick={() => setIsAddOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Agregar Sociedad</span>
-              </button>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 border border-stone-200 text-xs font-semibold text-zinc-500 whitespace-nowrap">
-                <Lock className="w-3.5 h-3.5" />
-                <span>Solo lectura</span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-zinc-700 tabular-nums whitespace-nowrap">
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
+                <span>
+                  {isRestrictedScope
+                    ? `Permisos: ${visibleCompanies.length} asignada${visibleCompanies.length === 1 ? '' : 's'}`
+                    : `Todas (${visibleCompanies.length})`}
+                </span>
               </div>
-            )}
+
+              {canEditCatalog ? (
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Agregar Sociedad</span>
+                </button>
+              ) : (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 border border-stone-200 text-xs font-semibold text-zinc-500 whitespace-nowrap">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Solo lectura</span>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
 
         {/* Inline Add Society Form */}
         {isAddOpen && canEditCatalog && (
@@ -420,7 +487,19 @@ export const ViaticosSociedadesView: React.FC<ViaticosSociedadesViewProps> = ({
             </table>
           </div>
         )}
-      </section>
+        </section>
+      ) : onSaveOdooCatalogs ? (
+        <ViaticosOdooCatalogsPanel
+          catalogs={resolvedCatalogs}
+          permissionRecords={permissionRecords}
+          permissions={permissions}
+          currentUserEmail={currentUserEmail}
+          currentUserName={currentUserName}
+          onSaveOdooCatalogs={onSaveOdooCatalogs}
+          onUpsertPermissionRecord={onUpsertPermissionRecord}
+          onNotify={onNotify}
+        />
+      ) : null}
     </div>
   );
 };
