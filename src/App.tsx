@@ -126,6 +126,7 @@ import {
 } from './utils/moduleCompanies';
 import {
   auth,
+  activeFirebaseInfo,
   initAuth,
   googleSignIn,
   reconnectGoogleWorkspace,
@@ -2343,8 +2344,10 @@ export default function App() {
         message =
           'El navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.';
       } else if (code === 'auth/unauthorized-domain') {
+        const currentHost =
+          typeof window !== 'undefined' ? window.location.hostname : '';
         message =
-          'Este dominio aún no está autorizado en Firebase Authentication (Authorized domains). Contacta al administrador.';
+          `Este dominio${currentHost ? ` (${currentHost})` : ''} aún no está autorizado en Firebase Authentication (Authorized domains) del proyecto "${activeFirebaseInfo.projectId || 'Firebase'}". Contacta al administrador.`;
       } else if (code === 'auth/network-request-failed') {
         message =
           'Error de red al conectar con Google. Verifica tu conexión a internet e inténtalo nuevamente.';
