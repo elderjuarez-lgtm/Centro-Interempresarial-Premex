@@ -1,22 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
+import JSZip from 'jszip';
 import {
   AlertTriangle,
+  Archive,
   Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CloudUpload,
   Code2,
   Copy,
   Cpu,
   Download,
   ExternalLink,
+  Eye,
   FileJson,
   FileScan,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
+  FolderPlus,
   Globe,
+  HardDrive,
   Link2,
   Loader2,
+  Paperclip,
   Plus,
   RefreshCw,
   Search,
@@ -47,6 +57,8 @@ import {
   applyExtractedInvoiceToTransaction,
   buildN8nPendingContextPayload,
   buildSapBotDispatchPackage,
+  buildSapBotExcelArtifact,
+  buildSapBotExcelRows,
   detectIsForeignExpense,
   detectPendingVendorCandidates,
   downloadClaraImportTemplate,
@@ -62,6 +74,8 @@ import {
   findBestTxForExtractedInvoice,
   findMatchingVendor,
   formatClaraMoney,
+  groupClaraExpensesByConsultant,
+  isTransactionReconciled,
   mergeN8nReconciliationPayload,
   normalizeTextKey,
   parseClaraN8nPayload,
@@ -72,6 +86,7 @@ import {
 } from '../../utils/clara';
 import {
   ackN8nQueuedBatch,
+  dispatchClaraModelToRoute,
   dispatchSapPackageToLocalAgent,
   extractClaraInvoiceFile,
   fetchN8nQueuedBatches,
@@ -84,6 +99,26 @@ import {
   ServerConnectivityProbeResult,
   StagedN8nIngestBatch,
 } from '../../services/claraAi';
+import {
+  dataUrlToBlobUrl,
+  getClaraMedia,
+  getClaraMediaBatch,
+  saveClaraMedia,
+  syncLocalClaraMediaToCloud,
+} from '../../services/claraMediaStore';
+import { getAccessToken, reconnectGoogleWorkspace } from '../../services/auth';
+import {
+  createDriveFolder,
+  dataUrlToUint8Array,
+  DriveAuthError,
+  DriveFolderItem,
+  findExistingDriveFilesByName,
+  findOrCreateChildFolder,
+  getDriveFolderMetadata,
+  listDriveFolders,
+  uploadBinaryToDriveFolder,
+} from '../../services/googleDriveClara';
+import { readFileAsDataUrl } from '../../services/viaticosInvoiceAi';
 import {
   AgentDownloadKey,
   downloadAgentTemplateFile,
@@ -134,7 +169,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
   permissions,
   moduleCompanies,
 }) => {
-  const [activeTab, setActiveTab] = useState<ClaraTab>('bandeja');
+  const [activeTab, setActiveTab] = useState<ClaraTab>('conciliacion');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
   const [isSavingCloud, setIsSavingCloud] = useState(false);
@@ -145,6 +180,61 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
     type: 'ok' | 'error' | 'info';
     text: string;
   } | null>(null);
+
+  // Principal View (Conciliados por Consultor + Modelo Export, ZIP Bundle & Google Drive Upload)
+  const [modelScopeMode, setModelScopeMode] = useState<'reconciled' | 'all'>('reconciled');
+  const [selectedConsultantFilter, setSelectedConsultantFilter] = useState<string>('ALL');
+  const [expandedConsultants, setExpandedConsultants] = useState<Record<string, boolean>>({});
+  const [showModelPreviewTable, setShowModelPreviewTable] = useState(false);
+  const [showRouteDispatchPanel, setShowRouteDispatchPanel] = useState(false);
+  const [routeTokenInput, setRouteTokenInput] = useState('');
+  const [isDispatchingRoute, setIsDispatchingRoute] = useState(false);
+  const [isSavingLocalFolder, setIsSavingLocalFolder] = useState(false);
+  const [isDownloadingBundle, setIsDownloadingBundle] = useState(false);
+
+  // Google Drive integration state (client-side OAuth only, in-memory token)
+  const [showDrivePanel, setShowDrivePanel] = useState(false);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveFolders, setDriveFolders] = useState<DriveFolderItem[]>([]);
+  const [isLoadingDriveFolders, setIsLoadingDriveFolders] = useState(false);
+  const [driveFolderUrlInput, setDriveFolderUrlInput] = useState('');
+  const [newDriveFolderName, setNewDriveFolderName] = useState('Clara WM - Modelo Contable');
+  const [isCreatingDriveFolder, setIsCreatingDriveFolder] = useState(false);
+  const [isUploadingToDrive, setIsUploadingToDrive] = useState(false);
+  const [driveErrorNotice, setDriveErrorNotice] = useState<string | null>(null);
+  const [lastDriveUploadResult, setLastDriveUploadResult] = useState<{
+    fileName: string;
+    webViewLink: string;
+    folderName: string;
+    folderUrl: string;
+    pdfsCount: number;
+    uploadedAtIso: string;
+  } | null>(null);
+  const [driveOverwriteConfirmState, setDriveOverwriteConfirmState] = useState<{
+    folderId: string;
+    folderName: string;
+    fileName: string;
+    existingFileId: string;
+    existingFileLink: string;
+    artifactBytes: Uint8Array;
+    rowsCount: number;
+    targetTxs: ClaraTransaction[];
+    includePdfs: boolean;
+    log: ClaraBatchExportLog;
+  } | null>(null);
+  const lastAutoDriveSignatureRef = useRef<string>('');
+  const isAutoUploadingDriveRef = useRef<boolean>(false);
+
+  // In-app PDF / Comprobante Preview Modal state
+  const [previewPdfState, setPreviewPdfState] = useState<{
+    title: string;
+    fileName: string;
+    mimeType: string;
+    blobUrl: string;
+    dataUrl: string;
+  } | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [wmPdfAttachTargetId, setWmPdfAttachTargetId] = useState<string | null>(null);
 
   // Batch Gemini AI invoice reader state
   const [batchTargetTxId, setBatchTargetTxId] = useState<string>('AUTO');
@@ -164,6 +254,13 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
       Object.values(previewUrlsRef.current).forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+  useEffect(() => {
+    return () => {
+      if (previewPdfState?.blobUrl) {
+        URL.revokeObjectURL(previewPdfState.blobUrl);
+      }
+    };
+  }, [previewPdfState]);
 
   // Detail/Edit Drawer Modal for a transaction
   const [editingTxId, setEditingTxId] = useState<string | null>(null);
@@ -211,9 +308,12 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
   const [n8nLoadingQueue, setN8nLoadingQueue] = useState(false);
   const [n8nRawJsonInput, setN8nRawJsonInput] = useState('');
   const [n8nCopiedKey, setN8nCopiedKey] = useState<'prompt' | 'url' | 'schema' | 'context' | 'guide' | null>(null);
+  const processedN8nBatchIdsRef = useRef<Set<string>>(new Set());
+  const isProcessingN8nQueueRef = useRef(false);
 
   const claraFileInputRef = useRef<HTMLInputElement>(null);
   const wmFileInputRef = useRef<HTMLInputElement>(null);
+  const wmPdfInputRef = useRef<HTMLInputElement>(null);
   const batchInvoicesInputRef = useRef<HTMLInputElement>(null);
   const singleInvoiceInputRef = useRef<HTMLInputElement>(null);
   const sapResultsInputRef = useRef<HTMLInputElement>(null);
@@ -268,8 +368,69 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
     [scopedTransactions, data.vendors]
   );
 
+  const scopedWmInvoices = useMemo(() => {
+    return data.workManagerInvoices.filter((inv) => {
+      if (data.selectedPeriod !== 'ALL' && inv.fechaEmision && !inv.fechaEmision.startsWith(data.selectedPeriod)) {
+        return false;
+      }
+      if (!searchQuery.trim()) return true;
+      const q = normalizeTextKey(searchQuery);
+      return (
+        normalizeTextKey(inv.numeroFactura).includes(q) ||
+        normalizeTextKey(inv.razonSocialEmisor).includes(q) ||
+        normalizeTextKey(inv.nitEmisor).includes(q) ||
+        normalizeTextKey(inv.cufe).includes(q) ||
+        normalizeTextKey(inv.sociedadReceptora).includes(q) ||
+        normalizeTextKey(inv.pdfFileName).includes(q)
+      );
+    });
+  }, [data.workManagerInvoices, data.selectedPeriod, searchQuery]);
+
+  const consultantGroups = useMemo(
+    () =>
+      groupClaraExpensesByConsultant({
+        transactions: scopedTransactions,
+        vendors: data.vendors,
+        rules: data.costCenterRules,
+        connectorConfig: data.connectorConfig,
+      }),
+    [scopedTransactions, data.vendors, data.costCenterRules, data.connectorConfig]
+  );
+
+  const reconciledTransactions = useMemo(
+    () => scopedTransactions.filter(isTransactionReconciled),
+    [scopedTransactions]
+  );
+
+  const modelTargetTransactions = useMemo(() => {
+    const byConsultant =
+      selectedConsultantFilter === 'ALL'
+        ? scopedTransactions
+        : scopedTransactions.filter(
+            (tx) =>
+              (normalizeTextKey(tx.tarjetahabiente || '') || 'sin-consultor') ===
+              selectedConsultantFilter
+          );
+    return modelScopeMode === 'reconciled'
+      ? byConsultant.filter(isTransactionReconciled)
+      : byConsultant;
+  }, [scopedTransactions, selectedConsultantFilter, modelScopeMode]);
+
+  const modelPreviewRows = useMemo(
+    () =>
+      buildSapBotExcelRows({
+        transactions: modelTargetTransactions,
+        vendors: data.vendors,
+        rules: data.costCenterRules,
+        connectorConfig: data.connectorConfig,
+      }),
+    [modelTargetTransactions, data.vendors, data.costCenterRules, data.connectorConfig]
+  );
+
   const metrics = useMemo(() => {
     const total = scopedTransactions.length;
+    const reconciled = reconciledTransactions.length;
+    const withPdf = scopedTransactions.filter((t) => Boolean(t.pdfAttachmentId || t.facturaArchivoNombre)).length;
     const withInvoice = scopedTransactions.filter((t) => Boolean(t.facturaNumero || (t.facturaTotal && t.facturaTotal > 0))).length;
     const cuadreOk = scopedTransactions.filter((t) => {
       const st = t.facturaCuadreEstado || evaluateClaraInvoiceCuadre(t, data.connectorConfig.toleranciaCruceMonto).status;
@@ -298,8 +459,8 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
     }).length;
     const sapPosted = scopedTransactions.filter((t) => t.sapDespachoEstado === 'contabilizado').length;
 
-    return { total, withInvoice, cuadreOk, alerts, wmCounts, sapReady, sapPosted };
-  }, [scopedTransactions, data.vendors, data.connectorConfig.toleranciaCruceMonto]);
+    return { total, reconciled, withPdf, withInvoice, cuadreOk, alerts, wmCounts, sapReady, sapPosted };
+  }, [scopedTransactions, reconciledTransactions.length, data.vendors, data.connectorConfig.toleranciaCruceMonto]);
 
   const appendLogAndReconcile = (
     updater: (prev: ClaraWorkspaceData) => {
@@ -496,11 +657,32 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         });
         processedCount += 1;
 
+        const fileDataUrl = await readFileAsDataUrl(file).catch(() => '');
+        let savedAttachmentId: string | undefined;
+        const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+        if (fileDataUrl) {
+          savedAttachmentId = `clara-media-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+          await saveClaraMedia(
+            {
+              id: savedAttachmentId,
+              fileName: file.name,
+              mimeType,
+              size: file.size,
+              dataUrl: fileDataUrl,
+              createdAtIso: new Date().toISOString(),
+            },
+            { syncToCloud: Boolean(currentUser), workspaceId: data.docId }
+          ).catch(() => {});
+        }
+
         let matchedTx =
           hintTx || findBestTxForExtractedInvoice(extracted, file.name, workingTxs, tolerance);
 
         if (matchedTx) {
-          const updatedTx = applyExtractedInvoiceToTransaction(matchedTx, extracted, file.name, tolerance);
+          const updatedTx: ClaraTransaction = {
+            ...applyExtractedInvoiceToTransaction(matchedTx, extracted, file.name, tolerance),
+            ...(savedAttachmentId ? { pdfAttachmentId: savedAttachmentId, pdfMimeType: mimeType } : {}),
+          };
           const idx = workingTxs.findIndex((t) => t.id === matchedTx!.id);
           if (idx >= 0) workingTxs[idx] = updatedTx;
           newPreviewMap[matchedTx.id] = URL.createObjectURL(file);
@@ -515,32 +697,35 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               })
             : { isForeign: false };
 
-          const newTx: ClaraTransaction = applyExtractedInvoiceToTransaction(
-            {
-              id: createdId,
-              claraTxId: `IA-${Date.now().toString().slice(-4)}-${i + 1}`,
-              fecha: extracted.fechaFactura || new Date().toISOString().slice(0, 10),
-              sociedad: moduleCompanies[0]?.nombre || 'PREMEX',
-              tarjetahabiente: extracted.consultorTitular || permissions.displayName || 'Por asignar',
-              comercio: extracted.razonSocialEmisor || file.name,
-              nitComercio: extracted.nitEmisor,
-              pais: foreignCheck.isForeign ? 'Exterior' : 'Colombia',
-              moneda: extracted.moneda || 'COP',
-              valor: extracted.total || 0,
-              centroCosto: extracted.centroCostoSugerido || '',
-              observacion: extracted.descripcionSugerida || `Factura ${extracted.numeroFactura}`,
-              estadoClara: 'Autorizada',
-              origenGasto: foreignCheck.isForeign ? 'exterior' : 'nacional',
-              motivoExterior: foreignCheck.reason,
-              workManagerStatus: foreignCheck.isForeign ? 'exenta_exterior' : 'pendiente_factura',
-              erpDestino: 'SAP',
-              estadoContable: 'borrador',
-              origenRegistro: 'manual',
-            },
-            extracted,
-            file.name,
-            tolerance
-          );
+          const newTx: ClaraTransaction = {
+            ...applyExtractedInvoiceToTransaction(
+              {
+                id: createdId,
+                claraTxId: `IA-${Date.now().toString().slice(-4)}-${i + 1}`,
+                fecha: extracted.fechaFactura || new Date().toISOString().slice(0, 10),
+                sociedad: moduleCompanies[0]?.nombre || 'PREMEX',
+                tarjetahabiente: extracted.consultorTitular || permissions.displayName || 'Por asignar',
+                comercio: extracted.razonSocialEmisor || file.name,
+                nitComercio: extracted.nitEmisor,
+                pais: foreignCheck.isForeign ? 'Exterior' : 'Colombia',
+                moneda: extracted.moneda || 'COP',
+                valor: extracted.total || 0,
+                centroCosto: extracted.centroCostoSugerido || '',
+                observacion: extracted.descripcionSugerida || `Factura ${extracted.numeroFactura}`,
+                estadoClara: 'Autorizada',
+                origenGasto: foreignCheck.isForeign ? 'exterior' : 'nacional',
+                motivoExterior: foreignCheck.reason,
+                workManagerStatus: foreignCheck.isForeign ? 'exenta_exterior' : 'pendiente_factura',
+                erpDestino: 'SAP',
+                estadoContable: 'borrador',
+                origenRegistro: 'manual',
+              },
+              extracted,
+              file.name,
+              tolerance
+            ),
+            ...(savedAttachmentId ? { pdfAttachmentId: savedAttachmentId, pdfMimeType: mimeType } : {}),
+          };
           workingTxs.unshift(newTx);
           newPreviewMap[createdId] = URL.createObjectURL(file);
           matchedCount += 1;
@@ -948,14 +1133,16 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
   };
 
   useEffect(() => {
-    void loadN8nQueue(true);
-  }, []);
-
-  useEffect(() => {
-    if (showN8nModal || activeTab === 'conectores') {
+    if (currentUser?.uid) {
       void loadN8nQueue(true);
     }
-  }, [showN8nModal, activeTab]);
+  }, [currentUser?.uid]);
+
+  useEffect(() => {
+    if ((showN8nModal || activeTab === 'conectores' || activeTab === 'conciliacion') && currentUser?.uid) {
+      void loadN8nQueue(true);
+    }
+  }, [showN8nModal, activeTab, currentUser?.uid]);
 
   const n8nPreview = useMemo(() => {
     if (!n8nRawJsonInput.trim()) return null;
@@ -1008,6 +1195,24 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         return;
       }
 
+      if (parsed.attachments.length > 0) {
+        await Promise.all(
+          parsed.attachments.map((att) =>
+            saveClaraMedia(
+              {
+                id: att.attachmentId,
+                fileName: att.fileName,
+                mimeType: att.mimeType,
+                size: att.size,
+                dataUrl: att.dataUrl,
+                createdAtIso: new Date().toISOString(),
+              },
+              { syncToCloud: Boolean(currentUser), workspaceId: data.docId }
+            ).catch(() => null)
+          )
+        );
+      }
+
       let summaryResult: ReturnType<typeof mergeN8nReconciliationPayload>['summary'] | null = null;
 
       onUpdateData((prev) => {
@@ -1029,10 +1234,10 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
             summary.addedWmInvoices +
             summary.wmUpdatesApplied,
           totalMonto: parsed.transactions.reduce((s, t) => s + (Number(t.valor) || 0), 0),
-          moneda: parsed.transactions[0]?.moneda || 'COP',
+          moneda: parsed.transactions[0]?.moneda || parsed.workManagerInvoices[0]?.moneda || 'COP',
           archivoNombre: sourceLabel,
           estado: 'ok',
-          detalle: `Agente n8n: +${summary.addedTxs} nuevos, ${summary.updatedTxs} actualizados, +${summary.addedWmInvoices} facturas WM, ${summary.cuadreOkCount} con cuadre OK.`,
+          detalle: `Agente n8n: +${summary.addedTxs} nuevos Clara, ${summary.updatedTxs} actualizados, +${summary.addedWmInvoices} facturas WM, ${summary.pdfsAttached} PDFs adjuntos, ${summary.cuadreOkCount} con cuadre OK.`,
         };
 
         return {
@@ -1052,7 +1257,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         const s = summaryResult as ReturnType<typeof mergeN8nReconciliationPayload>['summary'];
         setBannerFeedback({
           type: 'ok',
-          text: `Ingesta n8n conciliada (${sourceLabel}): +${s.addedTxs} movimientos nuevos, ${s.updatedTxs} enriquecidos, +${s.addedWmInvoices} facturas WM, ${s.addedVendors} terceros, ${s.readySapCount} listos para Bot SAP.`,
+          text: `Ingesta n8n conciliada (${sourceLabel}): +${s.addedTxs} movimientos Clara, ${s.updatedTxs} enriquecidos, +${s.addedWmInvoices} facturas WM, ${s.pdfsAttached} PDF(s) adjuntos, ${s.readySapCount} listos para archivo modelo.`,
         });
       }
     } catch (err: any) {
@@ -1062,6 +1267,850 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
       });
     }
   };
+
+  // Auto-consumo en segundo plano de lotes enviados por n8n (en orden cronológico: WM + PDFs -> Clara)
+  useEffect(() => {
+    if (!currentUser?.uid || !permissions.canOperate || n8nQueueBatches.length === 0) return;
+    if (isProcessingN8nQueueRef.current) return;
+
+    const pending = [...n8nQueueBatches]
+      .filter((b) => !processedN8nBatchIdsRef.current.has(b.batchId))
+      .sort((a, b) => a.receivedAtIso.localeCompare(b.receivedAtIso));
+
+    if (pending.length === 0) return;
+
+    isProcessingN8nQueueRef.current = true;
+    void (async () => {
+      try {
+        for (const batch of pending) {
+          processedN8nBatchIdsRef.current.add(batch.batchId);
+          await handleApplyN8nPayload(
+            batch.payload,
+            `Webhook n8n (${batch.batchId})`,
+            batch.batchId
+          );
+        }
+      } finally {
+        isProcessingN8nQueueRef.current = false;
+      }
+    })();
+  }, [n8nQueueBatches, currentUser?.uid, permissions.canOperate]);
+
+  // Respaldar PDFs locales hacia Firestore cuando el usuario esté conectado
+  useEffect(() => {
+    if (!currentUser?.uid || !permissions.canOperate) return;
+    const ids = Array.from(
+      new Set([
+        ...data.transactions.map((t) => t.pdfAttachmentId || '').filter(Boolean),
+        ...data.workManagerInvoices.map((w) => w.pdfAttachmentId || '').filter(Boolean),
+      ])
+    );
+    if (ids.length === 0) return;
+    void syncLocalClaraMediaToCloud(ids).catch(() => {});
+  }, [currentUser?.uid, permissions.canOperate, data.transactions.length, data.workManagerInvoices.length]);
+
+  const handleOpenPdfPreview = async (params: {
+    attachmentId?: string;
+    sessionUrl?: string;
+    title: string;
+    fileName?: string;
+    mimeType?: string;
+  }) => {
+    const { attachmentId, sessionUrl, title, fileName, mimeType } = params;
+    if (sessionUrl && !attachmentId) {
+      setPreviewPdfState({
+        title,
+        fileName: fileName || 'soporte.pdf',
+        mimeType: mimeType || 'application/pdf',
+        blobUrl: sessionUrl,
+        dataUrl: sessionUrl,
+      });
+      return;
+    }
+    if (!attachmentId) {
+      setBannerFeedback({ type: 'info', text: 'Este registro aún no tiene archivo PDF/imagen adjunto.' });
+      return;
+    }
+
+    setIsLoadingPreview(true);
+    try {
+      const media = await getClaraMedia(attachmentId);
+      if (!media) {
+        if (sessionUrl) {
+          setPreviewPdfState({
+            title,
+            fileName: fileName || 'soporte.pdf',
+            mimeType: mimeType || 'application/pdf',
+            blobUrl: sessionUrl,
+            dataUrl: sessionUrl,
+          });
+          return;
+        }
+        setBannerFeedback({
+          type: 'error',
+          text: 'No se encontró el archivo PDF adjunto en memoria local ni en la nube.',
+        });
+        return;
+      }
+      const blobUrl = dataUrlToBlobUrl(media.dataUrl, media.mimeType) || media.dataUrl;
+      setPreviewPdfState({
+        title,
+        fileName: media.fileName || fileName || 'factura.pdf',
+        mimeType: media.mimeType || mimeType || 'application/pdf',
+        blobUrl,
+        dataUrl: media.dataUrl,
+      });
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const handleAttachWmPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = wmPdfAttachTargetId;
+    e.target.value = '';
+    setWmPdfAttachTargetId(null);
+    if (!file || !targetId) return;
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+      const attId = `clara-wm-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await saveClaraMedia(
+        {
+          id: attId,
+          fileName: file.name,
+          mimeType,
+          size: file.size,
+          dataUrl,
+          createdAtIso: new Date().toISOString(),
+        },
+        { syncToCloud: Boolean(currentUser), workspaceId: data.docId }
+      );
+
+      appendLogAndReconcile((prev) => ({
+        next: {
+          ...prev,
+          workManagerInvoices: prev.workManagerInvoices.map((inv) =>
+            inv.id === targetId
+              ? { ...inv, pdfAttachmentId: attId, pdfFileName: file.name, pdfMimeType: mimeType }
+              : inv
+          ),
+        },
+        log: {
+          erp: 'WorkManager',
+          tipo: 'rpa_wm',
+          cantidadRegistros: 1,
+          totalMonto: 0,
+          moneda: 'COP',
+          archivoNombre: file.name,
+          estado: 'ok',
+          detalle: `PDF adjuntado a factura Work Manager (${file.name}).`,
+        },
+      }));
+      setBannerFeedback({
+        type: 'ok',
+        text: `PDF "${file.name}" adjuntado y propagado al gasto conciliado correspondiente.`,
+      });
+    } catch (err: any) {
+      setBannerFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo adjuntar el PDF.',
+      });
+    }
+  };
+
+  const triggerDownloadBytes = (bytes: Uint8Array, fileName: string, mimeType: string) => {
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const handleDownloadModelExcel = (overrideTxs?: ClaraTransaction[], consultantSlug?: string) => {
+    const targetTxs = overrideTxs || modelTargetTransactions;
+    if (targetTxs.length === 0) {
+      setBannerFeedback({
+        type: 'error',
+        text: 'No hay gastos disponibles en el filtro actual para generar el archivo modelo.',
+      });
+      return;
+    }
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const fileNameOverride = consultantSlug
+      ? `Archivo_Modelo_Clara_${consultantSlug}_${dateTag}.xlsx`
+      : `Archivo_Modelo_Clara_${dateTag}.xlsx`;
+
+    const artifact = buildSapBotExcelArtifact({
+      transactions: targetTxs,
+      vendors: data.vendors,
+      rules: data.costCenterRules,
+      connectorConfig: data.connectorConfig,
+      userName: actorName,
+      fileNameOverride,
+    });
+    triggerDownloadBytes(
+      artifact.xlsxUint8Array,
+      artifact.fileName,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    appendLogAndReconcile((prev) => ({
+      next: prev,
+      log: {
+        ...artifact.log,
+        estado: 'ok',
+        detalle: `Archivo modelo descargado (${artifact.rows.length} fila(s)).`,
+      },
+    }));
+    setBannerFeedback({
+      type: 'ok',
+      text: `Archivo modelo descargado (${artifact.fileName}) con ${artifact.rows.length} fila(s).`,
+    });
+  };
+
+  const handleSaveModelToLocalFolder = async () => {
+    if (modelTargetTransactions.length === 0) {
+      setBannerFeedback({
+        type: 'error',
+        text: 'No hay gastos disponibles para guardar en carpeta.',
+      });
+      return;
+    }
+    const artifact = buildSapBotExcelArtifact({
+      transactions: modelTargetTransactions,
+      vendors: data.vendors,
+      rules: data.costCenterRules,
+      connectorConfig: data.connectorConfig,
+      userName: actorName,
+    });
+
+    const picker = typeof window !== 'undefined' ? (window as any).showDirectoryPicker : undefined;
+    if (typeof picker !== 'function') {
+      triggerDownloadBytes(
+        artifact.xlsxUint8Array,
+        artifact.fileName,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      setBannerFeedback({
+        type: 'info',
+        text: `Tu navegador no permite elegir carpeta directa; se descargó ${artifact.fileName} en tu carpeta de Descargas.`,
+      });
+      return;
+    }
+
+    setIsSavingLocalFolder(true);
+    try {
+      const dirHandle = await picker({ mode: 'readwrite' });
+      const fileHandle = await dirHandle.getFileHandle(artifact.fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      const buffer = artifact.xlsxUint8Array.buffer.slice(
+        artifact.xlsxUint8Array.byteOffset,
+        artifact.xlsxUint8Array.byteOffset + artifact.xlsxUint8Array.byteLength
+      ) as ArrayBuffer;
+      await writable.write(new Blob([buffer]));
+      await writable.close();
+
+      appendLogAndReconcile((prev) => ({
+        next: {
+          ...prev,
+          connectorConfig: {
+            ...prev.connectorConfig,
+            exportLocalFolderLabel: String(dirHandle.name || 'Carpeta local'),
+          },
+        },
+        log: {
+          ...artifact.log,
+          estado: 'ok',
+          detalle: `Archivo modelo guardado en carpeta local "${dirHandle.name}".`,
+        },
+      }));
+      setBannerFeedback({
+        type: 'ok',
+        text: `Archivo modelo "${artifact.fileName}" guardado correctamente en la carpeta "${dirHandle.name}".`,
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      triggerDownloadBytes(
+        artifact.xlsxUint8Array,
+        artifact.fileName,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      setBannerFeedback({
+        type: 'info',
+        text: `El entorno bloqueó el acceso directo a disco (${err?.message || 'iframe'}). Se descargó ${artifact.fileName} normalmente; también puedes enviarlo a una ruta HTTPS.`,
+      });
+    } finally {
+      setIsSavingLocalFolder(false);
+    }
+  };
+
+  const handleDispatchModelToRoute = async () => {
+    const targetUrl = String(data.connectorConfig.exportRouteUrl || '').trim();
+    if (!targetUrl.toLowerCase().startsWith('https://')) {
+      setBannerFeedback({
+        type: 'error',
+        text: 'Ingresa una ruta de destino HTTPS válida (ej. https://tu-servidor.com/webhook/modelo).',
+      });
+      return;
+    }
+    if (modelTargetTransactions.length === 0) {
+      setBannerFeedback({
+        type: 'error',
+        text: 'No hay gastos en el filtro actual para cargar a la ruta.',
+      });
+      return;
+    }
+
+    setIsDispatchingRoute(true);
+    try {
+      const artifact = buildSapBotExcelArtifact({
+        transactions: modelTargetTransactions,
+        vendors: data.vendors,
+        rules: data.costCenterRules,
+        connectorConfig: data.connectorConfig,
+        userName: actorName,
+      });
+
+      const res = await dispatchClaraModelToRoute({
+        targetUrl,
+        fileName: artifact.fileName,
+        xlsxBase64: artifact.xlsxBase64,
+        rows: artifact.rows,
+        summary: {
+          rowsCount: artifact.rows.length,
+          selectedPeriod: data.selectedPeriod,
+          scopeMode: modelScopeMode,
+          generatedBy: actorName,
+        },
+        routeToken: routeTokenInput.trim() || undefined,
+      });
+
+      appendLogAndReconcile((prev) => ({
+        next: prev,
+        log: {
+          ...artifact.log,
+          estado: 'ok',
+          detalle: `Archivo modelo enviado a ruta ${res.targetHost || targetUrl} (${res.rowsCount} filas).`,
+        },
+      }));
+      setBannerFeedback({
+        type: 'ok',
+        text: res.message || `Archivo modelo cargado correctamente en ${res.targetHost || 'la ruta configurada'}.`,
+      });
+    } catch (err: any) {
+      setBannerFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo cargar el archivo modelo a la ruta configurada.',
+      });
+    } finally {
+      setIsDispatchingRoute(false);
+    }
+  };
+
+  // Descargar documentos conciliados (Excel 12 columnas + PDFs adjuntos + resumen) en ZIP
+  const handleDownloadReconciledBundle = async (
+    overrideTxs?: ClaraTransaction[],
+    consultantSlug?: string
+  ) => {
+    const targetTxs =
+      overrideTxs ||
+      (modelTargetTransactions.length > 0 ? modelTargetTransactions : reconciledTransactions);
+    if (targetTxs.length === 0) {
+      setBannerFeedback({
+        type: 'error',
+        text: 'No hay gastos conciliados disponibles para descargar en paquete.',
+      });
+      return;
+    }
+
+    setIsDownloadingBundle(true);
+    try {
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const excelName = consultantSlug
+        ? `Archivo_Modelo_Clara_${consultantSlug}_${dateTag}.xlsx`
+        : `Archivo_Modelo_Clara_${dateTag}.xlsx`;
+
+      const artifact = buildSapBotExcelArtifact({
+        transactions: targetTxs,
+        vendors: data.vendors,
+        rules: data.costCenterRules,
+        connectorConfig: data.connectorConfig,
+        userName: actorName,
+        fileNameOverride: excelName,
+      });
+
+      const zip = new JSZip();
+      zip.file(artifact.fileName, artifact.xlsxUint8Array);
+
+      const attachmentIds = Array.from(
+        new Set(targetTxs.map((t) => t.pdfAttachmentId || '').filter(Boolean))
+      );
+      const mediaMap = attachmentIds.length > 0 ? await getClaraMediaBatch(attachmentIds) : {};
+
+      const pdfsFolder = zip.folder('PDFs_Conciliados');
+      let includedPdfs = 0;
+      const missingPdfRefs: string[] = [];
+
+      targetTxs.forEach((tx, idx) => {
+        const refLabel = String(
+          tx.facturaNumero || tx.wmRadicacionNumero || tx.workManagerNumeroFactura || tx.claraTxId || tx.id
+        )
+          .replace(/[^a-zA-Z0-9_-]/g, '_')
+          .slice(0, 50);
+        const consultantDir = String(tx.tarjetahabiente || 'Sin_Consultor')
+          .trim()
+          .replace(/[^a-zA-Z0-9 _-]/g, '')
+          .replace(/\s+/g, '_')
+          .slice(0, 50);
+
+        const media = tx.pdfAttachmentId ? mediaMap[tx.pdfAttachmentId] : undefined;
+        if (media?.dataUrl) {
+          const decoded = dataUrlToUint8Array(media.dataUrl);
+          if (decoded && pdfsFolder) {
+            const safeOrigName = String(media.fileName || `${refLabel}.pdf`)
+              .replace(/[^a-zA-Z0-9._-]/g, '_')
+              .slice(0, 80);
+            const finalPdfName = safeOrigName.startsWith(refLabel)
+              ? safeOrigName
+              : `${refLabel}_${safeOrigName}`;
+            pdfsFolder.file(`${consultantDir}/${finalPdfName}`, decoded.bytes);
+            includedPdfs += 1;
+            return;
+          }
+        }
+        if (tx.origenGasto !== 'exterior') {
+          missingPdfRefs.push(`${idx + 1}. ${tx.tarjetahabiente} · ${tx.comercio} (${refLabel})`);
+        }
+      });
+
+      const summaryLines = [
+        'PAQUETE DE DOCUMENTOS CONCILIADOS · WORK MANAGER + CLARA',
+        `Fecha generación: ${new Date().toLocaleString('es-CO')}`,
+        `Generado por: ${actorName}`,
+        `Periodo activo: ${data.selectedPeriod}`,
+        `Archivo Excel Modelo (12 columnas): ${artifact.fileName}`,
+        `Filas en el Excel Modelo: ${artifact.rows.length}`,
+        `Soportes PDF/Imágenes incluidos en PDFs_Conciliados/: ${includedPdfs}`,
+        '',
+        missingPdfRefs.length > 0
+          ? `Registros nacionales sin archivo PDF adjunto (${missingPdfRefs.length}):\n${missingPdfRefs.join('\n')}`
+          : 'Todos los gastos nacionales incluidos cuentan con soporte adjunto o están exentos del exterior.',
+      ];
+      zip.file('Resumen_Conciliacion_WM_Clara.txt', summaryLines.join('\n'));
+
+      const zipBytes = await zip.generateAsync({ type: 'uint8array' });
+      const zipFileName = consultantSlug
+        ? `Conciliados_Clara_WM_${consultantSlug}_${dateTag}.zip`
+        : `Conciliados_Clara_WM_${dateTag}.zip`;
+
+      triggerDownloadBytes(zipBytes, zipFileName, 'application/zip');
+
+      appendLogAndReconcile((prev) => ({
+        next: prev,
+        log: {
+          ...artifact.log,
+          archivoNombre: zipFileName,
+          estado: 'ok',
+          detalle: `Paquete conciliado descargado: Excel Modelo (${artifact.rows.length} filas) + ${includedPdfs} PDF(s).`,
+        },
+      }));
+      setBannerFeedback({
+        type: 'ok',
+        text: `Descargado "${zipFileName}" con el Excel Modelo (${artifact.rows.length} fila(s)) y ${includedPdfs} soporte(s) PDF conciliados.`,
+      });
+    } catch (err: any) {
+      setBannerFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo generar el paquete .zip de documentos conciliados.',
+      });
+    } finally {
+      setIsDownloadingBundle(false);
+    }
+  };
+
+  // Google Drive Folder & Auto-Upload Handlers
+  const refreshDriveFoldersList = async (silent = false) => {
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveConnected(false);
+      return;
+    }
+    setDriveConnected(true);
+    setDriveErrorNotice(null);
+    setIsLoadingDriveFolders(true);
+    try {
+      const folders = await listDriveFolders({ pageSize: 50 });
+      setDriveFolders(folders);
+    } catch (err: any) {
+      if (err instanceof DriveAuthError) {
+        setDriveConnected(false);
+        setDriveErrorNotice(err.message);
+      } else if (!silent) {
+        setDriveErrorNotice(err?.message || 'No se pudieron consultar las carpetas de Google Drive.');
+      }
+    } finally {
+      setIsLoadingDriveFolders(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void getAccessToken().then((token) => {
+      if (!active) return;
+      const hasToken = Boolean(token);
+      setDriveConnected(hasToken);
+      if (hasToken && showDrivePanel && driveFolders.length === 0) {
+        void refreshDriveFoldersList(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.uid, showDrivePanel]);
+
+  const handleConnectGoogleDrive = async () => {
+    setDriveErrorNotice(null);
+    try {
+      const token = await reconnectGoogleWorkspace();
+      if (!token) {
+        setDriveConnected(false);
+        setDriveErrorNotice('Conexión con Google Drive cancelada. Vuelve a intentarlo.');
+        return;
+      }
+      setDriveConnected(true);
+      await refreshDriveFoldersList(false);
+      setBannerFeedback({
+        type: 'ok',
+        text: 'Google Drive conectado correctamente. Selecciona o crea una carpeta destino.',
+      });
+    } catch (err: any) {
+      setDriveErrorNotice(err?.message || 'No se pudo conectar con Google Drive.');
+    }
+  };
+
+  const handleValidatePastedDriveFolder = async () => {
+    if (!driveFolderUrlInput.trim()) return;
+    setIsLoadingDriveFolders(true);
+    setDriveErrorNotice(null);
+    try {
+      const folder = await getDriveFolderMetadata(driveFolderUrlInput);
+      onUpdateData(
+        (prev) => ({
+          ...prev,
+          connectorConfig: {
+            ...prev.connectorConfig,
+            driveFolderId: folder.id,
+            driveFolderName: folder.name,
+          },
+        }),
+        true
+      );
+      setDriveFolders((prev) =>
+        prev.some((f) => f.id === folder.id) ? prev : [folder, ...prev]
+      );
+      setDriveFolderUrlInput('');
+      setBannerFeedback({
+        type: 'ok',
+        text: `Carpeta de Google Drive vinculada: "${folder.name}".`,
+      });
+    } catch (err: any) {
+      if (err instanceof DriveAuthError) setDriveConnected(false);
+      setDriveErrorNotice(err?.message || 'No se pudo validar la carpeta en Google Drive.');
+    } finally {
+      setIsLoadingDriveFolders(false);
+    }
+  };
+
+  const handleCreateNewDriveFolder = async () => {
+    const cleanName = newDriveFolderName.trim() || 'Clara WM - Modelo Contable';
+    setIsCreatingDriveFolder(true);
+    setDriveErrorNotice(null);
+    try {
+      const folder = await createDriveFolder(cleanName);
+      onUpdateData(
+        (prev) => ({
+          ...prev,
+          connectorConfig: {
+            ...prev.connectorConfig,
+            driveFolderId: folder.id,
+            driveFolderName: folder.name,
+          },
+        }),
+        true
+      );
+      setDriveFolders((prev) => [folder, ...prev]);
+      setBannerFeedback({
+        type: 'ok',
+        text: `Carpeta "${folder.name}" creada y seleccionada en Google Drive.`,
+      });
+    } catch (err: any) {
+      if (err instanceof DriveAuthError) setDriveConnected(false);
+      setDriveErrorNotice(err?.message || 'No se pudo crear la carpeta en Google Drive.');
+    } finally {
+      setIsCreatingDriveFolder(false);
+    }
+  };
+
+  const executeDriveUpload = async (params: {
+    folderId: string;
+    folderName: string;
+    fileName: string;
+    existingFileIdToOverwrite?: string;
+    artifactBytes: Uint8Array;
+    rowsCount: number;
+    targetTxs: ClaraTransaction[];
+    includePdfs: boolean;
+    log: ClaraBatchExportLog;
+    isAuto?: boolean;
+  }) => {
+    const uploadedExcel = await uploadBinaryToDriveFolder({
+      fileName: params.fileName,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: params.artifactBytes,
+      folderId: params.folderId,
+      existingFileIdToOverwrite: params.existingFileIdToOverwrite,
+    });
+
+    let uploadedPdfsCount = 0;
+    if (params.includePdfs) {
+      const attachmentIds = Array.from(
+        new Set(params.targetTxs.map((t) => t.pdfAttachmentId || '').filter(Boolean))
+      );
+      if (attachmentIds.length > 0) {
+        const mediaMap = await getClaraMediaBatch(attachmentIds);
+        const pdfEntries = params.targetTxs
+          .map((tx) => ({ tx, media: tx.pdfAttachmentId ? mediaMap[tx.pdfAttachmentId] : undefined }))
+          .filter((item): item is { tx: ClaraTransaction; media: NonNullable<typeof item.media> } =>
+            Boolean(item.media?.dataUrl)
+          );
+
+        if (pdfEntries.length > 0) {
+          const pdfsSubfolder = await findOrCreateChildFolder(
+            params.folderId,
+            'PDFs_Conciliados'
+          );
+          for (const { tx, media } of pdfEntries) {
+            const decoded = dataUrlToUint8Array(media.dataUrl);
+            if (!decoded) continue;
+            const refTag = String(
+              tx.facturaNumero || tx.wmRadicacionNumero || tx.claraTxId || tx.id
+            )
+              .replace(/[^a-zA-Z0-9_-]/g, '_')
+              .slice(0, 40);
+            const safeBase = String(media.fileName || `${refTag}.pdf`)
+              .replace(/[^a-zA-Z0-9._-]/g, '_')
+              .slice(0, 80);
+            const targetPdfName = safeBase.startsWith(refTag)
+              ? safeBase
+              : `${refTag}_${safeBase}`;
+            const existingPdfs = await findExistingDriveFilesByName(
+              pdfsSubfolder.id,
+              targetPdfName
+            ).catch(() => []);
+            if (existingPdfs.length === 0) {
+              await uploadBinaryToDriveFolder({
+                fileName: targetPdfName,
+                mimeType: decoded.mimeType || 'application/pdf',
+                bytes: decoded.bytes,
+                folderId: pdfsSubfolder.id,
+              });
+              uploadedPdfsCount += 1;
+            }
+          }
+        }
+      }
+    }
+
+    const folderUrl = `https://drive.google.com/drive/folders/${params.folderId}`;
+    setLastDriveUploadResult({
+      fileName: uploadedExcel.name,
+      webViewLink: uploadedExcel.webViewLink,
+      folderName: params.folderName,
+      folderUrl,
+      pdfsCount: uploadedPdfsCount,
+      uploadedAtIso: new Date().toISOString(),
+    });
+
+    appendLogAndReconcile((prev) => ({
+      next: prev,
+      log: {
+        ...params.log,
+        archivoNombre: uploadedExcel.name,
+        estado: 'ok',
+        detalle: `${params.isAuto ? 'Carga automática' : 'Carga manual'} a Google Drive ("${params.folderName}"): ${params.rowsCount} fila(s)${
+          uploadedPdfsCount > 0 ? ` + ${uploadedPdfsCount} PDF(s)` : ''
+        }.`,
+      },
+    }));
+
+    setBannerFeedback({
+      type: 'ok',
+      text: `${
+        params.isAuto ? 'Carga automática a Google Drive completada' : 'Excel modelo subido a Google Drive'
+      }: "${uploadedExcel.name}" en carpeta "${params.folderName}" (${params.rowsCount} fila(s)${
+        uploadedPdfsCount > 0 ? ` + ${uploadedPdfsCount} PDF(s)` : ''
+      }).`,
+    });
+  };
+
+  const handleUploadModelToDrive = async (options?: {
+    silentAuto?: boolean;
+    overrideTxs?: ClaraTransaction[];
+  }) => {
+    const targetTxs =
+      options?.overrideTxs ||
+      (modelTargetTransactions.length > 0 ? modelTargetTransactions : reconciledTransactions);
+
+    if (targetTxs.length === 0) {
+      if (!options?.silentAuto) {
+        setBannerFeedback({
+          type: 'error',
+          text: 'No hay gastos conciliados o filtrados para cargar a Google Drive.',
+        });
+      }
+      return;
+    }
+
+    const folderId = String(data.connectorConfig.driveFolderId || '').trim();
+    const folderName = String(data.connectorConfig.driveFolderName || 'Carpeta Google Drive').trim();
+    if (!folderId) {
+      if (!options?.silentAuto) {
+        setShowDrivePanel(true);
+        setBannerFeedback({
+          type: 'info',
+          text: 'Selecciona o crea primero una carpeta destino de Google Drive.',
+        });
+      }
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveConnected(false);
+      const msg =
+        'Conecta tu sesión de Google Drive para habilitar la carga automática del Excel modelo.';
+      setDriveErrorNotice(msg);
+      if (!options?.silentAuto) {
+        setShowDrivePanel(true);
+        setBannerFeedback({ type: 'info', text: msg });
+      }
+      return;
+    }
+
+    setIsUploadingToDrive(true);
+    setDriveErrorNotice(null);
+    try {
+      const now = new Date();
+      const dateTag = now.toISOString().slice(0, 10);
+      const timeTag = now.toTimeString().slice(0, 8).replace(/:/g, '');
+      const fileNameOverride = options?.silentAuto
+        ? `Archivo_Modelo_Clara_${dateTag}_${timeTag}.xlsx`
+        : `Archivo_Modelo_Clara_${dateTag}.xlsx`;
+
+      const artifact = buildSapBotExcelArtifact({
+        transactions: targetTxs,
+        vendors: data.vendors,
+        rules: data.costCenterRules,
+        connectorConfig: data.connectorConfig,
+        userName: actorName,
+        fileNameOverride,
+      });
+
+      const includePdfs = Boolean(data.connectorConfig.driveIncludePdfs);
+
+      if (!options?.silentAuto) {
+        const existingMatches = await findExistingDriveFilesByName(folderId, artifact.fileName);
+        if (existingMatches.length > 0) {
+          setDriveOverwriteConfirmState({
+            folderId,
+            folderName,
+            fileName: artifact.fileName,
+            existingFileId: existingMatches[0].id,
+            existingFileLink: existingMatches[0].webViewLink,
+            artifactBytes: artifact.xlsxUint8Array,
+            rowsCount: artifact.rows.length,
+            targetTxs,
+            includePdfs,
+            log: artifact.log,
+          });
+          setIsUploadingToDrive(false);
+          return;
+        }
+      }
+
+      await executeDriveUpload({
+        folderId,
+        folderName,
+        fileName: artifact.fileName,
+        artifactBytes: artifact.xlsxUint8Array,
+        rowsCount: artifact.rows.length,
+        targetTxs,
+        includePdfs,
+        log: artifact.log,
+        isAuto: Boolean(options?.silentAuto),
+      });
+    } catch (err: any) {
+      if (err instanceof DriveAuthError) {
+        setDriveConnected(false);
+        setDriveErrorNotice(err.message);
+      } else {
+        setDriveErrorNotice(err?.message || 'Error al subir el Excel modelo a Google Drive.');
+      }
+      if (!options?.silentAuto) {
+        setBannerFeedback({
+          type: 'error',
+          text: err?.message || 'No se pudo cargar el archivo a Google Drive.',
+        });
+      }
+    } finally {
+      setIsUploadingToDrive(false);
+    }
+  };
+
+  // Carga automática a Google Drive en formato Excel cuando se concilian gastos y la opción está activa
+  useEffect(() => {
+    if (
+      !data.connectorConfig.driveAutoUploadEnabled ||
+      !data.connectorConfig.driveFolderId ||
+      !driveConnected ||
+      reconciledTransactions.length === 0 ||
+      isAutoUploadingDriveRef.current
+    ) {
+      return;
+    }
+
+    const sig = reconciledTransactions
+      .map(
+        (t) =>
+          `${t.id}:${t.valor}:${t.workManagerNumeroFactura || t.facturaNumero || ''}:${
+            t.sapSociedad || ''
+          }:${t.sapCentroCosto || ''}`
+      )
+      .sort()
+      .join('|');
+
+    if (!sig || sig === lastAutoDriveSignatureRef.current) return;
+    lastAutoDriveSignatureRef.current = sig;
+    isAutoUploadingDriveRef.current = true;
+
+    void handleUploadModelToDrive({
+      silentAuto: true,
+      overrideTxs: reconciledTransactions,
+    }).finally(() => {
+      isAutoUploadingDriveRef.current = false;
+    });
+  }, [
+    data.connectorConfig.driveAutoUploadEnabled,
+    data.connectorConfig.driveFolderId,
+    driveConnected,
+    reconciledTransactions,
+  ]);
 
   const handleImportN8nFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1367,6 +2416,7 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
         onToggleDesktopCollapse={toggleSidebarCollapsed}
         onSwitchModule={onSwitchModule}
         permissions={permissions}
+        reconciledCount={metrics.reconciled}
         transactionsCount={scopedTransactions.length}
         pendingWmCount={metrics.wmCounts.pendiente + metrics.wmCounts.no_radicada + metrics.wmCounts.inconsistencia}
         readySapCount={metrics.sapReady}
@@ -1462,6 +2512,13 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
           className="hidden"
           onChange={handleImportN8nFile}
         />
+        <input
+          ref={wmPdfInputRef}
+          type="file"
+          accept=".pdf,image/*"
+          className="hidden"
+          onChange={handleAttachWmPdf}
+        />
 
         <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-5 pb-16">
           {bannerFeedback && (
@@ -1527,7 +2584,857 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
           )}
 
           {/* ================================================================ */}
-          {/* TAB 1: EXTRACCIÓN CLARA & LECTURA IA DE FACTURAS                 */}
+          {/* TAB PRINCIPAL: GASTOS CONCILIADOS POR CONSULTOR & MODELO         */}
+          {/* ================================================================ */}
+          {activeTab === 'conciliacion' && (
+            <div className="space-y-5">
+              {/* Summary Strip */}
+              <div className="bg-white rounded-xl border border-stone-200 grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-stone-100">
+                <div className="p-4">
+                  <div className="text-xs font-medium text-zinc-500">Gastos Conciliados</div>
+                  <div className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
+                    {metrics.reconciled}
+                    <span className="text-sm font-medium text-zinc-400 ml-1">/ {metrics.total}</span>
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-xs font-medium text-zinc-500">Consultores Activos</div>
+                  <div className="mt-1 text-2xl font-bold text-zinc-900 tabular-nums">
+                    {consultantGroups.length}
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-xs font-medium text-zinc-500">Facturas WM Extraídas</div>
+                  <div className="mt-1 text-2xl font-bold text-violet-700 tabular-nums">
+                    {scopedWmInvoices.length}
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-xs font-medium text-zinc-500">Con PDF Adjunto</div>
+                  <div className="mt-1 text-2xl font-bold text-sky-700 tabular-nums">
+                    {metrics.withPdf}
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-xs font-medium text-zinc-500">Cola n8n Pendiente</div>
+                  <div className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
+                    {n8nQueueBatches.length}
+                  </div>
+                </div>
+              </div>
+
+              {/* Generador, Descarga y Carga a Ruta del Archivo Modelo (12 Columnas) */}
+              <div className="bg-white rounded-xl border border-stone-200 p-4 lg:p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                      <span>Archivo Modelo de Contabilización (12 Columnas) · Descarga y Carga a Ruta</span>
+                    </h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Flujo automático: n8n extrae Work Manager + PDF → extrae Clara → conciliación por consultor → descarga o envío directo del modelo.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadModelExcel()}
+                      disabled={modelTargetTransactions.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer disabled:opacity-45"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Descargar Modelo (.xlsx)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadReconciledBundle()}
+                      disabled={modelTargetTransactions.length === 0 || isDownloadingBundle}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl cursor-pointer disabled:opacity-45"
+                      title="Descarga un archivo .zip con el Excel Modelo (12 columnas) + todos los PDFs conciliados"
+                    >
+                      {isDownloadingBundle ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" />
+                      ) : (
+                        <Archive className="w-3.5 h-3.5 text-emerald-700" />
+                      )}
+                      <span>Descargar Conciliados (.zip)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDrivePanel((v) => !v);
+                        if (!showDrivePanel) {
+                          void refreshDriveFoldersList(true);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+                        showDrivePanel
+                          ? 'bg-sky-700 text-white border-sky-700'
+                          : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
+                      }`}
+                    >
+                      <HardDrive className="w-3.5 h-3.5" />
+                      <span>
+                        {data.connectorConfig.driveFolderName
+                          ? `Google Drive (${data.connectorConfig.driveFolderName})`
+                          : 'Google Drive'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveModelToLocalFolder()}
+                      disabled={modelTargetTransactions.length === 0 || isSavingLocalFolder}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer disabled:opacity-45"
+                      title="Elige una carpeta local o sincronizada (OneDrive/Drive/Red) donde guardar directamente el Excel"
+                    >
+                      {isSavingLocalFolder ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-700" />
+                      ) : (
+                        <FolderOpen className="w-3.5 h-3.5 text-violet-700" />
+                      )}
+                      <span>
+                        {data.connectorConfig.exportLocalFolderLabel
+                          ? `Carpeta Local (${data.connectorConfig.exportLocalFolderLabel})`
+                          : 'Carpeta Local'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowRouteDispatchPanel((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer ${
+                        showRouteDispatchPanel
+                          ? 'bg-violet-700 text-white border-violet-700'
+                          : 'bg-violet-50 text-violet-900 border-violet-200 hover:bg-violet-100'
+                      }`}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Ruta HTTPS</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setN8nModalTab('ingesta');
+                        setShowN8nModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl cursor-pointer"
+                    >
+                      <Workflow className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>n8n ({n8nQueueBatches.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Scope Filters */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Alcance de gastos para archivo modelo"
+                      value={modelScopeMode}
+                      onChange={(e) => setModelScopeMode(e.target.value as 'reconciled' | 'all')}
+                      className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg font-semibold text-zinc-800"
+                    >
+                      <option value="reconciled">Solo Gastos Conciliados ({reconciledTransactions.length})</option>
+                      <option value="all">Todos los Movimientos ({scopedTransactions.length})</option>
+                    </select>
+
+                    <select
+                      aria-label="Filtrar consultor"
+                      value={selectedConsultantFilter}
+                      onChange={(e) => setSelectedConsultantFilter(e.target.value)}
+                      className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg font-medium text-zinc-700"
+                    >
+                      <option value="ALL">Todos los Consultores ({consultantGroups.length})</option>
+                      {consultantGroups.map((g) => (
+                        <option key={g.consultantKey} value={g.consultantKey}>
+                          {g.consultorName} ({g.reconciledCount}/{g.totalCount})
+                        </option>
+                      ))}
+                    </select>
+
+                    <span className="text-zinc-500 font-medium">
+                      Filas listas en el modelo:{' '}
+                      <strong className="text-zinc-900 tabular-nums">{modelPreviewRows.length}</strong>
+                    </span>
+
+                    {data.connectorConfig.driveAutoUploadEnabled && data.connectorConfig.driveFolderName && (
+                      <span className="text-sky-700 font-semibold">
+                        · Auto-carga Drive activa ({data.connectorConfig.driveFolderName})
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowModelPreviewTable((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 hover:underline cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>
+                      {showModelPreviewTable
+                        ? 'Ocultar vista previa (12 columnas)'
+                        : 'Ver vista previa del modelo (12 columnas)'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Google Drive Folder & Auto-Upload Drawer */}
+                {showDrivePanel && (
+                  <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-3.5 text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-zinc-900 flex items-center gap-2">
+                          <HardDrive className="w-4 h-4 text-sky-700" />
+                          <span>Carpeta de Google Drive para Excel Modelo y Documentos Conciliados</span>
+                        </div>
+                        <div className="text-[11px] text-zinc-600 mt-0.5">
+                          Sube el Excel modelo (12 columnas) directamente a tu carpeta de Google Drive o activa la carga automática cada vez que se concilien gastos.
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!driveConnected ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleConnectGoogleDrive()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl cursor-pointer"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>Conectar Google Drive</span>
+                          </button>
+                        ) : (
+                          <>
+                            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                              Google Drive conectado
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isLoadingDriveFolders}
+                              onClick={() => void refreshDriveFoldersList(false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-lg cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 text-sky-700 ${
+                                  isLoadingDriveFolders ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>Actualizar</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {driveErrorNotice && (
+                      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2">
+                        <span>{driveErrorNotice}</span>
+                        {!driveConnected && (
+                          <button
+                            type="button"
+                            onClick={() => void handleConnectGoogleDrive()}
+                            className="px-2.5 py-1 text-[11px] font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-lg cursor-pointer shrink-0"
+                          >
+                            Reconectar
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {driveConnected && (
+                      <>
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              1. Seleccionar Carpeta Existente en Drive
+                            </label>
+                            <select
+                              aria-label="Carpeta destino en Google Drive"
+                              value={data.connectorConfig.driveFolderId || ''}
+                              onChange={(e) => {
+                                const selectedId = e.target.value;
+                                const match = driveFolders.find((f) => f.id === selectedId);
+                                onUpdateData(
+                                  (prev) => ({
+                                    ...prev,
+                                    connectorConfig: {
+                                      ...prev.connectorConfig,
+                                      driveFolderId: selectedId,
+                                      driveFolderName: match?.name || '',
+                                    },
+                                  }),
+                                  true
+                                );
+                              }}
+                              className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs font-medium text-zinc-800"
+                            >
+                              <option value="">-- Elige una carpeta de Drive --</option>
+                              {data.connectorConfig.driveFolderId &&
+                                !driveFolders.some(
+                                  (f) => f.id === data.connectorConfig.driveFolderId
+                                ) && (
+                                  <option value={data.connectorConfig.driveFolderId}>
+                                    {data.connectorConfig.driveFolderName ||
+                                      data.connectorConfig.driveFolderId}
+                                  </option>
+                                )}
+                              {driveFolders.map((folder) => (
+                                <option key={folder.id} value={folder.id}>
+                                  {folder.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              2. O Pegar Link / ID de Carpeta Drive
+                            </label>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={driveFolderUrlInput}
+                                onChange={(e) => setDriveFolderUrlInput(e.target.value)}
+                                placeholder="https://drive.google.com/drive/folders/..."
+                                className="flex-1 min-w-0 px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs font-mono"
+                              />
+                              <button
+                                type="button"
+                                disabled={!driveFolderUrlInput.trim() || isLoadingDriveFolders}
+                                onClick={() => void handleValidatePastedDriveFolder()}
+                                className="px-3 py-2 text-xs font-semibold text-sky-900 bg-white hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer disabled:opacity-45 shrink-0"
+                              >
+                                Validar
+                              </button>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                              3. O Crear Carpeta Nueva en Drive
+                            </label>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={newDriveFolderName}
+                                onChange={(e) => setNewDriveFolderName(e.target.value)}
+                                placeholder="Clara WM - Modelo Contable"
+                                className="flex-1 min-w-0 px-3 py-2 bg-white border border-stone-200 rounded-lg text-xs"
+                              />
+                              <button
+                                type="button"
+                                disabled={isCreatingDriveFolder}
+                                onClick={() => void handleCreateNewDriveFolder()}
+                                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg cursor-pointer disabled:opacity-45 shrink-0"
+                              >
+                                {isCreatingDriveFolder ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <FolderPlus className="w-3.5 h-3.5" />
+                                )}
+                                <span>Crear</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-sky-200/70">
+                          <div className="flex flex-wrap items-center gap-4">
+                            <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-zinc-800">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(data.connectorConfig.driveAutoUploadEnabled)}
+                                onChange={(e) =>
+                                  onUpdateData(
+                                    (prev) => ({
+                                      ...prev,
+                                      connectorConfig: {
+                                        ...prev.connectorConfig,
+                                        driveAutoUploadEnabled: e.target.checked,
+                                      },
+                                    }),
+                                    true
+                                  )
+                                }
+                                className="rounded border-stone-300 text-sky-700"
+                              />
+                              <span>Cargar automáticamente a Drive cuando haya conciliaciones nuevas</span>
+                            </label>
+
+                            <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-zinc-800">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(data.connectorConfig.driveIncludePdfs)}
+                                onChange={(e) =>
+                                  onUpdateData(
+                                    (prev) => ({
+                                      ...prev,
+                                      connectorConfig: {
+                                        ...prev.connectorConfig,
+                                        driveIncludePdfs: e.target.checked,
+                                      },
+                                    }),
+                                    true
+                                  )
+                                }
+                                className="rounded border-stone-300 text-sky-700"
+                              />
+                              <span>Subir también PDFs conciliados (subcarpeta PDFs_Conciliados)</span>
+                            </label>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={
+                              isUploadingToDrive ||
+                              modelTargetTransactions.length === 0 ||
+                              !data.connectorConfig.driveFolderId
+                            }
+                            onClick={() => void handleUploadModelToDrive({ silentAuto: false })}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl cursor-pointer disabled:opacity-45 shrink-0"
+                          >
+                            {isUploadingToDrive ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CloudUpload className="w-3.5 h-3.5" />
+                            )}
+                            <span>Subir Modelo (.xlsx) a Drive Ahora</span>
+                          </button>
+                        </div>
+
+                        {lastDriveUploadResult && (
+                          <div className="p-3 rounded-lg bg-white border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-zinc-700">
+                              Último archivo subido:{' '}
+                              <strong className="text-zinc-900">{lastDriveUploadResult.fileName}</strong>{' '}
+                              en <strong className="text-sky-800">{lastDriveUploadResult.folderName}</strong>
+                              {lastDriveUploadResult.pdfsCount > 0 && (
+                                <span className="ml-1 text-emerald-700 font-semibold">
+                                  (+{lastDriveUploadResult.pdfsCount} PDF(s))
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <a
+                                href={lastDriveUploadResult.webViewLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Abrir Excel en Drive</span>
+                              </a>
+                              <a
+                                href={lastDriveUploadResult.folderUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-zinc-700 hover:underline"
+                              >
+                                <FolderOpen className="w-3.5 h-3.5" />
+                                <span>Abrir Carpeta</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Inline Route Upload Drawer */}
+                {showRouteDispatchPanel && (
+                  <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-3 text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-zinc-900">
+                          Enviar Archivo Modelo (.xlsx + filas JSON) a Ruta Corporativa o Webhook n8n/RPA
+                        </div>
+                        <div className="text-[11px] text-zinc-500 mt-0.5">
+                          Requiere URL HTTPS pública (ej. endpoint SharePoint/PowerAutomate/n8n/ERP). El token se usa solo en memoria y no se guarda.
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <div className="md:col-span-2">
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          URL de Ruta Destino (HTTPS)
+                        </label>
+                        <input
+                          type="url"
+                          value={data.connectorConfig.exportRouteUrl || ''}
+                          onChange={(e) =>
+                            onUpdateData(
+                              (prev) => ({
+                                ...prev,
+                                connectorConfig: {
+                                  ...prev.connectorConfig,
+                                  exportRouteUrl: e.target.value,
+                                },
+                              }),
+                              true
+                            )
+                          }
+                          placeholder="https://n8n.tu-empresa.com/webhook/cargar-modelo-sap"
+                          className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                          Token Bearer (opcional, solo sesión)
+                        </label>
+                        <input
+                          type="password"
+                          value={routeTokenInput}
+                          onChange={(e) => setRouteTokenInput(e.target.value)}
+                          placeholder="Opcional si usa CLARA_ROUTE_DISPATCH_TOKEN"
+                          className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg font-mono text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-zinc-500">
+                        Se enviará el Excel modelo en base64 + arreglo de {modelPreviewRows.length} fila(s) estructurada(s).
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isDispatchingRoute || modelTargetTransactions.length === 0}
+                        onClick={() => void handleDispatchModelToRoute()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-violet-700 hover:bg-violet-800 rounded-xl cursor-pointer disabled:opacity-45"
+                      >
+                        {isDispatchingRoute ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        <span>Cargar Archivo Modelo a Ruta</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Collapsible 12-column Live Model Preview Table */}
+                {showModelPreviewTable && (
+                  <div className="rounded-xl border border-stone-200 overflow-hidden">
+                    <div className="overflow-x-auto max-h-80">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-stone-200 bg-stone-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                            <th className="py-2 px-2.5">Sociedad</th>
+                            <th className="py-2 px-2.5">Fondo</th>
+                            <th className="py-2 px-2.5">Operación contable</th>
+                            <th className="py-2 px-2.5 text-right">Importe</th>
+                            <th className="py-2 px-2.5">Indicador</th>
+                            <th className="py-2 px-2.5">Fecha Doc</th>
+                            <th className="py-2 px-2.5">Fecha contable</th>
+                            <th className="py-2 px-2.5">NIT/Asignacion</th>
+                            <th className="py-2 px-2.5">Referencia</th>
+                            <th className="py-2 px-2.5">Detalle/TXT</th>
+                            <th className="py-2 px-2.5">Centro de costos</th>
+                            <th className="py-2 px-2.5">Clase factura</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 text-[11px] font-mono">
+                          {modelPreviewRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={12} className="py-6 text-center text-zinc-400 font-sans">
+                                No hay filas para mostrar en la vista previa del modelo.
+                              </td>
+                            </tr>
+                          ) : (
+                            modelPreviewRows.map((row, idx) => (
+                              <tr key={`${row.Referencia}-${idx}`} className="hover:bg-stone-50/70">
+                                <td className="py-2 px-2.5 whitespace-nowrap font-bold text-zinc-800">{row.Sociedad}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row.Fondo}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row['Operación contable']}</td>
+                                <td className="py-2 px-2.5 text-right whitespace-nowrap tabular-nums">{row.Importe}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row.Indicador}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row['Fecha Doc']}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row['Fecha contable']}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row['NIT/Asignacion'] || '-'}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap text-violet-800">{row.Referencia}</td>
+                                <td className="py-2 px-2.5 max-w-[220px] truncate" title={row['Detalle/TXT']}>
+                                  {row['Detalle/TXT']}
+                                </td>
+                                <td className="py-2 px-2.5 whitespace-nowrap">{row['Centro de costos'] || '-'}</td>
+                                <td className="py-2 px-2.5 whitespace-nowrap font-sans">{row['Clase factura']}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Consultant Grouped Reconciliation Cards */}
+              {consultantGroups.length === 0 ? (
+                <div className="bg-white rounded-xl border border-stone-200 p-10 text-center space-y-3">
+                  <div className="text-sm font-bold text-zinc-800">
+                    Aún no hay gastos conciliados o movimientos cargados en este periodo
+                  </div>
+                  <p className="text-xs text-zinc-500 max-w-lg mx-auto">
+                    Envía las facturas extraídas de Work Manager (con su PDF) y los movimientos de Clara desde n8n o impórtalos en las pestañas de extracción para ver el resumen conciliado por consultor.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('workmanager')}
+                      className="px-3.5 py-2 text-xs font-semibold text-violet-900 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl cursor-pointer"
+                    >
+                      Ir a Extracción Work Manager
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('bandeja')}
+                      className="px-3.5 py-2 text-xs font-semibold text-zinc-800 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
+                    >
+                      Ir a Extracción Datos Clara
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {consultantGroups
+                    .filter(
+                      (g) => selectedConsultantFilter === 'ALL' || g.consultantKey === selectedConsultantFilter
+                    )
+                    .map((group) => {
+                      const isExpanded =
+                        expandedConsultants[group.consultantKey] ??
+                        (selectedConsultantFilter !== 'ALL' || consultantGroups.length <= 4);
+
+                      const currencySummary = Object.entries(
+                        Object.keys(group.reconciledTotalsByCurrency).length > 0
+                          ? group.reconciledTotalsByCurrency
+                          : group.totalsByCurrency
+                      )
+                        .map(([cur, amt]) => formatClaraMoney(amt, cur))
+                        .join(' · ');
+
+                      return (
+                        <div
+                          key={group.consultantKey}
+                          className="bg-white rounded-xl border border-stone-200 overflow-hidden"
+                        >
+                          <div className="px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-stone-50/50">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedConsultants((prev) => ({
+                                  ...prev,
+                                  [group.consultantKey]: !isExpanded,
+                                }))
+                              }
+                              className="flex items-center gap-3 text-left min-w-0 cursor-pointer"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
+                              )}
+                              <div className="w-8 h-8 rounded-full bg-violet-100 text-violet-800 flex items-center justify-center font-bold text-xs shrink-0">
+                                {group.consultorName.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-zinc-900 truncate">
+                                  {group.consultorName}
+                                </div>
+                                <div className="text-[11px] text-zinc-500 flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-emerald-700">
+                                    {group.reconciledCount}/{group.totalCount} conciliados
+                                  </span>
+                                  <span>·</span>
+                                  <span>{group.withPdfCount} PDFs adjuntos</span>
+                                  {group.pendingWmCount > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="text-amber-700 font-medium">
+                                        {group.pendingWmCount} pendientes WM
+                                      </span>
+                                    </>
+                                  )}
+                                  {group.differencesCount > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="text-rose-700 font-medium">
+                                        {group.differencesCount} con diferencia
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-3 shrink-0">
+                              <div className="text-right">
+                                <div className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">
+                                  Total Conciliado
+                                </div>
+                                <div className="text-sm font-bold font-mono text-zinc-900 tabular-nums">
+                                  {currencySummary || 'Sin montos'}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadModelExcel(
+                                    group.reconciledItems.length > 0 ? group.reconciledItems : group.items,
+                                    group.consultorName.replace(/\s+/g, '_')
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                                title="Descargar Excel Modelo solo para este consultor"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Modelo (.xlsx)</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isDownloadingBundle}
+                                onClick={() =>
+                                  void handleDownloadReconciledBundle(
+                                    group.reconciledItems.length > 0 ? group.reconciledItems : group.items,
+                                    group.consultorName.replace(/\s+/g, '_')
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer disabled:opacity-45"
+                                title="Descargar Excel Modelo + PDFs conciliados de este consultor en .zip"
+                              >
+                                <Archive className="w-3.5 h-3.5" />
+                                <span>Excel + PDFs (.zip)</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="overflow-x-auto border-t border-stone-100">
+                              <table className="w-full text-left border-collapse">
+                                <thead>
+                                  <tr className="border-b border-stone-200 bg-stone-50/70 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                                    <th className="py-2.5 px-3.5">Fecha</th>
+                                    <th className="py-2.5 px-3.5">Comercio / Sociedad</th>
+                                    <th className="py-2.5 px-3.5">Factura WM</th>
+                                    <th className="py-2.5 px-3.5">PDF Soporte</th>
+                                    <th className="py-2.5 px-3.5 text-right">Monto Clara</th>
+                                    <th className="py-2.5 px-3.5 text-right">Total Factura</th>
+                                    <th className="py-2.5 px-3.5">Estado Conciliación</th>
+                                    <th className="py-2.5 px-3.5 text-right">Acciones</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-stone-100 text-xs">
+                                  {group.items.map((tx) => {
+                                    const reconciled = isTransactionReconciled(tx);
+                                    const cuadre = evaluateClaraInvoiceCuadre(
+                                      tx,
+                                      data.connectorConfig.toleranciaCruceMonto
+                                    );
+                                    const hasPdf = Boolean(tx.pdfAttachmentId || invoicePreviewUrls[tx.id]);
+                                    return (
+                                      <tr key={tx.id} className="hover:bg-stone-50/70">
+                                        <td className="py-2.5 px-3.5 font-mono text-zinc-600 whitespace-nowrap tabular-nums">
+                                          {tx.fecha}
+                                        </td>
+                                        <td className="py-2.5 px-3.5 max-w-[220px]">
+                                          <div className="font-semibold text-zinc-900 truncate">
+                                            {tx.comercio}
+                                          </div>
+                                          <div className="text-[11px] text-zinc-500 truncate">
+                                            {tx.sociedad} · {tx.centroCosto || 'Sin CC'}
+                                          </div>
+                                        </td>
+                                        <td className="py-2.5 px-3.5 whitespace-nowrap font-mono">
+                                          <div className="font-semibold text-violet-900">
+                                            {tx.facturaNumero || tx.wmRadicacionNumero || 'Sin factura'}
+                                          </div>
+                                          <div className="text-[11px] text-zinc-400">
+                                            {tx.facturaNit || tx.nitComercio || '-'}
+                                          </div>
+                                        </td>
+                                        <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                          {hasPdf ? (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                void handleOpenPdfPreview({
+                                                  attachmentId: tx.pdfAttachmentId,
+                                                  sessionUrl: invoicePreviewUrls[tx.id],
+                                                  title: `${tx.comercio} · ${tx.facturaNumero || tx.fecha}`,
+                                                  fileName: tx.facturaArchivoNombre,
+                                                  mimeType: tx.pdfMimeType,
+                                                })
+                                              }
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+                                            >
+                                              <Eye className="w-3 h-3" />
+                                              <span>Ver PDF</span>
+                                            </button>
+                                          ) : (
+                                            <span className="text-[11px] text-zinc-400">Sin PDF</span>
+                                          )}
+                                        </td>
+                                        <td className="py-2.5 px-3.5 text-right font-mono font-semibold tabular-nums">
+                                          {formatClaraMoney(tx.valor, tx.moneda)}
+                                        </td>
+                                        <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-zinc-700">
+                                          {tx.facturaTotal
+                                            ? formatClaraMoney(tx.facturaTotal, tx.facturaMoneda || tx.moneda)
+                                            : '-'}
+                                        </td>
+                                        <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                          <span
+                                            title={cuadre.note}
+                                            className={`font-semibold ${
+                                              reconciled && cuadre.status === 'cuadra_ok'
+                                                ? 'text-emerald-700'
+                                                : reconciled
+                                                ? 'text-sky-700'
+                                                : 'text-amber-700'
+                                            }`}
+                                          >
+                                            {reconciled && cuadre.status === 'cuadra_ok'
+                                              ? 'Conciliado OK'
+                                              : tx.origenGasto === 'exterior'
+                                              ? 'Exterior Exento'
+                                              : reconciled
+                                              ? 'WM Radicado'
+                                              : 'Pendiente WM'}
+                                          </span>
+                                        </td>
+                                        <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingTxId(tx.id)}
+                                            className="px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50 rounded-lg cursor-pointer"
+                                          >
+                                            Detalle
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* TAB 1: EXTRACCIÓN DATOS CLARA & LECTURA IA                       */}
           {/* ================================================================ */}
           {activeTab === 'bandeja' && (
             <div className="space-y-5">
@@ -1793,6 +3700,24 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                                       Sub {formatClaraMoney(tx.facturaSubtotal || 0, tx.facturaMoneda || tx.moneda)} · Imp{' '}
                                       {formatClaraMoney(tx.facturaImpuesto || 0, tx.facturaMoneda || tx.moneda)}
                                     </div>
+                                    {(tx.pdfAttachmentId || invoicePreviewUrls[tx.id]) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleOpenPdfPreview({
+                                            attachmentId: tx.pdfAttachmentId,
+                                            sessionUrl: invoicePreviewUrls[tx.id],
+                                            title: `${tx.comercio} · ${tx.facturaNumero}`,
+                                            fileName: tx.facturaArchivoNombre,
+                                            mimeType: tx.pdfMimeType,
+                                          })
+                                        }
+                                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                                      >
+                                        <Eye className="w-3 h-3" />
+                                        <span>Ver PDF soporte</span>
+                                      </button>
+                                    )}
                                   </div>
                                 ) : (
                                   <span className="text-slate-400">Sin factura escaneada</span>
@@ -1986,6 +3911,133 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                     )}
                     <span>Consultar WM (:8037) vía Agente</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Dedicated Standalone Work Manager Extracted Invoices + PDFs */}
+              <div className="bg-white rounded-xl border border-stone-200 overflow-hidden">
+                <div className="px-4 py-3.5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2 bg-stone-50/60">
+                  <div>
+                    <h3 className="text-sm font-bold text-zinc-900">
+                      Facturas y PDFs Extraídos de Work Manager ({scopedWmInvoices.length})
+                    </h3>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                      Paso 1 del flujo n8n: las facturas y sus PDFs llegan aquí primero y se concilian automáticamente cuando llega Clara.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={n8nLoadingQueue}
+                    onClick={() => void loadN8nQueue(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${n8nLoadingQueue ? 'animate-spin' : ''}`} />
+                    <span>Sincronizar Cola n8n ({n8nQueueBatches.length})</span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-stone-200 bg-stone-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                        <th className="py-2.5 px-3.5">Emisión / Sociedad</th>
+                        <th className="py-2.5 px-3.5">N° Factura / CUFE</th>
+                        <th className="py-2.5 px-3.5">Emisor / NIT</th>
+                        <th className="py-2.5 px-3.5 text-right">Subtotal / IVA / Total</th>
+                        <th className="py-2.5 px-3.5">PDF Extraído</th>
+                        <th className="py-2.5 px-3.5">Cruce Clara</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100 text-xs">
+                      {scopedWmInvoices.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-zinc-400">
+                            No hay facturas extraídas de Work Manager aún. Envíalas desde n8n o importa un Excel de Work Manager.
+                          </td>
+                        </tr>
+                      ) : (
+                        scopedWmInvoices.map((inv) => (
+                          <tr key={inv.id} className="hover:bg-stone-50/70">
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              <div className="font-mono text-zinc-700">{inv.fechaEmision}</div>
+                              <div className="text-[11px] text-zinc-500">{inv.sociedadReceptora}</div>
+                            </td>
+                            <td className="py-2.5 px-3.5 max-w-[200px]">
+                              <div className="font-mono font-bold text-violet-900">{inv.numeroFactura}</div>
+                              {inv.cufe && (
+                                <div className="text-[10px] font-mono text-zinc-400 truncate" title={inv.cufe}>
+                                  {inv.cufe}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3.5 max-w-[220px]">
+                              <div className="font-semibold text-zinc-900 truncate">{inv.razonSocialEmisor}</div>
+                              <div className="text-[11px] font-mono text-zinc-500">
+                                NIT {inv.nitEmisor || '-'} · {inv.estadoDian}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right whitespace-nowrap font-mono tabular-nums">
+                              <div className="font-bold text-zinc-900">
+                                {formatClaraMoney(inv.total, inv.moneda)}
+                              </div>
+                              <div className="text-[10px] text-zinc-500">
+                                Sub {formatClaraMoney(inv.subtotal, inv.moneda)} · IVA{' '}
+                                {formatClaraMoney(inv.impuesto, inv.moneda)}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                {inv.pdfAttachmentId ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleOpenPdfPreview({
+                                        attachmentId: inv.pdfAttachmentId,
+                                        title: `Factura WM ${inv.numeroFactura} · ${inv.razonSocialEmisor}`,
+                                        fileName: inv.pdfFileName,
+                                        mimeType: inv.pdfMimeType,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>Ver PDF</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-zinc-400">Sin PDF</span>
+                                )}
+                                {permissions.canOperate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setWmPdfAttachTargetId(inv.id);
+                                      wmPdfInputRef.current?.click();
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-zinc-700 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg cursor-pointer"
+                                    title={inv.pdfAttachmentId ? 'Reemplazar PDF' : 'Adjuntar PDF manualmente'}
+                                  >
+                                    <Paperclip className="w-3 h-3" />
+                                    <span>{inv.pdfAttachmentId ? 'Cambiar' : 'Adjuntar'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              {inv.vinculadaClaraTxId ? (
+                                <span className="font-semibold text-emerald-700">
+                                  Conciliada con Clara
+                                </span>
+                              ) : (
+                                <span className="font-medium text-amber-700">
+                                  En espera de Clara
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
@@ -3230,23 +5282,30 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <div>
                   <div className="font-bold text-slate-800">
-                    Soporte adjunto: {editingTx.facturaArchivoNombre || 'Ninguno en esta sesión'}
+                    Soporte adjunto: {editingTx.facturaArchivoNombre || 'Ninguno'}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {editingTx.facturaCuadreNota || 'Sube imagen o PDF para extraer con Gemini IA.'}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {invoicePreviewUrls[editingTx.id] && (
-                    <a
-                      href={invoicePreviewUrls[editingTx.id]}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-violet-700 bg-white border border-stone-200 rounded-lg"
+                  {(editingTx.pdfAttachmentId || invoicePreviewUrls[editingTx.id]) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleOpenPdfPreview({
+                          attachmentId: editingTx.pdfAttachmentId,
+                          sessionUrl: invoicePreviewUrls[editingTx.id],
+                          title: `${editingTx.comercio} · ${editingTx.facturaNumero || editingTx.fecha}`,
+                          fileName: editingTx.facturaArchivoNombre,
+                          mimeType: editingTx.pdfMimeType,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Ver Archivo</span>
-                    </a>
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Ver PDF / Archivo</span>
+                    </button>
                   )}
                   <button
                     type="button"
@@ -4080,6 +6139,174 @@ export const ClaraModuleWorkspace: React.FC<ClaraModuleWorkspaceProps> = ({
                   <Copy className="w-3.5 h-3.5" />
                 )}
                 <span>{n8nCopiedKey === 'context' ? 'Contexto Copiado' : 'Copiar Contexto Pendiente'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-App PDF / Soporte Preview Modal */}
+      {(previewPdfState || isLoadingPreview) && (
+        <div
+          className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewPdfState(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-stone-200 max-w-5xl w-full h-[88vh] shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
+                  Comprobante / PDF Extraído
+                </div>
+                <h3 className="text-sm font-bold text-zinc-900 truncate">
+                  {previewPdfState ? `${previewPdfState.title} (${previewPdfState.fileName})` : 'Cargando PDF...'}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {previewPdfState && (
+                  <a
+                    href={previewPdfState.blobUrl}
+                    download={previewPdfState.fileName}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Descargar</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewPdfState(null)}
+                  className="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-lg cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 bg-stone-100 flex items-center justify-center overflow-hidden">
+              {isLoadingPreview || !previewPdfState ? (
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-600">
+                  <Loader2 className="w-4 h-4 animate-spin text-violet-700" />
+                  <span>Cargando documento adjunto...</span>
+                </div>
+              ) : previewPdfState.mimeType.startsWith('image/') ? (
+                <img
+                  src={previewPdfState.dataUrl}
+                  alt={previewPdfState.fileName}
+                  className="max-w-full max-h-full object-contain p-4"
+                />
+              ) : (
+                <iframe
+                  title={previewPdfState.fileName}
+                  src={previewPdfState.blobUrl}
+                  className="w-full h-full border-0"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Explicit Confirmation Dialog before Overwriting an Existing File in Google Drive */}
+      {driveOverwriteConfirmState && (
+        <div
+          className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDriveOverwriteConfirmState(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-zinc-900">
+                  Archivo existente en Google Drive
+                </h3>
+                <p className="text-xs text-zinc-600 mt-1">
+                  Ya existe un archivo llamado{' '}
+                  <strong>{driveOverwriteConfirmState.fileName}</strong> en la carpeta{' '}
+                  <strong>{driveOverwriteConfirmState.folderName}</strong>. ¿Deseas sobrescribir ese archivo o subir una nueva versión con la hora actual?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-stone-100 text-xs">
+              <button
+                type="button"
+                onClick={() => setDriveOverwriteConfirmState(null)}
+                className="px-3 py-2 font-semibold text-zinc-700 bg-white hover:bg-stone-50 border border-stone-200 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const st = driveOverwriteConfirmState;
+                  setDriveOverwriteConfirmState(null);
+                  if (!st) return;
+                  const timeTag = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+                  const versionedName = st.fileName.replace(/\.xlsx$/i, `_${timeTag}.xlsx`);
+                  setIsUploadingToDrive(true);
+                  try {
+                    await executeDriveUpload({
+                      folderId: st.folderId,
+                      folderName: st.folderName,
+                      fileName: versionedName,
+                      artifactBytes: st.artifactBytes,
+                      rowsCount: st.rowsCount,
+                      targetTxs: st.targetTxs,
+                      includePdfs: st.includePdfs,
+                      log: st.log,
+                    });
+                  } catch (err: any) {
+                    setBannerFeedback({
+                      type: 'error',
+                      text: err?.message || 'Error al subir nueva versión a Google Drive.',
+                    });
+                  } finally {
+                    setIsUploadingToDrive(false);
+                  }
+                }}
+                className="px-3.5 py-2 font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl cursor-pointer"
+              >
+                Subir como versión nueva
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const st = driveOverwriteConfirmState;
+                  setDriveOverwriteConfirmState(null);
+                  if (!st) return;
+                  setIsUploadingToDrive(true);
+                  try {
+                    await executeDriveUpload({
+                      folderId: st.folderId,
+                      folderName: st.folderName,
+                      fileName: st.fileName,
+                      existingFileIdToOverwrite: st.existingFileId,
+                      artifactBytes: st.artifactBytes,
+                      rowsCount: st.rowsCount,
+                      targetTxs: st.targetTxs,
+                      includePdfs: st.includePdfs,
+                      log: st.log,
+                    });
+                  } catch (err: any) {
+                    setBannerFeedback({
+                      type: 'error',
+                      text: err?.message || 'Error al sobrescribir archivo en Google Drive.',
+                    });
+                  } finally {
+                    setIsUploadingToDrive(false);
+                  }
+                }}
+                className="px-3.5 py-2 font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl cursor-pointer"
+              >
+                Sobrescribir existente
               </button>
             </div>
           </div>

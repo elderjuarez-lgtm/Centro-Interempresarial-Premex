@@ -1,3 +1,4 @@
+import { auth } from './auth';
 import {
   ensureDataUrlWithinLimit,
   prepareFileForExtraction,
@@ -274,13 +275,22 @@ export interface StagedN8nIngestBatch {
   batchId: string;
   receivedAtIso: string;
   source: string;
+  stage?: 'workmanager' | 'clara' | 'mixed';
   counts: {
     transactions: number;
     workManagerInvoices: number;
     wmResults: number;
     vendors: number;
+    pdfs?: number;
   };
   payload: unknown;
+}
+
+async function getBearerAuthHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user) return {};
+  const idToken = await user.getIdToken().catch(() => '');
+  return idToken ? { Authorization: `Bearer ${idToken}` } : {};
 }
 
 export async function fetchN8nQueuedBatches(): Promise<{
@@ -289,7 +299,19 @@ export async function fetchN8nQueuedBatches(): Promise<{
   pendingCount: number;
   batches: StagedN8nIngestBatch[];
 }> {
-  const res = await fetch('/api/clara/n8n-ingest', { method: 'GET' });
+  const authHeaders = await getBearerAuthHeaders();
+  if (!authHeaders.Authorization) {
+    return {
+      ok: false,
+      secretConfigured: false,
+      pendingCount: 0,
+      batches: [],
+    };
+  }
+  const res = await fetch('/api/clara/n8n-ingest', {
+    method: 'GET',
+    headers: authHeaders,
+  });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(payload?.error || `Error consultando cola n8n (HTTP ${res.status}).`);
@@ -303,15 +325,57 @@ export async function fetchN8nQueuedBatches(): Promise<{
 }
 
 export async function ackN8nQueuedBatch(batchId?: string, clearAll = false): Promise<void> {
+  const authHeaders = await getBearerAuthHeaders();
+  if (!authHeaders.Authorization) {
+    throw new Error('Inicia sesión para confirmar lotes recibidos desde n8n.');
+  }
   const qs = clearAll
     ? '?all=1'
     : batchId
     ? `?batchId=${encodeURIComponent(batchId)}`
     : '';
-  const res = await fetch(`/api/clara/n8n-ingest${qs}`, { method: 'DELETE' });
+  const res = await fetch(`/api/clara/n8n-ingest${qs}`, {
+    method: 'DELETE',
+    headers: authHeaders,
+  });
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
     throw new Error(payload?.error || `Error confirmando lote n8n (HTTP ${res.status}).`);
   }
 }
+
+export async function dispatchClaraModelToRoute(params: {
+  targetUrl: string;
+  fileName: string;
+  xlsxBase64: string;
+  rows: unknown[];
+  summary?: Record<string, unknown>;
+  routeToken?: string;
+}): Promise<{
+  ok: boolean;
+  upstreamStatus?: number;
+  fileName: string;
+  rowsCount: number;
+  targetHost?: string;
+  message: string;
+}> {
+  const authHeaders = await getBearerAuthHeaders();
+  if (!authHeaders.Authorization) {
+    throw new Error('Inicia sesión con tu cuenta Premex para enviar el archivo modelo a una ruta.');
+  }
+  const res = await fetch('/api/clara/dispatch-route', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
+    body: JSON.stringify(params),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error || `Error enviando archivo modelo (HTTP ${res.status}).`);
+  }
+  return payload;
+}
+
 

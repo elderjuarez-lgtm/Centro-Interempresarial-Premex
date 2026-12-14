@@ -60,10 +60,13 @@ const firebaseConfig: FirebaseOptions = hasCustomEnvConfig
     }
   : defaultFirebaseConfig;
 
+const defaultFirestoreDbId = (
+  defaultFirebaseConfig as FirebaseOptions & { firestoreDatabaseId?: string }
+).firestoreDatabaseId;
 const envDatabaseId = sanitizeDatabaseId(import.meta.env.VITE_FIREBASE_DATABASE_ID);
 const activeDatabaseId = hasCustomEnvConfig
-  ? envDatabaseId || (isSameDefaultProject ? defaultFirebaseConfig.firestoreDatabaseId : '')
-  : sanitizeDatabaseId(defaultFirebaseConfig.firestoreDatabaseId);
+  ? envDatabaseId || (isSameDefaultProject ? defaultFirestoreDbId : '')
+  : sanitizeDatabaseId(defaultFirestoreDbId);
 
 export const activeFirebaseInfo = {
   projectId: String(firebaseConfig.projectId || ''),
@@ -232,6 +235,7 @@ export const formatFirestoreQuotaErrorMessage = (err?: unknown): string => {
 export const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/tasks',
 ];

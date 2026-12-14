@@ -519,6 +519,7 @@ service cloud.firestore {
           'liquidaciones',
           'emailGroups',
           'odooCatalogs',
+          'n8nFacturas',
           'consultoresCount',
           'liquidacionesCount',
           'createdAt',
@@ -540,6 +541,11 @@ service cloud.firestore {
         (!('odooCatalogs' in data) || (
           data.odooCatalogs is map &&
           data.odooCatalogs.size() <= 16
+        )) &&
+        (!('n8nFacturas' in data) || (
+          data.n8nFacturas is list &&
+          data.n8nFacturas.size() <= 200 &&
+          (data.n8nFacturas.size() == 0 || data.n8nFacturas[0] is map)
         )) &&
         data.consultoresCount is int && data.consultoresCount >= 0 && data.consultoresCount <= 200 &&
         data.liquidacionesCount is int && data.liquidacionesCount >= 0 && data.liquidacionesCount <= 500 &&
@@ -648,6 +654,55 @@ service cloud.firestore {
         data.transactionsCount is int && data.transactionsCount >= 0 && data.transactionsCount <= 2500 &&
         data.invoicesCount is int && data.invoicesCount >= 0 && data.invoicesCount <= 2500 &&
         data.vendorsCount is int && data.vendorsCount >= 0 && data.vendorsCount <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClaraReceipt(data) {
+      return data.keys().hasAll([
+          'id',
+          'parentReceiptId',
+          'chunkIndex',
+          'chunkCount',
+          'workspaceId',
+          'ownerId',
+          'fileName',
+          'mimeType',
+          'size',
+          'dataUrl',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'parentReceiptId',
+          'chunkIndex',
+          'chunkCount',
+          'workspaceId',
+          'ownerId',
+          'ownerName',
+          'fileName',
+          'mimeType',
+          'size',
+          'dataUrl',
+          'createdAtIso',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.id is string && isValidId(data.id) &&
+        data.parentReceiptId is string && isValidId(data.parentReceiptId) &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 20 &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+        data.chunkIndex < data.chunkCount &&
+        data.workspaceId is string && isValidId(data.workspaceId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+        data.size is int && data.size >= 0 && data.size <= 20000000 &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 800000 &&
+        data.createdAtIso is string && data.createdAtIso.size() >= 1 && data.createdAtIso.size() <= 60 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1006,6 +1061,7 @@ service cloud.firestore {
           'liquidaciones',
           'emailGroups',
           'odooCatalogs',
+          'n8nFacturas',
           'consultoresCount',
           'liquidacionesCount',
           'updatedAt'
@@ -1158,6 +1214,53 @@ service cloud.firestore {
       // Only verified admins or owners who can operate clara can delete
       allow delete: if isVerifiedUser() &&
         isValidId(claraId) &&
+        (isAdmin() || (existing().ownerId == request.auth.uid && canOperateModule('clara')));
+    }
+
+    match /clara_receipts/{receiptId} {
+      // Strictly readable by verified users authorized for Automatización Clara
+      allow get: if isVerifiedUser() &&
+        isValidId(receiptId) &&
+        canReadModule('clara');
+
+      // Clients fetch PDFs/receipts directly by attachmentId from the workspace; prevent collection listing
+      allow list: if false;
+
+      // Verified admins or active clara operators can upload extracted WM/Clara PDFs
+      allow create: if isVerifiedUser() &&
+        isValidId(receiptId) &&
+        isValidClaraReceipt(incoming()) &&
+        incoming().id == receiptId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canOperateModule('clara');
+
+      // Verified admins or active clara operators can replace/update PDFs
+      allow update: if isVerifiedUser() &&
+        isValidId(receiptId) &&
+        isValidClaraReceipt(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().parentReceiptId == existing().parentReceiptId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName',
+          'fileName',
+          'mimeType',
+          'size',
+          'chunkIndex',
+          'chunkCount',
+          'workspaceId',
+          'dataUrl',
+          'updatedAt'
+        ]) &&
+        (isAdmin() || canOperateModule('clara'));
+
+      // Only verified admins or the creator who can operate clara can delete receipt media
+      allow delete: if isVerifiedUser() &&
+        isValidId(receiptId) &&
         (isAdmin() || (existing().ownerId == request.auth.uid && canOperateModule('clara')));
     }
   }

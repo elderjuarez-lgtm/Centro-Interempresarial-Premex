@@ -31,6 +31,12 @@ export const INITIAL_CLARA_CONNECTOR_CONFIG: ClaraConnectorConfig = {
   claraUrl: 'https://colombia.clara.com/auth/login',
   workManagerUrl: 'https://pan.iluma.bio:8037/Account/Login',
   agentUrl: 'http://127.0.0.1:4780',
+  exportRouteUrl: '',
+  exportLocalFolderLabel: '',
+  driveFolderId: '',
+  driveFolderName: '',
+  driveAutoUploadEnabled: false,
+  driveIncludePdfs: false,
   executionMode: 'hibrido_web',
   sapSociedadDefault: 'CO10',
   sapFondoDefault: 'INTR',
@@ -749,6 +755,45 @@ export const reconcileClaraState = (params: {
         if (!tx.nitComercio && matchedInv.nitEmisor) {
           tx.nitComercio = matchedInv.nitEmisor;
         }
+        // Enrich missing invoice metadata and PDF attachment directly from Work Manager
+        if (!tx.facturaNumero && matchedInv.numeroFactura) {
+          tx.facturaNumero = matchedInv.numeroFactura;
+        }
+        if (!tx.facturaCufe && matchedInv.cufe) {
+          tx.facturaCufe = matchedInv.cufe;
+        }
+        if (!tx.facturaFecha && matchedInv.fechaEmision) {
+          tx.facturaFecha = matchedInv.fechaEmision;
+        }
+        if (!tx.facturaNit && matchedInv.nitEmisor) {
+          tx.facturaNit = matchedInv.nitEmisor;
+        }
+        if (!tx.facturaProveedor && matchedInv.razonSocialEmisor) {
+          tx.facturaProveedor = matchedInv.razonSocialEmisor;
+        }
+        if (!tx.facturaMoneda && matchedInv.moneda) {
+          tx.facturaMoneda = matchedInv.moneda;
+        }
+        if (tx.facturaSubtotal === undefined && matchedInv.subtotal > 0) {
+          tx.facturaSubtotal = matchedInv.subtotal;
+        }
+        if (tx.facturaImpuesto === undefined && matchedInv.impuesto >= 0 && matchedInv.total > 0) {
+          tx.facturaImpuesto = matchedInv.impuesto;
+        }
+        if ((tx.facturaTotal === undefined || tx.facturaTotal <= 0) && matchedInv.total > 0) {
+          tx.facturaTotal = matchedInv.total;
+        }
+        if (!tx.pdfAttachmentId && matchedInv.pdfAttachmentId) {
+          tx.pdfAttachmentId = matchedInv.pdfAttachmentId;
+          tx.pdfMimeType = matchedInv.pdfMimeType || 'application/pdf';
+          if (!tx.facturaArchivoNombre && matchedInv.pdfFileName) {
+            tx.facturaArchivoNombre = matchedInv.pdfFileName;
+          }
+        }
+        if (!tx.facturaArchivoNombre && matchedInv.pdfFileName) {
+          tx.facturaArchivoNombre = matchedInv.pdfFileName;
+        }
+
         const diff = Math.abs(Number(tx.valor) - Number(matchedInv.total));
         if (matchedInv.estadoDian === 'Con Reclamo') {
           tx.workManagerStatus = 'diferencia_valor';
@@ -787,10 +832,18 @@ export const reconcileClaraState = (params: {
     return tx;
   });
 
-  const syncedInvoices = nextInvoices.map((inv) => ({
-    ...inv,
-    vinculadaClaraTxId: invoiceLinks.get(inv.id),
-  }));
+  const txByIdMap = new Map(nextTransactions.map((t) => [t.id, t]));
+  const syncedInvoices = nextInvoices.map((inv) => {
+    const linkedTxId = invoiceLinks.get(inv.id);
+    const linkedTx = linkedTxId ? txByIdMap.get(linkedTxId) : undefined;
+    return {
+      ...inv,
+      vinculadaClaraTxId: linkedTxId,
+      pdfAttachmentId: inv.pdfAttachmentId || linkedTx?.pdfAttachmentId,
+      pdfFileName: inv.pdfFileName || linkedTx?.facturaArchivoNombre,
+      pdfMimeType: inv.pdfMimeType || linkedTx?.pdfMimeType,
+    };
+  });
 
   return {
     transactions: nextTransactions,
@@ -1344,14 +1397,22 @@ export const buildSapBotExcelRows = (params: {
   });
 };
 
-export const exportSapBotExcel = (params: {
+export const buildSapBotExcelArtifact = (params: {
   transactions: ClaraTransaction[];
   vendors: ClaraVendor[];
   rules: ClaraCostCenterRule[];
   connectorConfig?: ClaraConnectorConfig;
   userName: string;
-}): ClaraBatchExportLog => {
-  const { transactions, vendors, rules, connectorConfig, userName } = params;
+  fileNameOverride?: string;
+}): {
+  wb: XLSX.WorkBook;
+  fileName: string;
+  rows: SapBotExcelRow[];
+  xlsxBase64: string;
+  xlsxUint8Array: Uint8Array;
+  log: ClaraBatchExportLog;
+} => {
+  const { transactions, vendors, rules, connectorConfig, userName, fileNameOverride } = params;
   const wb = XLSX.utils.book_new();
   const dateTag = new Date().toISOString().slice(0, 10);
   const rows = buildSapBotExcelRows({ transactions, vendors, rules, connectorConfig });
@@ -1393,7 +1454,7 @@ export const exportSapBotExcel = (params: {
 
   ws['!cols'] = [
     { wch: 10 }, // Sociedad
-    { wch: 9 },  // Fondo
+    { wch: 9 }, // Fondo
     { wch: 20 }, // Operación contable
     { wch: 14 }, // Importe
     { wch: 10 }, // Indicador
@@ -1407,10 +1468,13 @@ export const exportSapBotExcel = (params: {
   ];
 
   XLSX.utils.book_append_sheet(wb, ws, 'Bot_SAP_Contabilizacion');
-  const fileName = `Archivo_Bot_SAP_Clara_${dateTag}.xlsx`;
-  XLSX.writeFile(wb, fileName);
+  const fileName = fileNameOverride || `Archivo_Bot_SAP_Clara_${dateTag}.xlsx`;
+  const xlsxBase64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) as string;
+  const arrayOut = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer | Uint8Array;
+  const xlsxUint8Array =
+    arrayOut instanceof Uint8Array ? arrayOut : new Uint8Array(arrayOut);
 
-  return {
+  const log: ClaraBatchExportLog = {
     id: `batch-sap-${Date.now()}`,
     createdAtIso: new Date().toISOString(),
     createdBy: userName,
@@ -1421,6 +1485,126 @@ export const exportSapBotExcel = (params: {
     moneda: transactions[0]?.moneda || 'COP',
     archivoNombre: fileName,
   };
+
+  return { wb, fileName, rows, xlsxBase64, xlsxUint8Array, log };
+};
+
+export const exportSapBotExcel = (params: {
+  transactions: ClaraTransaction[];
+  vendors: ClaraVendor[];
+  rules: ClaraCostCenterRule[];
+  connectorConfig?: ClaraConnectorConfig;
+  userName: string;
+}): ClaraBatchExportLog => {
+  const artifact = buildSapBotExcelArtifact(params);
+  XLSX.writeFile(artifact.wb, artifact.fileName);
+  return artifact.log;
+};
+
+export interface ClaraConsultantGroupSummary {
+  consultantKey: string;
+  consultorName: string;
+  items: ClaraTransaction[];
+  reconciledItems: ClaraTransaction[];
+  totalCount: number;
+  reconciledCount: number;
+  pendingWmCount: number;
+  differencesCount: number;
+  withPdfCount: number;
+  modelReadyCount: number;
+  totalsByCurrency: Record<string, number>;
+  reconciledTotalsByCurrency: Record<string, number>;
+  modelRows: SapBotExcelRow[];
+}
+
+export const isTransactionReconciled = (tx: ClaraTransaction): boolean => {
+  if (tx.origenGasto === 'exterior' || tx.workManagerStatus === 'exenta_exterior') {
+    return true;
+  }
+  return tx.wmRadicacionStatus === 'radicada' || tx.workManagerStatus === 'validada';
+};
+
+export const groupClaraExpensesByConsultant = (params: {
+  transactions: ClaraTransaction[];
+  vendors: ClaraVendor[];
+  rules: ClaraCostCenterRule[];
+  connectorConfig?: ClaraConnectorConfig;
+}): ClaraConsultantGroupSummary[] => {
+  const { transactions, vendors, rules, connectorConfig } = params;
+  const groups = new Map<string, { consultorName: string; items: ClaraTransaction[] }>();
+
+  transactions.forEach((tx) => {
+    const cleanName = String(tx.tarjetahabiente || '').trim() || 'Sin consultor asignado';
+    const key = normalizeTextKey(cleanName) || 'sin-consultor';
+    const existing = groups.get(key);
+    if (existing) {
+      existing.items.push(tx);
+    } else {
+      groups.set(key, { consultorName: cleanName, items: [tx] });
+    }
+  });
+
+  const list: ClaraConsultantGroupSummary[] = [];
+
+  groups.forEach((entry, key) => {
+    const sortedItems = [...entry.items].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const reconciledItems = sortedItems.filter(isTransactionReconciled);
+    const pendingWmCount = sortedItems.filter((t) => {
+      if (isTransactionReconciled(t)) return false;
+      return t.wmRadicacionStatus !== 'inconsistencia' && t.workManagerStatus !== 'diferencia_valor';
+    }).length;
+    const differencesCount = sortedItems.filter(
+      (t) =>
+        t.wmRadicacionStatus === 'inconsistencia' ||
+        t.workManagerStatus === 'diferencia_valor' ||
+        t.facturaCuadreEstado === 'diferencia_monto' ||
+        t.facturaCuadreEstado === 'error_aritmetico'
+    ).length;
+    const withPdfCount = sortedItems.filter((t) => Boolean(t.pdfAttachmentId || t.facturaArchivoNombre)).length;
+    const modelReadyCount = sortedItems.filter(
+      (t) => isTransactionReconciled(t) && evaluateTransactionReadiness(t, vendors).ready
+    ).length;
+
+    const totalsByCurrency: Record<string, number> = {};
+    const reconciledTotalsByCurrency: Record<string, number> = {};
+    sortedItems.forEach((t) => {
+      const cur = (t.moneda || 'COP').toUpperCase();
+      totalsByCurrency[cur] = (totalsByCurrency[cur] || 0) + (Number(t.valor) || 0);
+      if (isTransactionReconciled(t)) {
+        reconciledTotalsByCurrency[cur] =
+          (reconciledTotalsByCurrency[cur] || 0) + (Number(t.facturaTotal || t.valor) || 0);
+      }
+    });
+
+    const targetForModel = reconciledItems.length > 0 ? reconciledItems : sortedItems;
+    const modelRows = buildSapBotExcelRows({
+      transactions: targetForModel,
+      vendors,
+      rules,
+      connectorConfig,
+    });
+
+    list.push({
+      consultantKey: key,
+      consultorName: entry.consultorName,
+      items: sortedItems,
+      reconciledItems,
+      totalCount: sortedItems.length,
+      reconciledCount: reconciledItems.length,
+      pendingWmCount,
+      differencesCount,
+      withPdfCount,
+      modelReadyCount,
+      totalsByCurrency,
+      reconciledTotalsByCurrency,
+      modelRows,
+    });
+  });
+
+  return list.sort((a, b) => {
+    if (b.reconciledCount !== a.reconciledCount) return b.reconciledCount - a.reconciledCount;
+    return a.consultorName.localeCompare(b.consultorName);
+  });
 };
 
 export const exportAccountingBatchExcel = (params: {
@@ -2193,6 +2377,14 @@ export const downloadWmPendingForPythonJson = (transactions: ClaraTransaction[])
 // Agente n8n Exchange & Auto-Reconciliation Helpers (Webhook / JSON / Context)
 // ============================================================================
 
+export interface ExtractedN8nPdfAttachment {
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+}
+
 export interface ParsedClaraN8nPayload {
   schemaVersion: string;
   source: string;
@@ -2200,6 +2392,7 @@ export interface ParsedClaraN8nPayload {
   workManagerInvoices: ClaraWorkManagerInvoice[];
   wmResults: Array<PythonWmCheckResultItem & { claraTxId?: string }>;
   vendors: ClaraVendor[];
+  attachments: ExtractedN8nPdfAttachment[];
   warnings: string[];
 }
 
@@ -2210,6 +2403,7 @@ export interface N8nReconciliationMergeSummary {
   updatedWmInvoices: number;
   wmUpdatesApplied: number;
   addedVendors: number;
+  pdfsAttached: number;
   cuadreOkCount: number;
   readySapCount: number;
 }
@@ -2373,6 +2567,88 @@ function normalizeErpTarget(raw: unknown): ClaraErpTarget {
   return 'Por definir';
 }
 
+function extractPdfAttachmentFromEntry(
+  entry: Record<string, unknown>,
+  fallbackNamePrefix: string
+): ExtractedN8nPdfAttachment | null {
+  const rawCandidate =
+    entry.pdfDataUrl ??
+    entry.pdf_data_url ??
+    entry.archivoDataUrl ??
+    entry.archivo_data_url ??
+    entry.dataUrl ??
+    entry.data_url ??
+    entry.pdfBase64 ??
+    entry.pdf_base64 ??
+    entry.archivoBase64 ??
+    entry.archivo_base64 ??
+    entry.attachmentBase64 ??
+    entry.attachment_base64 ??
+    entry.fileBase64 ??
+    entry.file_base64 ??
+    entry.binaryBase64 ??
+    entry.pdf;
+
+  if (typeof rawCandidate !== 'string') return null;
+  const trimmed = rawCandidate.trim();
+  if (!trimmed || trimmed.length < 32) return null;
+
+  let mimeType = String(
+    entry.pdfMimeType ?? entry.pdf_mime_type ?? entry.mimeType ?? entry.mime_type ?? 'application/pdf'
+  )
+    .trim()
+    .toLowerCase();
+
+  let dataUrl = trimmed;
+  if (trimmed.startsWith('data:')) {
+    const match = trimmed.match(/^data:([^;]+);base64,(.+)$/i);
+    if (!match) return null;
+    mimeType = match[1].toLowerCase();
+    const base64Body = match[2].replace(/\s+/g, '');
+    if (!base64Body) return null;
+    dataUrl = `data:${mimeType};base64,${base64Body}`;
+  } else {
+    const cleanBase64 = trimmed.replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) return null;
+    if (!mimeType || (!mimeType.includes('pdf') && !mimeType.startsWith('image/'))) {
+      mimeType = 'application/pdf';
+    }
+    dataUrl = `data:${mimeType};base64,${cleanBase64}`;
+  }
+
+  const allowedMime =
+    mimeType === 'application/pdf' ||
+    mimeType === 'image/jpeg' ||
+    mimeType === 'image/jpg' ||
+    mimeType === 'image/png' ||
+    mimeType === 'image/webp';
+  if (!allowedMime) return null;
+
+  const base64Part = dataUrl.split(',')[1] || '';
+  const size = Math.max(0, Math.round((base64Part.length * 3) / 4));
+  const rawName = String(
+    entry.pdfFileName ??
+      entry.pdf_file_name ??
+      entry.archivoNombre ??
+      entry.archivo_nombre ??
+      entry.facturaArchivoNombre ??
+      entry.fileName ??
+      entry.filename ??
+      ''
+  ).trim();
+  const ext = mimeType === 'application/pdf' ? 'pdf' : mimeType.split('/')[1] || 'pdf';
+  const fileName = rawName || `${fallbackNamePrefix}.${ext}`;
+  const attachmentId = `clara-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`.slice(0, 120);
+
+  return {
+    attachmentId,
+    fileName: fileName.slice(0, 180),
+    mimeType,
+    size,
+    dataUrl,
+  };
+}
+
 export const parseClaraN8nPayload = (
   rawInput: unknown,
   options?: { defaultSociedad?: string; detectExteriorAuto?: boolean }
@@ -2434,6 +2710,7 @@ export const parseClaraN8nPayload = (
   const rawRows = Array.isArray(root.rows) ? root.rows : [];
 
   const transactions: ClaraTransaction[] = [];
+  const attachments: ExtractedN8nPdfAttachment[] = [];
 
   rawTxs.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return;
@@ -2604,6 +2881,14 @@ export const parseClaraN8nPayload = (
 
     const txIdHint = String(obj.txId ?? obj.tx_id ?? '').trim();
 
+    const pdfExtracted =
+      extractPdfAttachmentFromEntry(obj, facturaNumero || claraTxId || `clara_${index + 1}`) ||
+      extractPdfAttachmentFromEntry(
+        nestedFactura,
+        facturaNumero || claraTxId || `clara_${index + 1}`
+      );
+    if (pdfExtracted) attachments.push(pdfExtracted);
+
     transactions.push({
       id: txIdHint || `clara-n8n-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
       claraTxId,
@@ -2663,8 +2948,11 @@ export const parseClaraN8nPayload = (
       facturaPorcentajeImpuesto,
       facturaTotal,
       facturaArchivoNombre:
+        pdfExtracted?.fileName ||
         String(obj.facturaArchivoNombre ?? obj.archivoFactura ?? nestedFactura.archivo ?? '').trim() ||
         undefined,
+      pdfAttachmentId: pdfExtracted?.attachmentId,
+      pdfMimeType: pdfExtracted?.mimeType,
       erpDestino: erpParsed === 'Por definir' ? 'SAP' : erpParsed,
       indicadorImpuesto:
         String(obj.indicadorImpuesto ?? obj.indicador_impuesto ?? '').trim() ||
@@ -2695,7 +2983,11 @@ export const parseClaraN8nPayload = (
   const workManagerInvoices: ClaraWorkManagerInvoice[] = [];
   rawWmInvoices.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return;
-    const item = entry as Record<string, unknown>;
+    const rawItem = entry as Record<string, unknown>;
+    const item =
+      rawItem.json && typeof rawItem.json === 'object'
+        ? (rawItem.json as Record<string, unknown>)
+        : rawItem;
     const numeroFactura = String(
       item.numeroFactura ?? item.numero_factura ?? item.factura ?? item.documento ?? ''
     ).trim();
@@ -2707,6 +2999,12 @@ export const parseClaraN8nPayload = (
     const impuesto = parseSpreadsheetNumber(item.impuesto ?? item.iva ?? 0);
     const subtotalRaw = parseSpreadsheetNumber(item.subtotal ?? item.base ?? 0);
     const subtotal = subtotalRaw > 0 ? subtotalRaw : Math.max(0, total - impuesto);
+
+    const wmPdf = extractPdfAttachmentFromEntry(
+      item,
+      numeroFactura || `WM-N8N-${index + 1}`
+    );
+    if (wmPdf) attachments.push(wmPdf);
 
     workManagerInvoices.push({
       id: `wm-n8n-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 5)}`,
@@ -2723,6 +3021,11 @@ export const parseClaraN8nPayload = (
       total,
       estadoDian: normalizeEstadoDian(item.estadoDian ?? item.estado_dian ?? item.estado),
       origenCarga: 'api_wm',
+      pdfAttachmentId: wmPdf?.attachmentId,
+      pdfFileName:
+        wmPdf?.fileName ||
+        (String(item.pdfFileName ?? item.archivoNombre ?? '').trim() || undefined),
+      pdfMimeType: wmPdf?.mimeType,
     });
   });
 
@@ -2797,6 +3100,7 @@ export const parseClaraN8nPayload = (
     workManagerInvoices,
     wmResults,
     vendors,
+    attachments,
     warnings,
   };
 };
@@ -2868,6 +3172,8 @@ export const mergeN8nReconciliationPayload = (params: {
           inc.facturaPorcentajeImpuesto ?? existing.facturaPorcentajeImpuesto,
         facturaTotal: inc.facturaTotal ?? existing.facturaTotal,
         facturaArchivoNombre: inc.facturaArchivoNombre || existing.facturaArchivoNombre,
+        pdfAttachmentId: inc.pdfAttachmentId || existing.pdfAttachmentId,
+        pdfMimeType: inc.pdfMimeType || existing.pdfMimeType,
         wmRadicacionStatus:
           inc.wmRadicacionStatus && inc.wmRadicacionStatus !== 'pendiente'
             ? inc.wmRadicacionStatus
@@ -2962,6 +3268,9 @@ export const mergeN8nReconciliationPayload = (params: {
         estadoDian: incInv.estadoDian || ex.estadoDian,
         nitEmisor: incInv.nitEmisor || ex.nitEmisor,
         razonSocialEmisor: incInv.razonSocialEmisor || ex.razonSocialEmisor,
+        pdfAttachmentId: incInv.pdfAttachmentId || ex.pdfAttachmentId,
+        pdfFileName: incInv.pdfFileName || ex.pdfFileName,
+        pdfMimeType: incInv.pdfMimeType || ex.pdfMimeType,
       };
       updatedWmInvoices += 1;
     } else {
@@ -3024,6 +3333,7 @@ export const mergeN8nReconciliationPayload = (params: {
       updatedWmInvoices,
       wmUpdatesApplied,
       addedVendors,
+      pdfsAttached: parsed.attachments.length,
       cuadreOkCount,
       readySapCount,
     },

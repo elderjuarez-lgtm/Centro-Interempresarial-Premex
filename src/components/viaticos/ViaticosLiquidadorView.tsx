@@ -35,6 +35,7 @@ import {
   Users,
   Search,
   Layers,
+  Webhook,
 } from 'lucide-react';
 import {
   EffectivePermissions,
@@ -149,6 +150,9 @@ interface ViaticosLiquidadorViewProps {
   onBackToClosedArchive?: () => void;
   onReopenLiquidation?: (id: string) => void;
   zoomPercent?: number;
+  n8nPendingCount?: number;
+  n8nTotalCount?: number;
+  onOpenN8nFacturasModal?: () => void;
 }
 
 type InlineEditableField =
@@ -297,6 +301,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   onBackToClosedArchive,
   onReopenLiquidation,
   zoomPercent = 100,
+  n8nPendingCount = 0,
+  n8nTotalCount = 0,
+  onOpenN8nFacturasModal,
 }) => {
   const catalogs = useMemo(
     () => mergeOdooCatalogsWithDefaults(odooCatalogs),
@@ -1946,15 +1953,38 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               : 'Sin liquidaciones disponibles.'}
           </p>
         </div>
-        {permissions.canOperate && (
-          <button
-            type="button"
-            onClick={onCreateNewLiquidation}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Crear Nueva Liquidación</span>
-          </button>
+        {(permissions.canOperate || onOpenN8nFacturasModal) && (
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {permissions.canOperate && (
+              <button
+                type="button"
+                onClick={onCreateNewLiquidation}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Crear Nueva Liquidación</span>
+              </button>
+            )}
+            {onOpenN8nFacturasModal && (
+              <button
+                type="button"
+                onClick={onOpenN8nFacturasModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Webhook className="w-4 h-4 text-teal-700" />
+                <span>Facturas n8n</span>
+                {n8nPendingCount > 0 ? (
+                  <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-teal-700 text-white rounded-md tabular-nums">
+                    {n8nPendingCount}
+                  </span>
+                ) : n8nTotalCount > 0 ? (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-stone-200 text-zinc-700 rounded-md tabular-nums">
+                    {n8nTotalCount}
+                  </span>
+                ) : null}
+              </button>
+            )}
+          </div>
         )}
       </div>
     );
@@ -2833,6 +2863,26 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
               <span>Agregar Factura</span>
             </button>
 
+            {onOpenN8nFacturasModal && (
+              <button
+                type="button"
+                onClick={onOpenN8nFacturasModal}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] lg:min-h-0 px-3.5 py-2 text-sm lg:text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Webhook className="w-4 h-4 text-teal-700" />
+                <span>Facturas n8n</span>
+                {n8nPendingCount > 0 ? (
+                  <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-teal-700 text-white rounded-md tabular-nums">
+                    {n8nPendingCount}
+                  </span>
+                ) : n8nTotalCount > 0 ? (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-stone-200 text-zinc-700 rounded-md tabular-nums">
+                    {n8nTotalCount}
+                  </span>
+                ) : null}
+              </button>
+            )}
+
             {aiStatusBanner && (
               <div
                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium min-w-0 ${
@@ -2871,6 +2921,21 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
             </h3>
 
             <div className="flex items-center gap-2.5">
+              {onOpenN8nFacturasModal && (
+                <button
+                  type="button"
+                  onClick={onOpenN8nFacturasModal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Webhook className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Facturas n8n</span>
+                  {n8nPendingCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-extrabold bg-teal-700 text-white rounded-md tabular-nums">
+                      {n8nPendingCount}
+                    </span>
+                  )}
+                </button>
+              )}
               {uploadQueue.length > 0 && (
                 <span className="text-sm lg:text-xs font-semibold text-teal-700 tabular-nums">
                   {uploadQueue.length} en cola

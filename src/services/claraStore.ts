@@ -158,6 +158,12 @@ const sanitizeTransaction = (raw: ClaraTransaction, idx = 0): ClaraTransaction =
   facturaArchivoNombre: raw.facturaArchivoNombre
     ? String(raw.facturaArchivoNombre).slice(0, 160)
     : undefined,
+  pdfAttachmentId: raw.pdfAttachmentId
+    ? String(raw.pdfAttachmentId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128)
+    : undefined,
+  pdfMimeType: raw.pdfMimeType
+    ? String(raw.pdfMimeType).slice(0, 80)
+    : undefined,
   facturaCuadreEstado:
     raw.facturaCuadreEstado && VALID_CUADRE_STATUSES.has(raw.facturaCuadreEstado)
       ? raw.facturaCuadreEstado
@@ -234,6 +240,15 @@ const sanitizeInvoice = (
     raw.origenCarga === 'api_wm'
       ? raw.origenCarga
       : 'demo',
+  pdfAttachmentId: raw.pdfAttachmentId
+    ? String(raw.pdfAttachmentId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128)
+    : undefined,
+  pdfFileName: raw.pdfFileName
+    ? String(raw.pdfFileName).slice(0, 180)
+    : undefined,
+  pdfMimeType: raw.pdfMimeType
+    ? String(raw.pdfMimeType).slice(0, 80)
+    : undefined,
 });
 
 const sanitizeVendor = (raw: ClaraVendor, idx = 0): ClaraVendor => ({
@@ -314,6 +329,20 @@ const sanitizeConnectorConfig = (
     raw?.workManagerUrl || 'https://pan.iluma.bio:8037/Account/Login'
   ).slice(0, 200),
   agentUrl: String(raw?.agentUrl || 'http://127.0.0.1:4780').slice(0, 160),
+  exportRouteUrl:
+    typeof raw?.exportRouteUrl === 'string' &&
+    /^https?:\/\//i.test(raw.exportRouteUrl.trim())
+      ? raw.exportRouteUrl.trim().slice(0, 240)
+      : '',
+  exportLocalFolderLabel: raw?.exportLocalFolderLabel
+    ? String(raw.exportLocalFolderLabel).slice(0, 120)
+    : '',
+  driveFolderId: raw?.driveFolderId
+    ? String(raw.driveFolderId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120)
+    : '',
+  driveFolderName: raw?.driveFolderName ? String(raw.driveFolderName).slice(0, 160) : '',
+  driveAutoUploadEnabled: Boolean(raw?.driveAutoUploadEnabled),
+  driveIncludePdfs: Boolean(raw?.driveIncludePdfs),
   executionMode:
     raw?.executionMode === 'agente_local' || raw?.executionMode === 'sap_bot'
       ? raw.executionMode

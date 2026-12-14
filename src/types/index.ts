@@ -821,12 +821,41 @@ export interface ViaticoOdooConfig {
   cuentasPorCategoria: Record<ViaticoCategory, ViaticoOdooCategoryAccount>;
 }
 
+export interface N8nReceivedFactura {
+  id: string;
+  receivedAtIso: string;
+  source: string;
+  estado: 'pendiente' | 'importada';
+  fechaDoc: string;
+  serieDoc: string;
+  noDoc: string;
+  nit: string;
+  proveedor: string;
+  moneda: ViaticoCurrency;
+  valorFactura: number;
+  subtotal?: number;
+  aplicaImpuestos: boolean;
+  porcentajeImpuesto: number;
+  montoImpuesto: number;
+  categoria: ViaticoCategory;
+  descripcionGasto: string;
+  sociedad?: string;
+  centroCosto?: string;
+  cufe?: string;
+  consultorEmail?: string;
+  archivoNombre?: string;
+  importedLiquidationId?: string;
+  importedAtIso?: string;
+  extraFields?: Record<string, string>;
+}
+
 export interface ViaticosWorkspaceData {
   docId: string;
   consultores: ViaticoConsultor[];
   liquidaciones: ViaticoLiquidation[];
   emailGroups?: ViaticoEmailGroup[];
   odooCatalogs?: ViaticoOdooCatalogs;
+  n8nFacturas?: N8nReceivedFactura[];
   activeLiquidationId: string;
   lastSavedAtIso: string | null;
   hasUnsavedChanges: boolean;
@@ -943,6 +972,7 @@ export interface ActivitiesWorkspaceData {
 // ============================================================================
 
 export type ClaraTab =
+  | 'conciliacion'
   | 'bandeja'
   | 'workmanager'
   | 'terceros'
@@ -1017,7 +1047,7 @@ export interface ClaraTransaction {
   wmRadicacionNumero?: string;
   wmRadicacionFecha?: string;
   wmMensajeValidacion?: string;
-  // Lectura inteligente de factura adjunta (IA Gemini)
+  // Lectura inteligente de factura adjunta (IA Gemini) o PDF extraído por n8n
   facturaNumero?: string;
   facturaSerie?: string;
   facturaCufe?: string;
@@ -1031,6 +1061,8 @@ export interface ClaraTransaction {
   facturaTotal?: number;
   facturaConfianzaIa?: 'alta' | 'media' | 'baja';
   facturaArchivoNombre?: string;
+  pdfAttachmentId?: string;
+  pdfMimeType?: string;
   facturaCuadreEstado?: ClaraInvoiceCuadreStatus;
   facturaCuadreNota?: string;
   // Terceros, contabilidad y despacho a Bot SAP
@@ -1071,6 +1103,9 @@ export interface ClaraWorkManagerInvoice {
   estadoDian: 'Recibida' | 'Aprobada' | 'Con Reclamo' | 'Pendiente';
   vinculadaClaraTxId?: string;
   origenCarga: 'demo' | 'archivo_wm' | 'manual' | 'api_wm';
+  pdfAttachmentId?: string;
+  pdfFileName?: string;
+  pdfMimeType?: string;
 }
 
 export interface ClaraVendor {
@@ -1121,6 +1156,12 @@ export interface ClaraConnectorConfig {
   claraUrl?: string;
   workManagerUrl?: string;
   agentUrl?: string;
+  exportRouteUrl?: string;
+  exportLocalFolderLabel?: string;
+  driveFolderId?: string;
+  driveFolderName?: string;
+  driveAutoUploadEnabled?: boolean;
+  driveIncludePdfs?: boolean;
   executionMode?: ClaraAutomationExecutionMode;
   sapSociedadDefault?: string;
   sapFondoDefault?: string;

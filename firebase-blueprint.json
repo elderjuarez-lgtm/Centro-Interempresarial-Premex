@@ -549,6 +549,10 @@
           "type": "object",
           "description": "Master Odoo reference catalogs for Accounting (expense codes, document types, employees linked to permissions/emails, cost centers + analytic IDs, tax indicators, and expense distributions linked to accounts/taxes) with operating user timestamps"
         },
+        "n8nFacturas": {
+          "type": "array",
+          "description": "Bounded inbox (max 200) of invoices pushed via webhook from n8n (POST /api/facturas) ready to be imported into Viáticos liquidations"
+        },
         "consultoresCount": {
           "type": "integer",
           "description": "Total number of registered consultants"
@@ -917,6 +921,107 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ClaraReceipt": {
+      "title": "ClaraReceipt",
+      "description": "Cloud-synced PDF or image invoice extracted from Work Manager or Clara belonging to Automatización Clara so authorized users across devices can view and reconcile documents.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document ID matching pdfAttachmentId (or pdfAttachmentId__cN for chunk N)",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentReceiptId": {
+          "type": "string",
+          "description": "Root pdfAttachmentId linking single docs and multi-chunk PDF segments",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based segment index (0 for single-document receipts or first PDF segment)"
+        },
+        "chunkCount": {
+          "type": "integer",
+          "description": "Total number of segments (1 for standard images/small PDFs; >1 for chunked PDFs)"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent Clara workspace document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who synced or uploaded the PDF/invoice",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Display name of the uploader",
+          "maxLength": 120
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original filename of the extracted PDF or image",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the stored media (e.g. application/pdf, image/jpeg)",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "size": {
+          "type": "integer",
+          "description": "Byte size of the original file"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Base64 data URL (or bounded chunk slice <= 800,000 chars) of the PDF/invoice",
+          "minLength": 1,
+          "maxLength": 800000
+        },
+        "createdAtIso": {
+          "type": "string",
+          "description": "ISO timestamp when the PDF/invoice was stored",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial cloud upload"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "parentReceiptId",
+        "chunkIndex",
+        "chunkCount",
+        "workspaceId",
+        "ownerId",
+        "fileName",
+        "mimeType",
+        "size",
+        "dataUrl",
+        "createdAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -985,6 +1090,12 @@
         "$ref": "#/entities/ClaraWorkspace"
       },
       "description": "Stores Gestión TC Clara workspaces linking Clara card expenses, WorkManager invoices, terceros onboarding, and SAP/Odoo exports; restricted to verified users authorized for clara."
+    },
+    "/clara_receipts/{receiptId}": {
+      "schema": {
+        "$ref": "#/entities/ClaraReceipt"
+      },
+      "description": "Stores PDF and scanned invoice files extracted from Work Manager or Clara so authorized users can view and verify supports from any device."
     }
   }
 }

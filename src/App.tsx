@@ -37,6 +37,7 @@ import {
   ViaticoEmailGroup,
   ViaticoLiquidation,
   ViaticosWorkspaceData,
+  N8nReceivedFactura,
   ActivitiesWorkspaceData,
   ActivitySociety,
   ActivityResponsible,
@@ -233,6 +234,7 @@ const VIATICOS_STORAGE_KEYS = {
   CONSULTORES: 'premex_viaticos_consultores_v1',
   LIQUIDACIONES: 'premex_viaticos_liquidaciones_v1',
   EMAIL_GROUPS: 'premex_viaticos_email_groups_v1',
+  N8N_FACTURAS: 'premex_viaticos_n8n_facturas_v1',
   ACTIVE_ID: 'premex_viaticos_active_id_v1',
   DOC_ID: 'premex_viaticos_doc_id_v1',
 };
@@ -572,6 +574,10 @@ function loadInitialViaticosWorkspace(): ViaticosWorkspaceData {
   })();
 
   const odooCatalogs = loadLocalOdooCatalogs();
+  const n8nFacturas = readJsonStorage<N8nReceivedFactura[]>(
+    VIATICOS_STORAGE_KEYS.N8N_FACTURAS,
+    []
+  );
   return {
     docId: savedDocId,
     consultores: consultores.length > 0 ? consultores : INITIAL_VIATICO_CONSULTORES,
@@ -581,6 +587,7 @@ function loadInitialViaticosWorkspace(): ViaticosWorkspaceData {
         ? emailGroups
         : INITIAL_VIATICO_EMAIL_GROUPS,
     odooCatalogs,
+    n8nFacturas: Array.isArray(n8nFacturas) ? n8nFacturas : [],
     activeLiquidationId: savedActiveId,
     lastSavedAtIso: null,
     hasUnsavedChanges: false,
@@ -1533,6 +1540,10 @@ export default function App() {
         VIATICOS_STORAGE_KEYS.EMAIL_GROUPS,
         JSON.stringify(viaticosWorkspace.emailGroups || INITIAL_VIATICO_EMAIL_GROUPS)
       );
+      localStorage.setItem(
+        VIATICOS_STORAGE_KEYS.N8N_FACTURAS,
+        JSON.stringify(viaticosWorkspace.n8nFacturas || [])
+      );
       if (viaticosWorkspace.odooCatalogs) {
         saveLocalOdooCatalogs(
           mergeOdooCatalogsWithDefaults(viaticosWorkspace.odooCatalogs)
@@ -1573,6 +1584,9 @@ export default function App() {
           odooCatalogs: savedDoc.odooCatalogs
             ? mergeOdooCatalogsWithDefaults(savedDoc.odooCatalogs)
             : prev.odooCatalogs || loadLocalOdooCatalogs(),
+          n8nFacturas: Array.isArray(savedDoc.n8nFacturas)
+            ? savedDoc.n8nFacturas
+            : prev.n8nFacturas || [],
           activeLiquidationId:
             savedDoc.activeLiquidationId &&
             savedDoc.liquidaciones.some((l) => l.id === savedDoc.activeLiquidationId)
@@ -1971,6 +1985,7 @@ export default function App() {
         liquidaciones: source.liquidaciones,
         emailGroups: source.emailGroups || INITIAL_VIATICO_EMAIL_GROUPS,
         odooCatalogs: source.odooCatalogs,
+        n8nFacturas: source.n8nFacturas || [],
       });
       setViaticosWorkspace((prev) => {
         const hasNewerMutations = viaticosMutationSeqRef.current !== seqAtStart;

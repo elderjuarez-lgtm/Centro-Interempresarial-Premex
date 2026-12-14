@@ -3,22 +3,46 @@ import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'http';
 import os from 'node:os';
 import path from 'node:path';
+import { getHeaderValue, verifyCallerFirebaseAuth } from '../_lib/firebaseAuth.ts';
 
 export interface StagedClaraN8nBatch {
   batchId: string;
   receivedAtIso: string;
   source: string;
+  stage: 'workmanager' | 'clara' | 'mixed';
   counts: {
     transactions: number;
     workManagerInvoices: number;
     wmResults: number;
     vendors: number;
+    pdfs: number;
   };
   payload: unknown;
 }
 
 const QUEUE_FILE_PATH = path.join(os.tmpdir(), 'premex-clara-n8n-queue.json');
 const MAX_QUEUED_BATCHES = 25;
+const MAX_NORMAL_STRING_CHARS = 16_000;
+const MAX_PDF_BASE64_CHARS = 13_500_000; // ~10 MB binary
+const PDF_FIELD_KEYS = new Set([
+  'pdfbase64',
+  'pdf_base64',
+  'archivobase64',
+  'archivo_base64',
+  'pdfdataurl',
+  'pdf_data_url',
+  'archivodataurl',
+  'archivo_data_url',
+  'attachmentbase64',
+  'attachment_base64',
+  'filebase64',
+  'file_base64',
+  'dataurl',
+  'data_url',
+  'pdf',
+  'binarybase64',
+]);
+
 let memoryQueue: StagedClaraN8nBatch[] | null = null;
 
 function constantTimeSecretMatch(provided: string, expected: string): boolean {
@@ -28,28 +52,48 @@ function constantTimeSecretMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function sanitizeJsonValue(value: unknown, depth = 0): unknown {
+function sanitizeJsonValue(value: unknown, depth = 0, parentKey = ''): unknown {
   if (depth > 10) return null;
   if (value === null || value === undefined) return value;
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+  if (typeof value === 'string') {
+    const keyLower = parentKey.toLowerCase();
+    const limit = PDF_FIELD_KEYS.has(keyLower) ? MAX_PDF_BASE64_CHARS : MAX_NORMAL_STRING_CHARS;
+    return value.length > limit ? value.slice(0, limit) : value;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (typeof value === 'boolean') {
     return value;
   }
   if (Array.isArray(value)) {
-    return value.slice(0, 2500).map((item) => sanitizeJsonValue(item, depth + 1));
+    return value.slice(0, 2500).map((item) => sanitizeJsonValue(item, depth + 1, parentKey));
   }
   if (typeof value === 'object') {
     const clean: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-      clean[k] = sanitizeJsonValue(v, depth + 1);
+      clean[k] = sanitizeJsonValue(v, depth + 1, k);
     }
     return clean;
   }
   return undefined;
 }
 
+function hasPdfAttachmentField(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+  const obj = entry as Record<string, unknown>;
+  for (const [k, v] of Object.entries(obj)) {
+    if (PDF_FIELD_KEYS.has(k.toLowerCase()) && typeof v === 'string' && v.trim().length > 32) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function summarizeRawN8nPayload(raw: unknown): {
   source: string;
+  stage: 'workmanager' | 'clara' | 'mixed';
   counts: StagedClaraN8nBatch['counts'];
   totalItems: number;
 } {
@@ -86,16 +130,35 @@ function summarizeRawN8nPayload(raw: unknown): {
       } else if (obj.output && typeof obj.output === 'object') {
         root = obj.output;
         continue;
-      } else if (obj.payload && typeof obj.payload === 'object' && !('transactions' in obj)) {
+      } else if (
+        obj.payload &&
+        typeof obj.payload === 'object' &&
+        !('transactions' in obj) &&
+        !('workManagerInvoices' in obj) &&
+        !('facturasWm' in obj)
+      ) {
         root = obj.payload;
         continue;
-      } else if (obj.data && typeof obj.data === 'object' && !('transactions' in obj)) {
+      } else if (
+        obj.data &&
+        typeof obj.data === 'object' &&
+        !('transactions' in obj) &&
+        !('workManagerInvoices' in obj) &&
+        !('facturasWm' in obj)
+      ) {
         root = obj.data;
         continue;
       }
     }
     break;
   }
+
+  let txCount = 0;
+  let wmInvCount = 0;
+  let wmResCount = 0;
+  let vendorCount = 0;
+  let pdfCount = 0;
+  let source = 'n8n-agent';
 
   if (Array.isArray(root)) {
     const unwrapped = root.map((el) =>
@@ -109,89 +172,116 @@ function summarizeRawN8nPayload(raw: unknown): {
         typeof el === 'object' &&
         ('transactions' in (el as Record<string, unknown>) ||
           'workManagerInvoices' in (el as Record<string, unknown>) ||
+          'wmInvoices' in (el as Record<string, unknown>) ||
+          'facturasWm' in (el as Record<string, unknown>) ||
           'wmResults' in (el as Record<string, unknown>))
     );
     if (hasContainer) {
-      let txCount = 0;
-      let wmInvCount = 0;
-      let wmResCount = 0;
-      let vendorCount = 0;
       unwrapped.forEach((el) => {
         if (!el || typeof el !== 'object') return;
         const c = el as Record<string, unknown>;
-        if (Array.isArray(c.transactions)) txCount += c.transactions.length;
-        if (Array.isArray(c.items)) txCount += c.items.length;
-        if (Array.isArray(c.workManagerInvoices)) wmInvCount += c.workManagerInvoices.length;
-        if (Array.isArray(c.wmInvoices)) wmInvCount += c.wmInvoices.length;
-        if (Array.isArray(c.wmResults)) wmResCount += c.wmResults.length;
-        if (Array.isArray(c.results)) wmResCount += c.results.length;
-        if (Array.isArray(c.vendors)) vendorCount += c.vendors.length;
+        if (typeof c.source === 'string' && c.source.trim()) source = c.source.trim();
+        const txs = Array.isArray(c.transactions)
+          ? c.transactions
+          : Array.isArray(c.items)
+          ? c.items
+          : [];
+        const wms = Array.isArray(c.workManagerInvoices)
+          ? c.workManagerInvoices
+          : Array.isArray(c.wmInvoices)
+          ? c.wmInvoices
+          : Array.isArray(c.facturasWm)
+          ? c.facturasWm
+          : [];
+        const res = Array.isArray(c.wmResults)
+          ? c.wmResults
+          : Array.isArray(c.results)
+          ? c.results
+          : [];
+        const vnds = Array.isArray(c.vendors) ? c.vendors : [];
+        txCount += txs.length;
+        wmInvCount += wms.length;
+        wmResCount += res.length;
+        vendorCount += vnds.length;
+        txs.forEach((item) => {
+          if (hasPdfAttachmentField(item)) pdfCount += 1;
+        });
+        wms.forEach((item) => {
+          if (hasPdfAttachmentField(item)) pdfCount += 1;
+        });
       });
-      return {
-        source: 'n8n-agent',
-        counts: {
-          transactions: txCount,
-          workManagerInvoices: wmInvCount,
-          wmResults: wmResCount,
-          vendors: vendorCount,
-        },
-        totalItems: txCount + wmInvCount + wmResCount + vendorCount,
-      };
+    } else {
+      txCount = unwrapped.length;
+      unwrapped.forEach((item) => {
+        if (hasPdfAttachmentField(item)) pdfCount += 1;
+      });
     }
+  } else {
+    const obj = root && typeof root === 'object' ? (root as Record<string, unknown>) : {};
+    if (typeof obj.source === 'string' && obj.source.trim()) {
+      source = obj.source.trim();
+    }
+    const txArr = Array.isArray(obj.transactions)
+      ? obj.transactions
+      : Array.isArray(obj.gastos)
+      ? obj.gastos
+      : Array.isArray(obj.movimientos)
+      ? obj.movimientos
+      : Array.isArray(obj.items)
+      ? obj.items
+      : Array.isArray(obj.rows)
+      ? obj.rows
+      : [];
+    const wmInvArr = Array.isArray(obj.workManagerInvoices)
+      ? obj.workManagerInvoices
+      : Array.isArray(obj.wmInvoices)
+      ? obj.wmInvoices
+      : Array.isArray(obj.facturasWm)
+      ? obj.facturasWm
+      : Array.isArray(obj.facturas_wm)
+      ? obj.facturas_wm
+      : [];
+    const wmResArr = Array.isArray(obj.wmResults)
+      ? obj.wmResults
+      : Array.isArray(obj.results)
+      ? obj.results
+      : Array.isArray(obj.validacionesWm)
+      ? obj.validacionesWm
+      : [];
+    const vendorsArr = Array.isArray(obj.vendors)
+      ? obj.vendors
+      : Array.isArray(obj.terceros)
+      ? obj.terceros
+      : [];
 
-    return {
-      source: 'n8n-agent',
-      counts: {
-        transactions: unwrapped.length,
-        workManagerInvoices: 0,
-        wmResults: 0,
-        vendors: 0,
-      },
-      totalItems: unwrapped.length,
-    };
+    txCount = txArr.length;
+    wmInvCount = wmInvArr.length;
+    wmResCount = wmResArr.length;
+    vendorCount = vendorsArr.length;
+    txArr.forEach((item) => {
+      if (hasPdfAttachmentField(item)) pdfCount += 1;
+    });
+    wmInvArr.forEach((item) => {
+      if (hasPdfAttachmentField(item)) pdfCount += 1;
+    });
   }
 
-  const obj = root && typeof root === 'object' ? (root as Record<string, unknown>) : {};
-  const txArr = Array.isArray(obj.transactions)
-    ? obj.transactions
-    : Array.isArray(obj.gastos)
-    ? obj.gastos
-    : Array.isArray(obj.movimientos)
-    ? obj.movimientos
-    : Array.isArray(obj.items)
-    ? obj.items
-    : Array.isArray(obj.rows)
-    ? obj.rows
-    : [];
-  const wmInvArr = Array.isArray(obj.workManagerInvoices)
-    ? obj.workManagerInvoices
-    : Array.isArray(obj.wmInvoices)
-    ? obj.wmInvoices
-    : Array.isArray(obj.facturasWm)
-    ? obj.facturasWm
-    : [];
-  const wmResArr = Array.isArray(obj.wmResults)
-    ? obj.wmResults
-    : Array.isArray(obj.results)
-    ? obj.results
-    : Array.isArray(obj.validacionesWm)
-    ? obj.validacionesWm
-    : [];
-  const vendorsArr = Array.isArray(obj.vendors)
-    ? obj.vendors
-    : Array.isArray(obj.terceros)
-    ? obj.terceros
-    : [];
+  const hasWm = wmInvCount > 0 || wmResCount > 0;
+  const hasClara = txCount > 0;
+  const stage: 'workmanager' | 'clara' | 'mixed' =
+    hasWm && !hasClara ? 'workmanager' : hasClara && !hasWm ? 'clara' : 'mixed';
 
   return {
-    source: typeof obj.source === 'string' && obj.source.trim() ? obj.source.trim() : 'n8n-agent',
+    source,
+    stage,
     counts: {
-      transactions: txArr.length,
-      workManagerInvoices: wmInvArr.length,
-      wmResults: wmResArr.length,
-      vendors: vendorsArr.length,
+      transactions: txCount,
+      workManagerInvoices: wmInvCount,
+      wmResults: wmResCount,
+      vendors: vendorCount,
+      pdfs: pdfCount,
     },
-    totalItems: txArr.length + wmInvArr.length + wmResArr.length + vendorsArr.length,
+    totalItems: txCount + wmInvCount + wmResCount + vendorCount,
   };
 }
 
@@ -213,7 +303,7 @@ async function writeQueue(next: StagedClaraN8nBatch[]): Promise<void> {
   try {
     await fs.writeFile(QUEUE_FILE_PATH, JSON.stringify(bounded), 'utf8');
   } catch {
-    // Non-fatal in read-only serverless fs; memoryQueue still preserves staged data for warm instance
+    // Non-fatal in read-only serverless fs
   }
 }
 
@@ -229,14 +319,15 @@ export function verifyN8nWebhookAuth(headers: Record<string, string | string[] |
 } {
   const expected = String(process.env.CLARA_N8N_WEBHOOK_SECRET || '').trim();
   if (!expected) {
-    return { authorized: true, secretConfigured: false };
+    return { authorized: false, secretConfigured: false };
   }
 
-  const authHeader = String(headers['authorization'] || headers['Authorization'] || '').trim();
+  const authHeader = getHeaderValue(headers, 'authorization');
   const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
     ? authHeader.slice(7).trim()
     : '';
-  const customSecret = String(headers['x-n8n-secret'] || headers['X-N8N-Secret'] || '').trim();
+  const customSecret =
+    getHeaderValue(headers, 'x-n8n-secret') || getHeaderValue(headers, 'x-api-key');
   const candidate = bearerToken || customSecret;
 
   return {
@@ -245,10 +336,20 @@ export function verifyN8nWebhookAuth(headers: Record<string, string | string[] |
   };
 }
 
-export async function processN8nIngestGet(): Promise<{
+export async function processN8nIngestGet(params: {
+  headers: Record<string, string | string[] | undefined>;
+}): Promise<{
   status: number;
   body: Record<string, unknown>;
 }> {
+  const caller = await verifyCallerFirebaseAuth(params.headers);
+  if (!caller.authorized) {
+    return {
+      status: 401,
+      body: { ok: false, error: caller.error || 'No autorizado.' },
+    };
+  }
+
   const queue = await readQueue();
   const { configured } = getWebhookSecretStatus();
   return {
@@ -269,12 +370,23 @@ export async function processN8nIngestPost(params: {
   dryRun?: boolean;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const authCheck = verifyN8nWebhookAuth(params.headers);
+  if (!authCheck.secretConfigured) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        error:
+          'El secreto CLARA_N8N_WEBHOOK_SECRET no está configurado en las variables de entorno del servidor.',
+      },
+    };
+  }
   if (!authCheck.authorized) {
     return {
       status: 401,
       body: {
         ok: false,
-        error: 'No autorizado. Verifica el token Authorization: Bearer <CLARA_N8N_WEBHOOK_SECRET> o cabecera X-N8N-Secret.',
+        error:
+          'No autorizado. Verifica el token Authorization: Bearer <CLARA_N8N_WEBHOOK_SECRET> o cabecera X-N8N-Secret.',
       },
     };
   }
@@ -302,8 +414,9 @@ export async function processN8nIngestPost(params: {
         dryRun: true,
         schemaVersion: 'premex-clara-n8n-v1',
         secretConfigured: authCheck.secretConfigured,
+        stage: summary.stage,
         counts: summary.counts,
-        message: 'Payload válido y compatible con Clara WM.',
+        message: 'Payload válido y compatible con Automatización Clara.',
       },
     };
   }
@@ -312,6 +425,7 @@ export async function processN8nIngestPost(params: {
     batchId: `n8n-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     receivedAtIso: new Date().toISOString(),
     source: summary.source,
+    stage: summary.stage,
     counts: summary.counts,
     payload: sanitized,
   };
@@ -327,16 +441,26 @@ export async function processN8nIngestPost(params: {
       receivedAtIso: batch.receivedAtIso,
       schemaVersion: 'premex-clara-n8n-v1',
       secretConfigured: authCheck.secretConfigured,
+      stage: batch.stage,
       counts: batch.counts,
-      message: `Lote ${batch.batchId} recibido y encolado para conciliación en Clara WM (${summary.counts.transactions} gastos, ${summary.counts.workManagerInvoices} facturas WM, ${summary.counts.wmResults} validaciones WM).`,
+      message: `Lote ${batch.batchId} (${batch.stage}) recibido y encolado (${summary.counts.transactions} Clara, ${summary.counts.workManagerInvoices} WM, ${summary.counts.pdfs} PDFs).`,
     },
   };
 }
 
 export async function processN8nIngestDelete(params: {
+  headers: Record<string, string | string[] | undefined>;
   batchId?: string;
   clearAll?: boolean;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
+  const caller = await verifyCallerFirebaseAuth(params.headers);
+  if (!caller.authorized) {
+    return {
+      status: 401,
+      body: { ok: false, error: caller.error || 'No autorizado.' },
+    };
+  }
+
   const queue = await readQueue();
   if (params.clearAll) {
     await writeQueue([]);
@@ -411,10 +535,11 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
   }
 
   const urlObj = new URL(req.url || '/api/clara/n8n-ingest', 'http://localhost');
+  const headers = req.headers as Record<string, string | string[] | undefined>;
 
   try {
     if (req.method === 'GET') {
-      const result = await processN8nIngestGet();
+      const result = await processN8nIngestGet({ headers });
       sendJson(res, result.status, result.body);
       return;
     }
@@ -424,7 +549,7 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
       const dryRun = urlObj.searchParams.get('mode') === 'validate';
       const result = await processN8nIngestPost({
         body,
-        headers: req.headers as Record<string, string | string[] | undefined>,
+        headers,
         dryRun,
       });
       sendJson(res, result.status, result.body);
@@ -434,7 +559,7 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
     if (req.method === 'DELETE') {
       const batchId = urlObj.searchParams.get('batchId') || undefined;
       const clearAll = urlObj.searchParams.get('all') === '1';
-      const result = await processN8nIngestDelete({ batchId, clearAll });
+      const result = await processN8nIngestDelete({ headers, batchId, clearAll });
       sendJson(res, result.status, result.body);
       return;
     }

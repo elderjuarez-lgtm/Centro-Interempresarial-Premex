@@ -22,6 +22,7 @@ import {
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
 import {
+  N8nReceivedFactura,
   OdooCostCenterEntry,
   OdooDocTypeEntry,
   OdooEmployeeEntry,
@@ -54,6 +55,7 @@ interface ViaticosCloudBaseline {
   liquidacionesJson: string;
   emailGroupsJson: string;
   odooCatalogsJson: string;
+  n8nFacturasJson: string;
 }
 
 const knownExistingViaticosDocs = new Set<string>();
@@ -66,6 +68,7 @@ const buildBaseline = (data: {
   liquidaciones: ViaticoLiquidation[];
   emailGroups?: ViaticoEmailGroup[];
   odooCatalogs?: ViaticoOdooCatalogs;
+  n8nFacturas?: N8nReceivedFactura[];
 }): ViaticosCloudBaseline => ({
   title: data.title,
   activeLiquidationId: data.activeLiquidationId || '',
@@ -73,6 +76,7 @@ const buildBaseline = (data: {
   liquidacionesJson: JSON.stringify(data.liquidaciones),
   emailGroupsJson: JSON.stringify(data.emailGroups || []),
   odooCatalogsJson: data.odooCatalogs ? JSON.stringify(data.odooCatalogs) : '',
+  n8nFacturasJson: JSON.stringify(data.n8nFacturas || []),
 });
 
 export interface SavedViaticosWorkspaceDoc {
@@ -85,8 +89,54 @@ export interface SavedViaticosWorkspaceDoc {
   liquidaciones: ViaticoLiquidation[];
   emailGroups?: ViaticoEmailGroup[];
   odooCatalogs?: ViaticoOdooCatalogs;
+  n8nFacturas?: N8nReceivedFactura[];
   updatedAtIso?: string;
 }
+
+const sanitizeN8nFactura = (f: N8nReceivedFactura, idx: number): N8nReceivedFactura => {
+  const clean: N8nReceivedFactura = {
+    id: String(f?.id || `n8n-fac-${Date.now()}-${idx}`).slice(0, 120),
+    receivedAtIso: String(f?.receivedAtIso || new Date().toISOString()).slice(0, 60),
+    source: String(f?.source || 'n8n').trim().slice(0, 60),
+    estado: f?.estado === 'importada' ? 'importada' : 'pendiente',
+    fechaDoc: String(f?.fechaDoc || '').trim().slice(0, 30),
+    serieDoc: String(f?.serieDoc || '').trim().slice(0, 60),
+    noDoc: String(f?.noDoc || '').trim().slice(0, 80),
+    nit: String(f?.nit || '').trim().slice(0, 40),
+    proveedor: String(f?.proveedor || '').trim().slice(0, 160),
+    moneda: f?.moneda || 'Quetzales',
+    valorFactura: roundMoney(Number(f?.valorFactura) || 0),
+    aplicaImpuestos: Boolean(f?.aplicaImpuestos),
+    porcentajeImpuesto: roundMoney(Number(f?.porcentajeImpuesto) || 0),
+    montoImpuesto: roundMoney(Number(f?.montoImpuesto) || 0),
+    categoria: f?.categoria || 'Otros Gastos',
+    descripcionGasto: String(f?.descripcionGasto || '').trim().slice(0, 350),
+  };
+  if (typeof f?.subtotal === 'number' && Number.isFinite(f.subtotal) && f.subtotal >= 0) {
+    clean.subtotal = roundMoney(f.subtotal);
+  }
+  if (f?.sociedad) clean.sociedad = String(f.sociedad).trim().slice(0, 140);
+  if (f?.centroCosto) clean.centroCosto = String(f.centroCosto).trim().slice(0, 140);
+  if (f?.cufe) clean.cufe = String(f.cufe).trim().slice(0, 140);
+  if (f?.consultorEmail) clean.consultorEmail = String(f.consultorEmail).trim().toLowerCase().slice(0, 160);
+  if (f?.archivoNombre) clean.archivoNombre = String(f.archivoNombre).trim().slice(0, 160);
+  if (f?.importedLiquidationId) clean.importedLiquidationId = String(f.importedLiquidationId).trim().slice(0, 120);
+  if (f?.importedAtIso) clean.importedAtIso = String(f.importedAtIso).trim().slice(0, 60);
+  if (f?.extraFields && typeof f.extraFields === 'object' && !Array.isArray(f.extraFields)) {
+    const cleanExtra: Record<string, string> = {};
+    Object.entries(f.extraFields)
+      .slice(0, 20)
+      .forEach(([k, v]) => {
+        if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype' || k.startsWith('$')) {
+          return;
+        }
+        const valStr = String(v ?? '').trim().slice(0, 220);
+        if (valStr) cleanExtra[String(k).slice(0, 60)] = valStr;
+      });
+    if (Object.keys(cleanExtra).length > 0) clean.extraFields = cleanExtra;
+  }
+  return clean;
+};
 
 const sanitizeEmailMember = (m: ViaticoEmailMember, idx: number): ViaticoEmailMember => {
   const tokens = Array.from(
@@ -501,6 +551,11 @@ const fetchAuthViaticosViaRest = async (
         )
       : undefined,
     odooCatalogs: sanitizeOdooCatalogs(fields.odooCatalogs),
+    n8nFacturas: Array.isArray(fields.n8nFacturas)
+      ? fields.n8nFacturas.slice(0, 200).map((f: N8nReceivedFactura, idx: number) =>
+          sanitizeN8nFactura(f, idx)
+        )
+      : [],
     updatedAtIso: fields.updatedAt ? String(fields.updatedAt) : undefined,
   };
   knownExistingViaticosDocs.add(docId);
@@ -553,6 +608,11 @@ export const subscribeToViaticosWorkspace = (
             )
           : undefined,
         odooCatalogs: sanitizeOdooCatalogs(data.odooCatalogs),
+        n8nFacturas: Array.isArray(data.n8nFacturas)
+          ? data.n8nFacturas.slice(0, 200).map((f: N8nReceivedFactura, idx: number) =>
+              sanitizeN8nFactura(f, idx)
+            )
+          : [],
         updatedAtIso:
           data.updatedAt instanceof Timestamp
             ? data.updatedAt.toDate().toISOString()
@@ -586,6 +646,7 @@ export const saveViaticosWorkspaceToCloud = async (params: {
   liquidaciones: ViaticoLiquidation[];
   emailGroups?: ViaticoEmailGroup[];
   odooCatalogs?: ViaticoOdooCatalogs;
+  n8nFacturas?: N8nReceivedFactura[];
 }): Promise<{ id: string; updatedAtIso: string }> => {
   const user = auth.currentUser;
   if (!user) {
@@ -605,6 +666,9 @@ export const saveViaticosWorkspaceToCloud = async (params: {
     .slice(0, 100)
     .map((g, idx) => sanitizeEmailGroup(g, idx));
   const cleanOdooCatalogs = sanitizeOdooCatalogs(params.odooCatalogs);
+  const cleanN8nFacturas = (params.n8nFacturas || [])
+    .slice(0, 200)
+    .map((f, idx) => sanitizeN8nFactura(f, idx));
   const safeTitle = String(params.title || 'Liquidación de Viáticos Premex')
     .trim()
     .slice(0, 150);
@@ -618,6 +682,7 @@ export const saveViaticosWorkspaceToCloud = async (params: {
     consultores: cleanConsultores,
     liquidaciones: cleanLiquidaciones,
     emailGroups: cleanEmailGroups,
+    n8nFacturas: cleanN8nFacturas,
     consultoresCount: cleanConsultores.length,
     liquidacionesCount: cleanLiquidaciones.length,
   };
@@ -632,6 +697,7 @@ export const saveViaticosWorkspaceToCloud = async (params: {
     liquidaciones: cleanLiquidaciones,
     emailGroups: cleanEmailGroups,
     odooCatalogs: cleanOdooCatalogs,
+    n8nFacturas: cleanN8nFacturas,
   });
   const prevBaseline = lastCloudBaselineByDoc.get(docId);
 
@@ -656,6 +722,9 @@ export const saveViaticosWorkspaceToCloud = async (params: {
     }
     if (cleanOdooCatalogs && nextBaseline.odooCatalogsJson !== prevBaseline.odooCatalogsJson) {
       changed.odooCatalogs = cleanOdooCatalogs;
+    }
+    if (nextBaseline.n8nFacturasJson !== prevBaseline.n8nFacturasJson) {
+      changed.n8nFacturas = cleanN8nFacturas;
     }
     if (Object.keys(changed).length === 0) {
       // Zero semantic changes compared to cloud baseline -> skip write completely

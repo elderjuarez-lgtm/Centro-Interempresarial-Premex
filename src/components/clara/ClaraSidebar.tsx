@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   PanelLeftClose,
   UserCheck,
+  CheckCircle2,
 } from 'lucide-react';
 import { ActiveModuleId, ClaraTab, EffectivePermissions } from '../../types';
 import { PremexBrandLogo, ClaraModuleLogo } from '../ModuleIcons';
@@ -27,6 +28,7 @@ interface ClaraSidebarProps {
   onToggleDesktopCollapse?: () => void;
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   permissions: EffectivePermissions;
+  reconciledCount: number;
   transactionsCount: number;
   pendingWmCount: number;
   readySapCount: number;
@@ -44,6 +46,7 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
   onToggleDesktopCollapse,
   onSwitchModule,
   permissions,
+  reconciledCount,
   transactionsCount,
   pendingWmCount,
   readySapCount,
@@ -59,16 +62,23 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
     counter?: string;
   }[] = [
     {
+      id: 'conciliacion',
+      label: 'Gastos Conciliados',
+      description: 'Principal · Gastos conciliados por consultor, descarga y carga de archivo modelo',
+      icon: CheckCircle2,
+      counter: String(reconciledCount),
+    },
+    {
       id: 'bandeja',
-      label: 'Extracción Clara & IA',
-      description: 'Movimientos Clara, facturas y cuadre',
+      label: 'Extracción Datos Clara',
+      description: 'Movimientos extraídos de Clara, IA y cuadre con soportes',
       icon: FileScan,
       counter: String(transactionsCount),
     },
     {
       id: 'workmanager',
-      label: 'Validación Work Manager',
-      description: 'Radicación :8037 y cruce documental',
+      label: 'Extracción Work Manager',
+      description: 'Facturas y PDFs extraídos de Work Manager (:8037) y validación de cruce',
       icon: ShieldCheck,
       counter: String(pendingWmCount),
     },
@@ -89,7 +99,7 @@ export const ClaraSidebar: React.FC<ClaraSidebarProps> = ({
     {
       id: 'conectores',
       label: 'Conectores RPA & Bitácora',
-      description: 'Clara, Work Manager :8037, Agente y logs',
+      description: 'Clara, Work Manager :8037, Agente, n8n y logs',
       icon: Cpu,
       counter: String(logsCount),
     },

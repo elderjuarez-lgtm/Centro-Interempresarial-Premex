@@ -15,6 +15,7 @@ import {
   ActiveModuleId,
   EffectivePermissions,
   ModuleCompanyEntry,
+  N8nReceivedFactura,
   UserPermissionRecord,
   ViaticoConsultor,
   ViaticoCurrency,
@@ -40,6 +41,7 @@ import {
   isFirestoreQuotaExceededError,
 } from '../../services/auth';
 import {
+  calculateTaxBreakdown,
   filterLiquidacionesByPermissions,
   filterLiquidacionesForAccounting,
   recalculateLiquidationTotals,
@@ -54,6 +56,9 @@ import {
   resolveEmployeeAndCostCenterForLiquidation,
   resolveOperatingUserPermissionsStamp,
   saveLocalOdooCatalogs,
+  suggestOdooDocTypeForItem,
+  suggestOdooExpenseCodeForItem,
+  suggestOdooTaxIndicatorForItem,
 } from '../../utils/viaticosOdooCatalogs';
 import {
   ALL_VIATICOS_PANELS,
@@ -83,6 +88,7 @@ import {
   OdooApiLiquidationSyncUpdate,
   ViaticosOdooPostModal,
 } from './ViaticosOdooPostModal';
+import { ViaticosN8nFacturasModal } from './ViaticosN8nFacturasModal';
 
 interface ViaticosModuleWorkspaceProps {
   data: ViaticosWorkspaceData;
@@ -155,6 +161,10 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
   const [planillaPreviewLiqId, setPlanillaPreviewLiqId] = useState<string | null>(null);
   const [inspectedClosedLiquidationId, setInspectedClosedLiquidationId] = useState<string | null>(null);
   const [odooPostTargetLiqIds, setOdooPostTargetLiqIds] = useState<string[] | null>(null);
+  const [isN8nFacturasModalOpen, setIsN8nFacturasModalOpen] = useState(false);
+  const [isSyncingN8nFacturas, setIsSyncingN8nFacturas] = useState(false);
+  const [n8nTokenConfigured, setN8nTokenConfigured] = useState<boolean | null>(null);
+  const [n8nSyncError, setN8nSyncError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: 'success' | 'info' | 'error';
     message: string;
@@ -1441,6 +1451,233 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
     );
   };
 
+  const n8nFacturasList = useMemo(
+    () => (Array.isArray(data.n8nFacturas) ? data.n8nFacturas : []),
+    [data.n8nFacturas]
+  );
+  const n8nPendingCount = useMemo(
+    () => n8nFacturasList.filter((f) => f.estado === 'pendiente').length,
+    [n8nFacturasList]
+  );
+
+  const fetchAndSyncN8nFacturas = useCallback(
+    async (showFeedback = false) => {
+      if (!currentUser) {
+        if (showFeedback) {
+          setN8nSyncError('Inicia sesión con tu cuenta de Google para consultar facturas de n8n.');
+        }
+        return;
+      }
+      setIsSyncingN8nFacturas(true);
+      setN8nSyncError(null);
+      try {
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/facturas', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(payload?.error || `Error HTTP ${res.status} al consultar /api/facturas.`);
+        }
+        if (typeof payload.tokenConfigured === 'boolean') {
+          setN8nTokenConfigured(payload.tokenConfigured);
+        }
+        const incoming: N8nReceivedFactura[] = Array.isArray(payload.facturas)
+          ? payload.facturas
+          : [];
+
+        if (incoming.length > 0 && permissions.canOperate) {
+          const existingIds = new Set(
+            (latestDataRef.current.n8nFacturas || []).map((f) => f.id)
+          );
+          const brandNew = incoming.filter((f) => f && f.id && !existingIds.has(f.id));
+
+          if (brandNew.length > 0) {
+            mutateAndAutoSync(
+              (prev) => {
+                const currentList = Array.isArray(prev.n8nFacturas) ? prev.n8nFacturas : [];
+                const seen = new Set(currentList.map((f) => f.id));
+                const toPrepend = brandNew.filter((f) => !seen.has(f.id));
+                return {
+                  ...prev,
+                  n8nFacturas: [...toPrepend, ...currentList].slice(0, 200),
+                };
+              },
+              {
+                successMessage: `${brandNew.length} factura(s) recibida(s) desde n8n y guardada(s) en la nube.`,
+                offlineMessage: `${brandNew.length} factura(s) recibida(s) desde n8n localmente.`,
+              }
+            );
+          } else if (showFeedback) {
+            showToast('info', 'No hay nuevas facturas pendientes en n8n.');
+          }
+
+          const ackIds = incoming.map((f) => f.id).filter(Boolean);
+          if (ackIds.length > 0) {
+            await fetch(`/api/facturas?ids=${encodeURIComponent(ackIds.join(','))}`, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${idToken}` },
+            }).catch(() => {});
+          }
+        } else if (showFeedback) {
+          showToast('info', 'No hay nuevas facturas pendientes en n8n.');
+        }
+      } catch (err: any) {
+        const msg = err?.message || 'No se pudo consultar /api/facturas.';
+        if (showFeedback) setN8nSyncError(msg);
+      } finally {
+        setIsSyncingN8nFacturas(false);
+      }
+    },
+    [currentUser, permissions.canOperate]
+  );
+
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    void fetchAndSyncN8nFacturas(false);
+  }, [currentUser?.uid, fetchAndSyncN8nFacturas]);
+
+  const buildExpenseItemFromN8n = (
+    fac: N8nReceivedFactura,
+    targetLiq: ViaticoLiquidation,
+    idx: number
+  ): ViaticoExpenseItem => {
+    const baseCurrency = targetLiq.monedaBase;
+    const fx =
+      baseCurrency === 'Dólares' &&
+      typeof targetLiq.tipoCambioLiquidacion === 'number' &&
+      targetLiq.tipoCambioLiquidacion > 0
+        ? roundExchangeRate(targetLiq.tipoCambioLiquidacion)
+        : fac.moneda === baseCurrency
+        ? 1
+        : fac.moneda === 'Dólares' && baseCurrency === 'Quetzales'
+        ? 7.8
+        : 1;
+
+    const valorFactura = roundMoney(Math.max(0, Number(fac.valorFactura) || 0));
+    const valorReintegrar = roundMoney(valorFactura * fx);
+    const { montoImpuesto, valorSinImpuesto } = calculateTaxBreakdown({
+      valorFactura,
+      aplicaImpuestos: Boolean(fac.aplicaImpuestos),
+      porcentajeImpuesto: Number(fac.porcentajeImpuesto) || 0,
+      montoImpuestoOverride:
+        fac.aplicaImpuestos && fac.montoImpuesto > 0 ? fac.montoImpuesto : undefined,
+    });
+
+    const draftItem: ViaticoExpenseItem = {
+      id: `viat-n8n-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      fechaDoc: fac.fechaDoc || new Date().toLocaleDateString('en-GB'),
+      serieDoc: fac.serieDoc || '',
+      noDoc: fac.noDoc || '',
+      nit: fac.nit || '',
+      proveedor: fac.proveedor || 'Proveedor n8n',
+      moneda: fac.moneda || baseCurrency,
+      valorFactura,
+      tipoCambio: fx,
+      valorReintegrar,
+      categoria: fac.categoria || 'Otros Gastos',
+      clienteContacto: '',
+      objetivoComercial: '',
+      descripcionGasto: fac.descripcionGasto || '',
+      kilometraje: '',
+      aplicaImpuestos: Boolean(fac.aplicaImpuestos),
+      porcentajeImpuesto: roundMoney(Number(fac.porcentajeImpuesto) || 0),
+      montoImpuesto,
+      valorSinImpuesto,
+      odooCostCenterCode: fac.centroCosto || targetLiq.centroCosto || '',
+    };
+
+    const docType = suggestOdooDocTypeForItem(draftItem, resolvedOdooCatalogs);
+    const productId = suggestOdooExpenseCodeForItem(draftItem, undefined, resolvedOdooCatalogs);
+    const taxIndicator = suggestOdooTaxIndicatorForItem(draftItem, docType, resolvedOdooCatalogs);
+
+    return {
+      ...draftItem,
+      odooDocType: docType,
+      odooProductId: productId,
+      odooTaxIndicator: taxIndicator,
+    };
+  };
+
+  const handleImportN8nFacturas = (facturasToImport: N8nReceivedFactura[]) => {
+    if (!permissions.canOperate || facturasToImport.length === 0) return;
+    if (!activeLiquidation || activeLiquidation.estado !== 'borrador') {
+      showToast('info', 'Abre o selecciona una liquidación en borrador para importar facturas.');
+      return;
+    }
+
+    const targetLiq = activeLiquidation;
+    const stamp = resolveOperatingUserPermissionsStamp(
+      permissions,
+      currentUser?.email || undefined,
+      currentUser?.displayName || undefined
+    );
+
+    const newItems: ViaticoExpenseItem[] = facturasToImport.map((fac, idx) => ({
+      ...buildExpenseItemFromN8n(fac, targetLiq, idx),
+      registeredByEmail: stamp.email,
+      registeredByName: stamp.name,
+      updatedAtIso: stamp.atIso,
+    }));
+
+    const importedIds = new Set(facturasToImport.map((f) => f.id));
+
+    mutateAndAutoSync(
+      (prev) => ({
+        ...prev,
+        liquidaciones: prev.liquidaciones.map((l) => {
+          if (l.id !== targetLiq.id) return l;
+          return recalculateLiquidationTotals({
+            ...l,
+            items: [...l.items, ...newItems],
+            updatedAtIso: stamp.atIso,
+          });
+        }),
+        n8nFacturas: (prev.n8nFacturas || []).map((f) =>
+          importedIds.has(f.id)
+            ? {
+                ...f,
+                estado: 'importada',
+                importedLiquidationId: targetLiq.id,
+                importedAtIso: stamp.atIso,
+              }
+            : f
+        ),
+      }),
+      {
+        successMessage: `${newItems.length} factura(s) de n8n agregada(s) a "${targetLiq.lineaLiquidacion}" y sincronizada(s) en la nube.`,
+        offlineMessage: `${newItems.length} factura(s) de n8n agregada(s) localmente.`,
+      }
+    );
+  };
+
+  const handleDeleteN8nFactura = (id: string) => {
+    if (!permissions.canOperate) return;
+    mutateAndAutoSync(
+      (prev) => ({
+        ...prev,
+        n8nFacturas: (prev.n8nFacturas || []).filter((f) => f.id !== id),
+      }),
+      {
+        errorPrefix: 'Eliminada localmente, pero falló la sincronización en la nube',
+      }
+    );
+  };
+
+  const handleClearImportedN8nFacturas = () => {
+    if (!permissions.canOperate) return;
+    mutateAndAutoSync(
+      (prev) => ({
+        ...prev,
+        n8nFacturas: (prev.n8nFacturas || []).filter((f) => f.estado !== 'importada'),
+      }),
+      {
+        successMessage: 'Facturas importadas limpiadas de la bandeja n8n.',
+      }
+    );
+  };
+
   const handleDeleteConsultor = (consultorId: string) => {
     if (!permissions.isAdmin) return;
     mutateAndAutoSync(
@@ -1706,6 +1943,12 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
                   : undefined
               }
               zoomPercent={zoomPercent}
+              n8nPendingCount={n8nPendingCount}
+              n8nTotalCount={n8nFacturasList.length}
+              onOpenN8nFacturasModal={() => {
+                setIsN8nFacturasModalOpen(true);
+                void fetchAndSyncN8nFacturas(false);
+              }}
             />
           ) : activeTab === 'sociedades' ? (
             <ViaticosSociedadesView
@@ -1915,6 +2158,26 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         onEnsureMediaLoaded={ensureReceiptMediaIdsLoaded}
         onRecordApiSyncUpdates={handleRecordOdooApiSyncUpdates}
         onNotify={showToast}
+      />
+
+      <ViaticosN8nFacturasModal
+        isOpen={isN8nFacturasModalOpen}
+        onClose={() => setIsN8nFacturasModalOpen(false)}
+        facturas={n8nFacturasList}
+        activeLiquidation={activeLiquidation}
+        canOperate={permissions.canOperate}
+        isSyncing={isSyncingN8nFacturas}
+        tokenConfigured={n8nTokenConfigured}
+        lastSyncError={n8nSyncError}
+        onRefreshFromServer={() => fetchAndSyncN8nFacturas(true)}
+        onImportOne={(fac) => handleImportN8nFacturas([fac])}
+        onImportAllPending={() =>
+          handleImportN8nFacturas(
+            n8nFacturasList.filter((f) => f.estado === 'pendiente')
+          )
+        }
+        onDeleteFactura={handleDeleteN8nFactura}
+        onClearImported={handleClearImportedN8nFacturas}
       />
 
       {/* Mobile Bottom Navigation Bar */}

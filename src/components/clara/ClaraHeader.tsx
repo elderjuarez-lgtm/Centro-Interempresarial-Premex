@@ -41,11 +41,12 @@ interface ClaraHeaderProps {
 }
 
 const TAB_TITLES: Record<ClaraTab, string> = {
-  bandeja: 'Extracción Clara y Lectura IA de Facturas',
-  workmanager: 'Validación de Radicación en Work Manager (:8037)',
+  conciliacion: 'Gastos Conciliados por Consultor y Archivo Modelo',
+  bandeja: 'Extracción de Datos Clara y Lectura IA',
+  workmanager: 'Extracción Work Manager (:8037), PDFs y Validación',
   contabilizacion: 'Centro de Despacho y Contabilización SAP',
   terceros: 'Catálogo de Terceros y Reglas de Centros de Costo',
-  conectores: 'Panel de Control RPA, Conectores y Bitácora',
+  conectores: 'Panel de Control RPA, n8n, Conectores y Bitácora',
 };
 
 export const ClaraHeader: React.FC<ClaraHeaderProps> = ({

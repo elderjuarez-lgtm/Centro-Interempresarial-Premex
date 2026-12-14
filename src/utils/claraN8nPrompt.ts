@@ -140,7 +140,9 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin texto introductorio, sin ex
       "subtotal": 239495.8,
       "impuesto": 45504.2,
       "total": 285000,
-      "estadoDian": "Aprobada"
+      "estadoDian": "Aprobada",
+      "pdfFileName": "FE-10452.pdf",
+      "pdfBase64": "JVBERi0xLjQK... (opcional: base64 o dataUrl del PDF extraído de Work Manager)"
     }
   ],
   "wmResults": [
@@ -236,21 +238,15 @@ export const CLARA_N8N_JSON_SCHEMA_EXAMPLE = {
   ],
 };
 
-export const CLARA_N8N_WORKFLOW_GUIDE = `# Guía de Conexión Agente n8n -> Clara WM Premex
+export const CLARA_N8N_WORKFLOW_GUIDE = `# Guía de Conexión Agente n8n -> Automatización Clara Premex (2 Pasos + PDF)
 
-## Opción 1: Envío automático por Webhook HTTP (Recomendado)
-1. En tu flujo de n8n, al finalizar el nodo **AI Agent** (con el System Prompt oficial y Output Parser JSON) o **Code Node**, agrega un nodo **HTTP Request**:
-   - **Method**: \`POST\`
-   - **URL**: \`<URL_DE_TU_APP>/api/clara/n8n-ingest\`
-   - **Authentication / Headers**:
-     - \`Content-Type\`: \`application/json\`
-     - Si configuraste \`CLARA_N8N_WEBHOOK_SECRET\` en el servidor:
-       \`Authorization\`: \`Bearer {{ $env.CLARA_N8N_WEBHOOK_SECRET }}\`
-   - **Body (JSON)**: envía directamente \`{{ $json }}\` o \`{{ $input.all() }}\` (la app acepta tanto el objeto unificado \`{ transactions, workManagerInvoices, wmResults, vendors }\` como el arreglo nativo de ítems de n8n \`[{ json: {...} }]\`).
-2. En Clara WM, haz clic en **"Agente n8n"** -> **"Sincronizar Cola n8n"** para revisar y conciliar automáticamente el lote recibido.
+## Paso 1 en n8n: Extracción desde Work Manager (:8037) + PDF Adjunto
+1. Configura tu flujo n8n para extraer las facturas de Work Manager y su archivo PDF soporte.
+2. Envía un \`POST\` a \`<URL_DE_TU_APP>/api/clara/n8n-ingest\` con header \`Authorization: Bearer {{ $env.CLARA_N8N_WEBHOOK_SECRET }}\`:
+   - Cuerpo JSON con \`workManagerInvoices: [{ numeroFactura, cufe, fechaEmision, nitEmisor, razonSocialEmisor, sociedadReceptora, moneda, subtotal, impuesto, total, estadoDian, pdfFileName, pdfBase64 }]\`.
+   - Los registros y sus PDFs aparecerán de inmediato en **Extracción Work Manager**.
 
-## Opción 2: Carga Directa por Archivo o Pegado JSON (Ideal cuando n8n corre en red local / VPN)
-1. Configura tu flujo n8n para guardar o devolver el JSON resultante.
-2. En Clara WM -> **"Agente n8n"**, pega el JSON directamente o sube el archivo \`.json\` descargado por n8n.
-3. Si n8n necesita saber qué gastos siguen pendientes de factura o radicación en Work Manager (:8037), usa **"Descargar Contexto Pendiente para n8n"** y pásale ese JSON como entrada al flujo de n8n.
+## Paso 2 en n8n: Extracción desde Clara -> Conciliación Automática
+1. Cuando n8n extraiga los movimientos de tarjeta corporativa Clara, envíalos al mismo endpoint \`POST /api/clara/n8n-ingest\` en \`transactions[]\`.
+2. Automatización Clara ejecutará automáticamente el cruce contra Work Manager, vinculará el PDF de cada factura y organizará los gastos en **Gastos Conciliados por Consultor** para descargar o enviar a ruta el **Archivo Modelo (12 columnas SAP)**.
 `;

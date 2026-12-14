@@ -13,10 +13,16 @@ import {
   processN8nIngestGet,
   processN8nIngestPost,
 } from './api/clara/n8n-ingest.ts';
+import { processDispatchRoutePost } from './api/clara/dispatch-route.ts';
 import {
   processOdooExpensesRequest,
   processOdooStatusRequest,
 } from './api/odoo/expenses.ts';
+import {
+  processFacturasDelete,
+  processFacturasGet,
+  processFacturasPost,
+} from './api/facturas.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,8 +64,10 @@ async function startServer() {
   });
 
   // Agente n8n Webhook & Queue Ingestion for Clara WM Reconciliation
-  app.get('/api/clara/n8n-ingest', async (_req, res) => {
-    const result = await processN8nIngestGet();
+  app.get('/api/clara/n8n-ingest', async (req, res) => {
+    const result = await processN8nIngestGet({
+      headers: req.headers as Record<string, string | string[] | undefined>,
+    });
     res.status(result.status).json(result.body);
   });
 
@@ -76,7 +84,20 @@ async function startServer() {
   app.delete('/api/clara/n8n-ingest', async (req, res) => {
     const batchId = typeof req.query?.batchId === 'string' ? req.query.batchId : undefined;
     const clearAll = req.query?.all === '1' || req.query?.all === 'true';
-    const result = await processN8nIngestDelete({ batchId, clearAll });
+    const result = await processN8nIngestDelete({
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      batchId,
+      clearAll,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  // SSRF-safe upload of generated Clara model Excel & rows to configured HTTPS route
+  app.post('/api/clara/dispatch-route', async (req, res) => {
+    const result = await processDispatchRoutePost({
+      body: req.body ?? {},
+      headers: req.headers as Record<string, string | string[] | undefined>,
+    });
     res.status(result.status).json(result.body);
   });
 
@@ -89,6 +110,40 @@ async function startServer() {
 
   app.post('/api/odoo/expenses', async (req, res) => {
     const result = await processOdooExpensesRequest(req.body ?? {});
+    res.status(result.status).json(result.body);
+  });
+
+  // Webhook Facturas n8n (POST con token N8N_FACTURAS_TOKEN; GET/DELETE autenticados por Firebase Auth)
+  app.get('/api/facturas', async (req, res) => {
+    const result = await processFacturasGet({
+      headers: req.headers as Record<string, string | string[] | undefined>,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/facturas', async (req, res) => {
+    const dryRun = req.query?.mode === 'validate';
+    const result = await processFacturasPost({
+      body: req.body ?? {},
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      dryRun,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/facturas', async (req, res) => {
+    const id = typeof req.query?.id === 'string' ? req.query.id : undefined;
+    const idsParam = typeof req.query?.ids === 'string' ? req.query.ids : '';
+    const ids = idsParam
+      ? idsParam.split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    const clearAll = req.query?.all === '1' || req.query?.all === 'true';
+    const result = await processFacturasDelete({
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      id,
+      ids,
+      clearAll,
+    });
     res.status(result.status).json(result.body);
   });
 
