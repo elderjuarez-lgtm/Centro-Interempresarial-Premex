@@ -31,27 +31,39 @@ export interface ExtractInvoiceResult {
   body: Record<string, unknown>;
 }
 
-export function resolveServerGeminiApiKey(): string {
+export function resolveServerGeminiApiKeys(): string[] {
   const candidates = [
-    process.env.GEMINI_API_KEY,
+    process.env.USER_GEMINI_API_KEY,
     process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     process.env.GOOGLE_API_KEY,
+    process.env.GEMINI_API_KEY,
     process.env.API_KEY,
     process.env.VITE_GEMINI_API_KEY,
   ];
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim();
+  const seen = new Set<string>();
+  const nonManaged: string[] = [];
+  const managedProxy: string[] = [];
+
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'MY_GEMINI_API_KEY' || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    if (trimmed.startsWith('__AISTUDIO')) {
+      managedProxy.push(trimmed);
+    } else {
+      nonManaged.push(trimmed);
     }
   }
-  return '';
+
+  return [...nonManaged, ...managedProxy];
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = resolveServerGeminiApiKey();
-  if (!apiKey) {
-    return null;
-  }
+export function resolveServerGeminiApiKey(): string {
+  return resolveServerGeminiApiKeys()[0] || '';
+}
+
+function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -468,12 +480,10 @@ async function runInvoiceExtractionWithFailover(params: {
   const extraTimeoutMs = params.multiInvoice ? 14_000 : 0;
 
   const candidateLadder: ExtractionAttemptSpec[] = [
-    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: true, delayBeforeMs: 0, timeoutMs: 16_000 + extraTimeoutMs },
-    { model: 'gemini-3.1-flash-lite', useLowThinking: false, useSchema: true, delayBeforeMs: 150, timeoutMs: 15_000 + extraTimeoutMs },
-    { model: 'gemini-3.6-flash', useLowThinking: false, useSchema: true, delayBeforeMs: 150, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash', useLowThinking: false, useSchema: true, delayBeforeMs: 150, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 200, timeoutMs: 16_000 + extraTimeoutMs },
-    { model: 'gemini-3.6-flash', useLowThinking: false, useSchema: false, delayBeforeMs: 300, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: true, delayBeforeMs: 150, timeoutMs: 22_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 200, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: false, delayBeforeMs: 200, timeoutMs: 22_000 + extraTimeoutMs },
   ];
 
   const healthyFirst = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
@@ -556,6 +566,14 @@ async function runInvoiceExtractionWithFailover(params: {
         modelCooldownUntil.set(attempt.model, Date.now() + 60_000);
       }
 
+      if (
+        code === 403 ||
+        statusText.includes('API_KEY_INVALID') ||
+        statusText.includes('PERMISSION_DENIED')
+      ) {
+        throw err;
+      }
+
       if (!isFailoverEligibleError(err) && code !== 400) {
         throw err;
       }
@@ -597,13 +615,13 @@ export async function processExtractInvoiceBody(
       };
     }
 
-    const ai = getGeminiClient();
-    if (!ai) {
+    const apiKeys = resolveServerGeminiApiKeys();
+    if (apiKeys.length === 0) {
       return {
         status: 503,
         body: {
           error:
-            'La lectura automática con IA no está activada todavía en este servidor: falta agregar la variable GEMINI_API_KEY en Vercel (Settings > Environment Variables) y ejecutar Redeploy. Tu comprobante ya quedó adjunto y puedes ingresar los datos manualmente.',
+            'La lectura automática con IA no está activada todavía en este servidor: falta agregar la variable GEMINI_API_KEY en Settings > Secrets o Vercel (Environment Variables) y ejecutar Redeploy. Tu comprobante ya quedó adjunto y puedes ingresar los datos manualmente.',
         },
       };
     }
@@ -648,13 +666,38 @@ export async function processExtractInvoiceBody(
           )}) e identifica todos los campos solicitados en JSON. Si la foto de celular viene rotada o de lado, léela igualmente en su orientación correcta. Distingue estrictamente entre el EMISOR (proveedor en el encabezado superior) y el RECEPTOR/COMPRADOR (Premex / Premezclas Latinoamericanas / Anitox / CF, que nunca debe ir como proveedor ni NIT). La moneda base de liquidación es "${targetBaseCurrency}".`,
     };
 
-    const { extracted, modelUsed } = await runInvoiceExtractionWithFailover({
-      ai,
-      filePart,
-      promptPart,
-      systemInstruction,
-      multiInvoice: isMultiInvoice,
-    });
+    let extractionResult: { extracted: Record<string, unknown>; modelUsed: string } | null = null;
+    let lastAuthError: unknown = null;
+
+    for (const key of apiKeys) {
+      try {
+        extractionResult = await runInvoiceExtractionWithFailover({
+          ai: createGeminiClient(key),
+          filePart,
+          promptPart,
+          systemInstruction,
+          multiInvoice: isMultiInvoice,
+        });
+        break;
+      } catch (err) {
+        const { code, statusText } = extractUpstreamErrorMeta(err);
+        if (
+          code === 403 ||
+          statusText.includes('API_KEY_INVALID') ||
+          statusText.includes('PERMISSION_DENIED')
+        ) {
+          lastAuthError = err;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!extractionResult) {
+      throw lastAuthError || new Error('API_KEY_INVALID');
+    }
+
+    const { extracted, modelUsed } = extractionResult;
 
     if (isMultiInvoice) {
       const rawList = Array.isArray((extracted as any).invoices)

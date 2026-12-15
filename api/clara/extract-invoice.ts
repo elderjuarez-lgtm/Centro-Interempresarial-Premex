@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { resolveServerGeminiApiKey } from '../viaticos/extract-invoice.ts';
+import { resolveServerGeminiApiKeys } from '../viaticos/extract-invoice.ts';
 
 const ALLOWED_INVOICE_MIMES = new Set([
   'image/jpeg',
@@ -31,9 +31,7 @@ export interface ClaraExtractInvoiceResult {
   body: Record<string, unknown>;
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = resolveServerGeminiApiKey();
-  if (!apiKey) return null;
+function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -134,7 +132,8 @@ function extractUpstreamErrorMeta(err: unknown): {
 
   const upper = `${rawMessage} ${statusText}`.toUpperCase();
   if (!code) {
-    if (upper.includes('503') || upper.includes('UNAVAILABLE')) code = 503;
+    if (upper.includes('DEADLINE_EXCEEDED') || upper.includes('504')) code = 504;
+    else if (upper.includes('503') || upper.includes('UNAVAILABLE')) code = 503;
     else if (upper.includes('429') || upper.includes('RESOURCE_EXHAUSTED')) code = 429;
     else if (upper.includes('403') || upper.includes('PERMISSION_DENIED')) code = 403;
     else if (upper.includes('404') || upper.includes('NOT_FOUND')) code = 404;
@@ -255,8 +254,8 @@ export async function processClaraExtractInvoiceBody(
       };
     }
 
-    const ai = getGeminiClient();
-    if (!ai) {
+    const apiKeys = resolveServerGeminiApiKeys();
+    if (apiKeys.length === 0) {
       return {
         status: 503,
         body: {
@@ -281,76 +280,109 @@ export async function processClaraExtractInvoiceBody(
       .filter(Boolean)
       .join(' ');
 
-    const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+    const candidateLadder = [
+      { model: 'gemini-3.5-flash-lite', useSchema: true },
+      { model: 'gemini-4-hydrogen', useSchema: true },
+      { model: 'gemini-3.5-flash-lite', useSchema: false },
+      { model: 'gemini-4-hydrogen', useSchema: false },
+    ];
     const now = Date.now();
-    const orderedModels = [
-      ...candidateModels.filter((m) => (modelCooldownUntil.get(m) || 0) <= now),
-      ...candidateModels.filter((m) => (modelCooldownUntil.get(m) || 0) > now),
+    const orderedAttempts = [
+      ...candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now),
+      ...candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) > now),
     ];
 
+    const deadlineAt = Date.now() + 48_000;
     let lastError: unknown = null;
-    for (let i = 0; i < orderedModels.length; i++) {
-      const model = orderedModels[i];
-      if (i > 0) await sleep(200);
+    for (const key of apiKeys) {
+      const ai = createGeminiClient(key);
+      let keyAuthFailed = false;
 
-      try {
-        const config: Record<string, unknown> = {
-          systemInstruction: buildClaraInvoiceSystemInstruction(),
-          responseMimeType: 'application/json',
-          responseSchema: CLARA_INVOICE_SCHEMA,
-        };
-        if (model === 'gemini-4-hydrogen') {
-          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        }
+      for (let i = 0; i < orderedAttempts.length; i++) {
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 2_500) break;
 
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model,
-            contents: {
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime,
-                    data: pureBase64,
+        const { model, useSchema } = orderedAttempts[i];
+        if (i > 0) await sleep(Math.min(180, Math.max(0, remaining - 2_500)));
+
+        const effectiveTimeout = Math.min(18_000, Math.max(2_500, deadlineAt - Date.now()));
+
+        try {
+          const config: Record<string, unknown> = {
+            systemInstruction: buildClaraInvoiceSystemInstruction(),
+            responseMimeType: 'application/json',
+          };
+          if (useSchema) {
+            config.responseSchema = CLARA_INVOICE_SCHEMA;
+          }
+          if (model === 'gemini-4-hydrogen') {
+            config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
+
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model,
+              contents: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime,
+                      data: pureBase64,
+                    },
                   },
-                },
-                {
-                  text: `Extrae de forma estructurada los datos fiscales y contables de esta factura (${String(
-                    fileName || 'factura'
-                  )}) para cruce con Work Manager y contabilización SAP. ${contextHint}`,
-                },
-              ],
+                  {
+                    text: `Extrae de forma estructurada los datos fiscales y contables de esta factura (${String(
+                      fileName || 'factura'
+                    )}) para cruce con Work Manager y contabilización SAP. ${contextHint}`,
+                  },
+                ],
+              },
+              config,
+            }),
+            effectiveTimeout,
+            model
+          );
+
+          const rawText = (response.text ?? '').trim();
+          if (!rawText) throw new Error('EMPTY_MODEL_RESPONSE');
+
+          const parsed = parseModelJsonObject(rawText);
+          modelCooldownUntil.delete(model);
+
+          return {
+            status: 200,
+            body: {
+              extracted: {
+                ...parsed,
+                fechaFactura: normalizeIsoDate(parsed.fechaFactura),
+              },
+              modelUsed: model,
             },
-            config,
-          }),
-          24_000,
-          model
-        );
-
-        const rawText = (response.text ?? '').trim();
-        if (!rawText) throw new Error('EMPTY_MODEL_RESPONSE');
-
-        const parsed = parseModelJsonObject(rawText);
-        modelCooldownUntil.delete(model);
-
-        return {
-          status: 200,
-          body: {
-            extracted: {
-              ...parsed,
-              fechaFactura: normalizeIsoDate(parsed.fechaFactura),
-            },
-            modelUsed: model,
-          },
-        };
-      } catch (err) {
-        lastError = err;
-        const { code, statusText } = extractUpstreamErrorMeta(err);
-        if (code === 429 || statusText.includes('RESOURCE_EXHAUSTED')) {
-          modelCooldownUntil.set(model, Date.now() + 90_000);
-        } else if (code === 503 || statusText.includes('UNAVAILABLE')) {
-          modelCooldownUntil.set(model, Date.now() + 45_000);
+          };
+        } catch (err) {
+          lastError = err;
+          const { code, statusText, rawMessage } = extractUpstreamErrorMeta(err);
+          console.warn(
+            `[clara/extract-invoice] Attempt ${i + 1}/${orderedAttempts.length} failed on ${model} (schema=${useSchema}, code=${code}, status=${statusText || 'ERR'}): ${rawMessage.replace(/\s+/g, ' ').slice(0, 180)}`
+          );
+          if (
+            code === 403 ||
+            statusText.includes('API_KEY_INVALID') ||
+            statusText.includes('PERMISSION_DENIED')
+          ) {
+            keyAuthFailed = true;
+            break;
+          }
+          if (code === 429 || statusText.includes('RESOURCE_EXHAUSTED')) {
+            modelCooldownUntil.set(model, Date.now() + 90_000);
+          } else if (code === 503 || statusText.includes('UNAVAILABLE')) {
+            modelCooldownUntil.set(model, Date.now() + 45_000);
+          }
         }
+      }
+
+      if (!keyAuthFailed) {
+        break;
       }
     }
 

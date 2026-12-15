@@ -7,7 +7,8 @@ type VercelLikeRes = ServerResponse & {
 
 export default function handler(_req: IncomingMessage, res: VercelLikeRes) {
   const hasGeminiKey = Boolean(
-    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.USER_GEMINI_API_KEY?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
       process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
       process.env.GOOGLE_API_KEY?.trim() ||
       process.env.API_KEY?.trim() ||
