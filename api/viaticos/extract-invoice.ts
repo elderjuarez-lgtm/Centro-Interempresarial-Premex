@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import dns from 'dns';
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const ALLOWED_INVOICE_MIMES = new Set([
@@ -444,6 +446,7 @@ const MULTI_INVOICE_RESPONSE_SCHEMA = {
 
 interface ExtractionAttemptSpec {
   model: string;
+  surface: 'interactions' | 'generateContent';
   useLowThinking: boolean;
   useSchema: boolean;
   delayBeforeMs: number;
@@ -478,13 +481,13 @@ async function runInvoiceExtractionWithFailover(params: {
   const customModel = (process.env.GEMINI_INVOICE_MODEL || '').trim();
   const now = Date.now();
   const isHeavyPayload = (params.filePart?.inlineData?.data?.length || 0) > 2_000_000;
-  const extraTimeoutMs = params.multiInvoice ? 14_000 : isHeavyPayload ? 8_000 : 0;
+  const extraTimeoutMs = params.multiInvoice ? 12_000 : isHeavyPayload ? 8_000 : 0;
 
   const candidateLadder: ExtractionAttemptSpec[] = [
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 1_600, timeoutMs: 20_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 3_000, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: true, delayBeforeMs: 300, timeoutMs: 16_000 },
+    { model: 'gemini-3.5-flash-lite', surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 700, timeoutMs: 20_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useLowThinking: false, useSchema: false, delayBeforeMs: 700, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-4-hydrogen', surface: 'interactions', useLowThinking: true, useSchema: false, delayBeforeMs: 250, timeoutMs: 16_000 },
   ];
 
   const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
@@ -492,7 +495,7 @@ async function runInvoiceExtractionWithFailover(params: {
 
   const attempts: ExtractionAttemptSpec[] = customModel
     ? [
-        { model: customModel, useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
+        { model: customModel, surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
         ...orderedLadder.filter((a) => a.model !== customModel),
       ]
     : orderedLadder;
@@ -502,6 +505,10 @@ async function runInvoiceExtractionWithFailover(params: {
   let sawTransient503 = false;
   let transient503Error: unknown = null;
   const skippedModels = new Set<string>();
+
+  const jsonReminderInstruction = params.multiInvoice
+    ? `${params.systemInstruction}\n\nRESPUESTA JSON ESTRICTA: Devuelve únicamente un objeto JSON válido con la clave raíz "invoices" (arreglo de objetos con las claves exactas: fechaDoc, serieDoc, noDoc, nit, proveedor, moneda, valorFactura, tipoCambioSugerido, aplicaImpuestos, porcentajeImpuesto, montoImpuesto, categoriaSugerida, descripcionSugerida, confianza, notasExtraccion, tipoDocumentoSugerido, indicadorImpuestoSugerido, codigoGastoSugerido, centroCostoDetectado, pageStart, pageEnd). Usa "" para cadenas vacías y números reales para montos.`
+    : `${params.systemInstruction}\n\nRESPUESTA JSON ESTRICTA: Devuelve únicamente un objeto JSON válido con las claves exactas: fechaDoc, serieDoc, noDoc, nit, proveedor, moneda, valorFactura, tipoCambioSugerido, aplicaImpuestos, porcentajeImpuesto, montoImpuesto, categoriaSugerida, descripcionSugerida, confianza, notasExtraccion, tipoDocumentoSugerido, indicadorImpuestoSugerido, codigoGastoSugerido, centroCostoDetectado. Usa "" para cadenas vacías y números reales para montos.`;
 
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
@@ -518,30 +525,65 @@ async function runInvoiceExtractionWithFailover(params: {
     if (effectiveTimeout <= 2_500) break;
 
     try {
-      const config: Record<string, unknown> = {
-        systemInstruction: params.systemInstruction,
-        responseMimeType: 'application/json',
-      };
-      if (attempt.useSchema) {
-        config.responseSchema = params.multiInvoice
-          ? MULTI_INVOICE_RESPONSE_SCHEMA
-          : INVOICE_RESPONSE_SCHEMA;
-      }
-      if (attempt.useLowThinking) {
-        config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-      }
+      let rawText = '';
 
-      const response = await withTimeout(
-        params.ai.models.generateContent({
+      if (attempt.surface === 'interactions') {
+        const isPdf = params.filePart.inlineData.mimeType === 'application/pdf';
+        const interactionPayload: Record<string, unknown> = {
           model: attempt.model,
-          contents: { parts: [params.filePart, params.promptPart] },
-          config,
-        }),
-        effectiveTimeout,
-        attempt.model
-      );
+          system_instruction: jsonReminderInstruction,
+          input: [
+            {
+              type: isPdf ? 'document' : 'image',
+              mime_type: params.filePart.inlineData.mimeType,
+              data: params.filePart.inlineData.data,
+            },
+            {
+              type: 'text',
+              text: params.promptPart.text,
+            },
+          ],
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+          store: false,
+        };
+        if (attempt.useLowThinking) {
+          interactionPayload.generation_config = { thinking_level: 'low' };
+        }
+        const interaction = await withTimeout(
+          (params.ai as any).interactions.create(interactionPayload),
+          effectiveTimeout,
+          `${attempt.model}:interactions`
+        );
+        rawText = String((interaction as any)?.output_text ?? '').trim();
+      } else {
+        const config: Record<string, unknown> = {
+          systemInstruction: jsonReminderInstruction,
+          responseMimeType: 'application/json',
+        };
+        if (attempt.useSchema) {
+          config.responseSchema = params.multiInvoice
+            ? MULTI_INVOICE_RESPONSE_SCHEMA
+            : INVOICE_RESPONSE_SCHEMA;
+        }
+        if (attempt.useLowThinking) {
+          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
 
-      const rawText = (response.text ?? '').trim();
+        const response = await withTimeout(
+          params.ai.models.generateContent({
+            model: attempt.model,
+            contents: { parts: [params.filePart, params.promptPart] },
+            config,
+          }),
+          effectiveTimeout,
+          `${attempt.model}:generateContent`
+        );
+        rawText = (response.text ?? '').trim();
+      }
+
       if (!rawText) {
         throw new Error('EMPTY_MODEL_RESPONSE');
       }
@@ -554,7 +596,7 @@ async function runInvoiceExtractionWithFailover(params: {
       const { code, statusText, rawMessage } = extractUpstreamErrorMeta(err);
       const shortMsg = rawMessage.replace(/\s+/g, ' ').slice(0, 220);
       console.warn(
-        `[viaticos/extract-invoice] Attempt ${i + 1}/${attempts.length} failed on ${attempt.model} (code=${code}, status=${statusText || 'ERR'}): ${shortMsg}`
+        `[viaticos/extract-invoice] Attempt ${i + 1}/${attempts.length} failed on ${attempt.model} (${attempt.surface}, code=${code}, status=${statusText || 'ERR'}): ${shortMsg}`
       );
 
       if (code === 503 || code === 504 || statusText.includes('UNAVAILABLE') || statusText.includes('DEADLINE_EXCEEDED')) {

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import dns from 'dns';
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { resolveServerGeminiApiKeys } from '../viaticos/extract-invoice.ts';
 
@@ -281,15 +283,27 @@ export async function processClaraExtractInvoiceBody(
       .join(' ');
 
     const isHeavyPayload = pureBase64.length > 2_000_000;
-    const candidateLadder = [
-      { model: 'gemini-3.5-flash-lite', useSchema: true, delayMs: 0, timeoutMs: isHeavyPayload ? 30_000 : 24_000 },
-      { model: 'gemini-3.5-flash-lite', useSchema: false, delayMs: 1_600, timeoutMs: isHeavyPayload ? 22_000 : 20_000 },
-      { model: 'gemini-3.5-flash-lite', useSchema: false, delayMs: 3_000, timeoutMs: 18_000 },
-      { model: 'gemini-4-hydrogen', useSchema: true, delayMs: 300, timeoutMs: 16_000 },
+    const candidateLadder: Array<{
+      model: string;
+      surface: 'interactions' | 'generateContent';
+      useSchema: boolean;
+      delayMs: number;
+      timeoutMs: number;
+    }> = [
+      { model: 'gemini-3.5-flash-lite', surface: 'interactions', useSchema: false, delayMs: 0, timeoutMs: isHeavyPayload ? 30_000 : 25_000 },
+      { model: 'gemini-3.5-flash-lite', surface: 'interactions', useSchema: false, delayMs: 700, timeoutMs: isHeavyPayload ? 22_000 : 20_000 },
+      { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useSchema: false, delayMs: 700, timeoutMs: 18_000 },
+      { model: 'gemini-4-hydrogen', surface: 'interactions', useSchema: false, delayMs: 250, timeoutMs: 16_000 },
     ];
     const now = Date.now();
     const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
     const orderedAttempts = healthyOnly.length > 0 ? healthyOnly : candidateLadder;
+
+    const claraSystemPrompt = `${buildClaraInvoiceSystemInstruction()}\n\nRESPUESTA JSON ESTRICTA: Devuelve únicamente un objeto JSON válido con las claves exactas: numeroFactura, serieDoc, cufe, fechaFactura, nitEmisor, razonSocialEmisor, moneda, subtotal, porcentajeImpuesto, impuesto, total, indicadorImpuestoSap, cuentaMayorSugerida, centroCostoSugerido, consultorTitular, descripcionSugerida, confianza, notasExtraccion.`;
+    const normalizedMime = cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime;
+    const promptText = `Extrae de forma estructurada los datos fiscales y contables de esta factura (${String(
+      fileName || 'factura'
+    )}) para cruce con Work Manager y contabilización SAP. ${contextHint}`;
 
     const deadlineAt = Date.now() + 52_000;
     let lastError: unknown = null;
@@ -302,7 +316,7 @@ export async function processClaraExtractInvoiceBody(
         const remaining = deadlineAt - Date.now();
         if (remaining <= 2_500) break;
 
-        const { model, useSchema, delayMs, timeoutMs } = orderedAttempts[i];
+        const { model, surface, useSchema, delayMs, timeoutMs } = orderedAttempts[i];
         if (i > 0 && delayMs > 0) {
           await sleep(Math.min(delayMs, Math.max(0, remaining - 2_500)));
         }
@@ -310,42 +324,75 @@ export async function processClaraExtractInvoiceBody(
         const effectiveTimeout = Math.min(timeoutMs, Math.max(2_500, deadlineAt - Date.now()));
 
         try {
-          const config: Record<string, unknown> = {
-            systemInstruction: buildClaraInvoiceSystemInstruction(),
-            responseMimeType: 'application/json',
-          };
-          if (useSchema) {
-            config.responseSchema = CLARA_INVOICE_SCHEMA;
-          }
-          if (model === 'gemini-4-hydrogen') {
-            config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-          }
+          let rawText = '';
 
-          const response = await withTimeout(
-            ai.models.generateContent({
+          if (surface === 'interactions') {
+            const isPdf = normalizedMime === 'application/pdf';
+            const interactionPayload: Record<string, unknown> = {
               model,
-              contents: {
-                parts: [
-                  {
-                    inlineData: {
-                      mimeType: cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime,
-                      data: pureBase64,
-                    },
-                  },
-                  {
-                    text: `Extrae de forma estructurada los datos fiscales y contables de esta factura (${String(
-                      fileName || 'factura'
-                    )}) para cruce con Work Manager y contabilización SAP. ${contextHint}`,
-                  },
-                ],
+              system_instruction: claraSystemPrompt,
+              input: [
+                {
+                  type: isPdf ? 'document' : 'image',
+                  mime_type: normalizedMime,
+                  data: pureBase64,
+                },
+                {
+                  type: 'text',
+                  text: promptText,
+                },
+              ],
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
               },
-              config,
-            }),
-            effectiveTimeout,
-            model
-          );
+              store: false,
+            };
+            if (model === 'gemini-4-hydrogen') {
+              interactionPayload.generation_config = { thinking_level: 'low' };
+            }
+            const interaction = await withTimeout(
+              (ai as any).interactions.create(interactionPayload),
+              effectiveTimeout,
+              `${model}:interactions`
+            );
+            rawText = String((interaction as any)?.output_text ?? '').trim();
+          } else {
+            const config: Record<string, unknown> = {
+              systemInstruction: claraSystemPrompt,
+              responseMimeType: 'application/json',
+            };
+            if (useSchema) {
+              config.responseSchema = CLARA_INVOICE_SCHEMA;
+            }
+            if (model === 'gemini-4-hydrogen') {
+              config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+            }
 
-          const rawText = (response.text ?? '').trim();
+            const response = await withTimeout(
+              ai.models.generateContent({
+                model,
+                contents: {
+                  parts: [
+                    {
+                      inlineData: {
+                        mimeType: normalizedMime,
+                        data: pureBase64,
+                      },
+                    },
+                    {
+                      text: promptText,
+                    },
+                  ],
+                },
+                config,
+              }),
+              effectiveTimeout,
+              `${model}:generateContent`
+            );
+            rawText = (response.text ?? '').trim();
+          }
+
           if (!rawText) throw new Error('EMPTY_MODEL_RESPONSE');
 
           const parsed = parseModelJsonObject(rawText);
@@ -365,7 +412,7 @@ export async function processClaraExtractInvoiceBody(
           lastError = err;
           const { code, statusText, rawMessage } = extractUpstreamErrorMeta(err);
           console.warn(
-            `[clara/extract-invoice] Attempt ${i + 1}/${orderedAttempts.length} failed on ${model} (schema=${useSchema}, code=${code}, status=${statusText || 'ERR'}): ${rawMessage.replace(/\s+/g, ' ').slice(0, 180)}`
+            `[clara/extract-invoice] Attempt ${i + 1}/${orderedAttempts.length} failed on ${model} (${surface}, schema=${useSchema}, code=${code}, status=${statusText || 'ERR'}): ${rawMessage.replace(/\s+/g, ' ').slice(0, 180)}`
           );
           if (code === 503 || code === 504 || statusText.includes('UNAVAILABLE') || statusText.includes('DEADLINE_EXCEEDED')) {
             transient503Error = err;
@@ -403,6 +450,20 @@ export async function processClaraExtractInvoiceBody(
       return {
         status: 429,
         body: { error: 'Límite temporal de lectura IA alcanzado. Reintenta en unos segundos.' },
+      };
+    }
+    if (
+      code === 503 ||
+      code === 504 ||
+      statusText.includes('UNAVAILABLE') ||
+      statusText.includes('DEADLINE_EXCEEDED')
+    ) {
+      return {
+        status: code === 504 || statusText.includes('DEADLINE_EXCEEDED') ? 504 : 503,
+        body: {
+          error:
+            'El servicio de lectura IA presenta alta demanda temporal en este instante. Puedes reintentar en unos segundos o digitar los datos.',
+        },
       };
     }
     return {
