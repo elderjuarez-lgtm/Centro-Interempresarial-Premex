@@ -37,7 +37,7 @@ const DB_VERSION = 1;
 const RECEIPTS_COLLECTION = 'viaticos_receipts';
 const DEFAULT_WORKSPACE_ID = 'premex-viaticos-principal';
 const MAX_FIRESTORE_CHUNK_CHARS = 700_000;
-const MAX_CHUNKS_PER_RECEIPT = 20;
+const MAX_CHUNKS_PER_RECEIPT = 36;
 
 // Graceful in-memory cache + deduplication of in-flight Firestore downloads
 const memoryFallback = new Map<string, StoredReceiptMedia>();
@@ -495,7 +495,7 @@ export async function uploadReceiptMediaToCloud(
         return {
           cloudSynced: false,
           cloudError:
-            'El archivo PDF excede el tamaño máximo de respaldo en la nube (~10 MB). Comprímelo para compartirlo entre usuarios.',
+            'El archivo PDF excede el tamaño máximo de respaldo en la nube (~18 MB). Comprímelo para compartirlo entre usuarios.',
         };
       }
 

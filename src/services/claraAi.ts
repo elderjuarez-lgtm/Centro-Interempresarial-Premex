@@ -1,8 +1,10 @@
 import { auth } from './auth';
 import {
   ensureDataUrlWithinLimit,
+  optimizePdfDataUrlForUpload,
   prepareFileForExtraction,
   readFileAsDataUrl,
+  splitPdfIntoPageChunks,
 } from './viaticosInvoiceAi';
 
 export interface ClaraExtractedInvoiceData {
@@ -71,26 +73,85 @@ export async function extractClaraInvoiceFile(params: {
   const prepared = await prepareFileForExtraction(params.file, rawUrl);
   const safeMedia = await ensureDataUrlWithinLimit(prepared.dataUrl, prepared.mimeType);
 
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 55_000) : null;
+  let uploadDataUrl = safeMedia.dataUrl;
+  if (safeMedia.mimeType === 'application/pdf') {
+    uploadDataUrl = await optimizePdfDataUrlForUpload(uploadDataUrl);
+  }
+
+  const postClaraRequest = async (dataUrlToSend: string, nameToSend: string) => {
+    const maxAttempts = 3;
+    let lastRes: Response | null = null;
+    let lastPayload: any = {};
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, attempt === 1 ? 1800 : 3200));
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 55_000) : null;
+      try {
+        const res = await fetch('/api/clara/extract-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller?.signal,
+          body: JSON.stringify({
+            base64Data: dataUrlToSend,
+            mimeType: safeMedia.mimeType,
+            fileName: nameToSend,
+            expectedCurrency: params.expectedCurrency,
+            expectedAmount: params.expectedAmount,
+            expectedMerchant: params.expectedMerchant,
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        lastRes = res;
+        lastPayload = payload;
+        if (res.ok) return { res, payload };
+        const isTransient = res.status === 502 || res.status === 503 || res.status === 504;
+        if (!isTransient || attempt >= maxAttempts - 1) {
+          return { res, payload };
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    return { res: lastRes!, payload: lastPayload };
+  };
 
   try {
-    const res = await fetch('/api/clara/extract-invoice', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller?.signal,
-      body: JSON.stringify({
-        base64Data: safeMedia.dataUrl,
-        mimeType: safeMedia.mimeType,
-        fileName: params.file.name,
-        expectedCurrency: params.expectedCurrency,
-        expectedAmount: params.expectedAmount,
-        expectedMerchant: params.expectedMerchant,
-      }),
-    });
+    let { res, payload } = await postClaraRequest(uploadDataUrl, params.file.name);
 
-    const payload = await res.json().catch(() => ({}));
+    if (res.status === 413 && safeMedia.mimeType === 'application/pdf') {
+      const split = await splitPdfIntoPageChunks(uploadDataUrl, 3_600_000, 2);
+      if (split && split.chunks.length > 1) {
+        const maxChunks = Math.min(split.chunks.length, 3);
+        for (let i = 0; i < maxChunks; i++) {
+          const chunk = split.chunks[i];
+          if (chunk.dataUrl.length > 5_200_000) continue;
+          const chunkAttempt = await postClaraRequest(
+            chunk.dataUrl,
+            `${params.file.name} (págs. ${chunk.fromPage}-${chunk.toPage})`
+          );
+          if (chunkAttempt.res.ok) {
+            res = chunkAttempt.res;
+            payload = chunkAttempt.payload;
+            if (
+              Number(payload?.extracted?.total || 0) > 0 ||
+              String(payload?.extracted?.razonSocialEmisor || '').trim()
+            ) {
+              break;
+            }
+          }
+        }
+      }
+    }
+
     if (!res.ok) {
+      if (res.status === 413) {
+        throw new Error(
+          'El PDF supera el límite de transferencia de este servidor (~4.5 MB en Vercel para una sola página). Puedes comprimirlo o usar una versión multipágina.'
+        );
+      }
       throw new Error(payload?.error || `Error de extracción IA (HTTP ${res.status}).`);
     }
 
@@ -125,8 +186,11 @@ export async function extractClaraInvoiceFile(params: {
       notasExtraccion: String(raw.notasExtraccion || '').trim(),
       modelUsed: typeof payload?.modelUsed === 'string' ? payload.modelUsed : undefined,
     };
-  } finally {
-    if (timer) clearTimeout(timer);
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('La extracción IA de la factura Clara excedió el tiempo de espera.');
+    }
+    throw err;
   }
 }
 

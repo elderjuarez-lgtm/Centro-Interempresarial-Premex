@@ -33,8 +33,8 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 async function startServer() {
   const app = express();
 
-  // Support invoice images & PDFs encoded in base64 (up to 25MB)
-  app.use(express.json({ limit: '25mb' }));
+  // Support invoice images & PDFs encoded in base64 (up to ~18 MB binary / 35 MB JSON)
+  app.use(express.json({ limit: '35mb' }));
 
   // Health check
   app.get('/api/health', (_req, res) => {

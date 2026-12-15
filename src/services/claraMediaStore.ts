@@ -37,7 +37,7 @@ const DB_VERSION = 1;
 const RECEIPTS_COLLECTION = 'clara_receipts';
 const DEFAULT_WORKSPACE_ID = 'premex-clara-principal';
 const MAX_FIRESTORE_CHUNK_CHARS = 700_000;
-const MAX_CHUNKS_PER_RECEIPT = 20;
+const MAX_CHUNKS_PER_RECEIPT = 36;
 
 const memoryFallback = new Map<string, StoredClaraMedia>();
 const inFlightCloudReads = new Map<string, Promise<StoredClaraMedia | null>>();
@@ -422,7 +422,7 @@ export async function uploadClaraMediaToCloud(
         return {
           cloudSynced: false,
           cloudError:
-            'El PDF excede el límite máximo de respaldo en la nube (~10 MB).',
+            'El PDF excede el límite máximo de respaldo en la nube (~18 MB).',
         };
       }
 

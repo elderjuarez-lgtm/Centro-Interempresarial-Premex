@@ -477,28 +477,30 @@ async function runInvoiceExtractionWithFailover(params: {
 }): Promise<{ extracted: Record<string, unknown>; modelUsed: string }> {
   const customModel = (process.env.GEMINI_INVOICE_MODEL || '').trim();
   const now = Date.now();
-  const extraTimeoutMs = params.multiInvoice ? 14_000 : 0;
+  const isHeavyPayload = (params.filePart?.inlineData?.data?.length || 0) > 2_000_000;
+  const extraTimeoutMs = params.multiInvoice ? 14_000 : isHeavyPayload ? 8_000 : 0;
 
   const candidateLadder: ExtractionAttemptSpec[] = [
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: true, delayBeforeMs: 150, timeoutMs: 22_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 200, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: false, delayBeforeMs: 200, timeoutMs: 22_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 1_600, timeoutMs: 20_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', useLowThinking: false, useSchema: false, delayBeforeMs: 3_000, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-4-hydrogen', useLowThinking: true, useSchema: true, delayBeforeMs: 300, timeoutMs: 16_000 },
   ];
 
-  const healthyFirst = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
-  const coolingLast = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) > now);
-  const orderedLadder = [...healthyFirst, ...coolingLast];
+  const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
+  const orderedLadder = healthyOnly.length > 0 ? healthyOnly : candidateLadder;
 
   const attempts: ExtractionAttemptSpec[] = customModel
     ? [
-        { model: customModel, useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 18_000 + extraTimeoutMs },
+        { model: customModel, useLowThinking: false, useSchema: true, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
         ...orderedLadder.filter((a) => a.model !== customModel),
       ]
     : orderedLadder;
 
   const deadlineAt = Date.now() + 54_000;
   let lastError: unknown = null;
+  let sawTransient503 = false;
+  let transient503Error: unknown = null;
   const skippedModels = new Set<string>();
 
   for (let i = 0; i < attempts.length; i++) {
@@ -555,15 +557,18 @@ async function runInvoiceExtractionWithFailover(params: {
         `[viaticos/extract-invoice] Attempt ${i + 1}/${attempts.length} failed on ${attempt.model} (code=${code}, status=${statusText || 'ERR'}): ${shortMsg}`
       );
 
+      if (code === 503 || code === 504 || statusText.includes('UNAVAILABLE') || statusText.includes('DEADLINE_EXCEEDED')) {
+        sawTransient503 = true;
+        transient503Error = err;
+      }
+
       if (code === 404 || statusText.includes('NOT_FOUND')) {
         skippedModels.add(attempt.model);
         modelCooldownUntil.set(attempt.model, Date.now() + 60 * 60_000);
       } else if (code === 429 || statusText.includes('RESOURCE_EXHAUSTED')) {
         skippedModels.add(attempt.model);
         const isPerDay = statusText.includes('PERDAY') || statusText.includes('PER_DAY') || rawMessage.toUpperCase().includes('PER DAY');
-        modelCooldownUntil.set(attempt.model, Date.now() + (isPerDay ? 30 * 60_000 : 90_000));
-      } else if (code === 503 || statusText.includes('UNAVAILABLE') || statusText.includes('DEADLINE_EXCEEDED')) {
-        modelCooldownUntil.set(attempt.model, Date.now() + 60_000);
+        modelCooldownUntil.set(attempt.model, Date.now() + (isPerDay ? 30 * 60_000 : 60_000));
       }
 
       if (
@@ -580,7 +585,7 @@ async function runInvoiceExtractionWithFailover(params: {
     }
   }
 
-  throw lastError || new Error('No se pudo completar la lectura de la factura.');
+  throw (sawTransient503 ? transient503Error : lastError) || new Error('No se pudo completar la lectura de la factura.');
 }
 
 export async function processExtractInvoiceBody(

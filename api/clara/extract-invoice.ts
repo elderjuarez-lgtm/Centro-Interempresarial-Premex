@@ -280,20 +280,20 @@ export async function processClaraExtractInvoiceBody(
       .filter(Boolean)
       .join(' ');
 
+    const isHeavyPayload = pureBase64.length > 2_000_000;
     const candidateLadder = [
-      { model: 'gemini-3.5-flash-lite', useSchema: true },
-      { model: 'gemini-4-hydrogen', useSchema: true },
-      { model: 'gemini-3.5-flash-lite', useSchema: false },
-      { model: 'gemini-4-hydrogen', useSchema: false },
+      { model: 'gemini-3.5-flash-lite', useSchema: true, delayMs: 0, timeoutMs: isHeavyPayload ? 30_000 : 24_000 },
+      { model: 'gemini-3.5-flash-lite', useSchema: false, delayMs: 1_600, timeoutMs: isHeavyPayload ? 22_000 : 20_000 },
+      { model: 'gemini-3.5-flash-lite', useSchema: false, delayMs: 3_000, timeoutMs: 18_000 },
+      { model: 'gemini-4-hydrogen', useSchema: true, delayMs: 300, timeoutMs: 16_000 },
     ];
     const now = Date.now();
-    const orderedAttempts = [
-      ...candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now),
-      ...candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) > now),
-    ];
+    const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
+    const orderedAttempts = healthyOnly.length > 0 ? healthyOnly : candidateLadder;
 
-    const deadlineAt = Date.now() + 48_000;
+    const deadlineAt = Date.now() + 52_000;
     let lastError: unknown = null;
+    let transient503Error: unknown = null;
     for (const key of apiKeys) {
       const ai = createGeminiClient(key);
       let keyAuthFailed = false;
@@ -302,10 +302,12 @@ export async function processClaraExtractInvoiceBody(
         const remaining = deadlineAt - Date.now();
         if (remaining <= 2_500) break;
 
-        const { model, useSchema } = orderedAttempts[i];
-        if (i > 0) await sleep(Math.min(180, Math.max(0, remaining - 2_500)));
+        const { model, useSchema, delayMs, timeoutMs } = orderedAttempts[i];
+        if (i > 0 && delayMs > 0) {
+          await sleep(Math.min(delayMs, Math.max(0, remaining - 2_500)));
+        }
 
-        const effectiveTimeout = Math.min(18_000, Math.max(2_500, deadlineAt - Date.now()));
+        const effectiveTimeout = Math.min(timeoutMs, Math.max(2_500, deadlineAt - Date.now()));
 
         try {
           const config: Record<string, unknown> = {
@@ -365,6 +367,9 @@ export async function processClaraExtractInvoiceBody(
           console.warn(
             `[clara/extract-invoice] Attempt ${i + 1}/${orderedAttempts.length} failed on ${model} (schema=${useSchema}, code=${code}, status=${statusText || 'ERR'}): ${rawMessage.replace(/\s+/g, ' ').slice(0, 180)}`
           );
+          if (code === 503 || code === 504 || statusText.includes('UNAVAILABLE') || statusText.includes('DEADLINE_EXCEEDED')) {
+            transient503Error = err;
+          }
           if (
             code === 403 ||
             statusText.includes('API_KEY_INVALID') ||
@@ -374,9 +379,8 @@ export async function processClaraExtractInvoiceBody(
             break;
           }
           if (code === 429 || statusText.includes('RESOURCE_EXHAUSTED')) {
-            modelCooldownUntil.set(model, Date.now() + 90_000);
-          } else if (code === 503 || statusText.includes('UNAVAILABLE')) {
-            modelCooldownUntil.set(model, Date.now() + 45_000);
+            const isPerDay = statusText.includes('PERDAY') || statusText.includes('PER_DAY') || rawMessage.toUpperCase().includes('PER DAY');
+            modelCooldownUntil.set(model, Date.now() + (isPerDay ? 30 * 60_000 : 60_000));
           }
         }
       }
@@ -386,7 +390,7 @@ export async function processClaraExtractInvoiceBody(
       }
     }
 
-    throw lastError || new Error('No se pudo extraer la factura.');
+    throw (transient503Error || lastError || new Error('No se pudo extraer la factura.'));
   } catch (err: any) {
     const { code, statusText } = extractUpstreamErrorMeta(err);
     if (code === 403 || statusText.includes('API_KEY_INVALID')) {

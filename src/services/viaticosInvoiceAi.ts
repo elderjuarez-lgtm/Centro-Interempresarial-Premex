@@ -37,7 +37,9 @@ export interface ExtractedInvoiceData {
 const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i;
 // Fast mobile upload budget (~650 KB JPEG <= 880k base64 chars) — crisp for OCR & single-doc Firestore sync
 const MAX_SAFE_IMAGE_DATAURL_CHARS = 880_000;
-const MAX_SAFE_PDF_DATAURL_CHARS = 4_000_000;
+// Up to ~18 MB binary PDF (~24M base64 chars); if a 4.5 MB host returns HTTP 413, multi-page PDFs auto-split into safe chunks
+const MAX_SAFE_PDF_DATAURL_CHARS = 24_000_000;
+const VERCEL_SAFE_PDF_CHUNK_CHARS = 3_600_000;
 
 export function detectInvoiceFileKind(file: File): {
   kind: 'pdf' | 'image' | 'unsupported';
@@ -421,27 +423,78 @@ function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function extractInvoiceViaServer(params: {
+export async function optimizePdfDataUrlForUpload(dataUrl: string): Promise<string> {
+  if (!dataUrl || dataUrl.length <= VERCEL_SAFE_PDF_CHUNK_CHARS) {
+    return dataUrl;
+  }
+  try {
+    const pdfBytes = dataUrlToUint8Array(dataUrl);
+    const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const repackedBytes = await doc.save({ useObjectStreams: true });
+    const repackedUrl = uint8ArrayToPdfDataUrl(repackedBytes);
+    if (repackedUrl && repackedUrl.length < dataUrl.length) {
+      return repackedUrl;
+    }
+  } catch {
+    // Keep original PDF data URL if repacking fails
+  }
+  return dataUrl;
+}
+
+export async function splitPdfIntoPageChunks(
+  dataUrl: string,
+  maxChunkChars = VERCEL_SAFE_PDF_CHUNK_CHARS,
+  maxPagesPerChunk = 3
+): Promise<{ chunks: { dataUrl: string; fromPage: number; toPage: number }[]; totalPages: number } | null> {
+  try {
+    const pdfBytes = dataUrlToUint8Array(dataUrl);
+    const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const totalPages = Math.max(1, srcDoc.getPageCount());
+    if (totalPages <= 1) {
+      return { chunks: [{ dataUrl, fromPage: 1, toPage: 1 }], totalPages: 1 };
+    }
+
+    const chunks: { dataUrl: string; fromPage: number; toPage: number }[] = [];
+    let pageCursor = 0;
+    while (pageCursor < totalPages) {
+      let span = Math.min(maxPagesPerChunk, totalPages - pageCursor);
+      let builtDataUrl = '';
+      while (span >= 1) {
+        const chunkDoc = await PDFDocument.create();
+        const indices = Array.from({ length: span }, (_, k) => pageCursor + k);
+        const copiedPages = await chunkDoc.copyPages(srcDoc, indices);
+        copiedPages.forEach((p) => chunkDoc.addPage(p));
+        const bytes = await chunkDoc.save({ useObjectStreams: true });
+        const candidateUrl = uint8ArrayToPdfDataUrl(bytes);
+        if (candidateUrl.length <= maxChunkChars || span === 1) {
+          builtDataUrl = candidateUrl;
+          break;
+        }
+        span -= 1;
+      }
+      chunks.push({
+        dataUrl: builtDataUrl,
+        fromPage: pageCursor + 1,
+        toPage: pageCursor + span,
+      });
+      pageCursor += span;
+    }
+    return { chunks, totalPages };
+  } catch {
+    return null;
+  }
+}
+
+async function postSingleInvoiceExtractionRequest(params: {
   dataUrl: string;
   mimeType: string;
   fileName: string;
   baseCurrency: ViaticoCurrency;
   availableCostCenters?: string[];
-}): Promise<ExtractedInvoiceData> {
-  const safeMedia = await ensureDataUrlWithinLimit(params.dataUrl, params.mimeType);
-
-  if (
-    safeMedia.mimeType === 'application/pdf' &&
-    safeMedia.dataUrl.length > MAX_SAFE_PDF_DATAURL_CHARS
-  ) {
-    throw new Error(
-      'El PDF supera el tamaño máximo recomendado (~3 MB) para lectura automática. El archivo quedó adjunto: puedes reducir el PDF o ingresar los datos manualmente.'
-    );
-  }
-
+}): Promise<{ status: number; payload: any }> {
   const requestBody = JSON.stringify({
-    base64Data: safeMedia.dataUrl,
-    mimeType: safeMedia.mimeType,
+    base64Data: params.dataUrl,
+    mimeType: params.mimeType,
     fileName: params.fileName,
     baseCurrency: params.baseCurrency,
     ...(params.availableCostCenters?.length
@@ -449,13 +502,13 @@ export async function extractInvoiceViaServer(params: {
       : {}),
   });
 
-  const maxClientAttempts = 2;
+  const maxClientAttempts = 3;
   let response: Response | null = null;
   let payload: any = {};
 
   for (let attempt = 0; attempt < maxClientAttempts; attempt++) {
     if (attempt > 0) {
-      await waitMs(1300);
+      await waitMs(attempt === 1 ? 1800 : 3200);
     }
 
     const controller =
@@ -488,7 +541,7 @@ export async function extractInvoiceViaServer(params: {
     payload = await response.json().catch(() => ({}));
 
     if (response.ok) {
-      break;
+      return { status: response.status, payload };
     }
 
     const isTransient =
@@ -499,19 +552,86 @@ export async function extractInvoiceViaServer(params: {
       continue;
     }
 
-    if (response.status === 413) {
+    return { status: response.status, payload };
+  }
+
+  return { status: response?.status || 500, payload };
+}
+
+export async function extractInvoiceViaServer(params: {
+  dataUrl: string;
+  mimeType: string;
+  fileName: string;
+  baseCurrency: ViaticoCurrency;
+  availableCostCenters?: string[];
+}): Promise<ExtractedInvoiceData> {
+  const safeMedia = await ensureDataUrlWithinLimit(params.dataUrl, params.mimeType);
+
+  let uploadDataUrl = safeMedia.dataUrl;
+  if (safeMedia.mimeType === 'application/pdf') {
+    if (uploadDataUrl.length > VERCEL_SAFE_PDF_CHUNK_CHARS) {
+      uploadDataUrl = await optimizePdfDataUrlForUpload(uploadDataUrl);
+    }
+
+    if (uploadDataUrl.length > MAX_SAFE_PDF_DATAURL_CHARS) {
       throw new Error(
-        'La imagen o documento es demasiado pesado para el servidor (HTTP 413). Intenta tomar la foto con menor resolución o presiona "Reintentar lectura IA".'
+        'El PDF supera el tamaño máximo permitido (~18 MB) para lectura automática. El archivo quedó adjunto: puedes comprimir el PDF o ingresar los datos manualmente.'
       );
     }
-    if (response.status === 404 && !payload?.error) {
+  }
+
+  let { status, payload } = await postSingleInvoiceExtractionRequest({
+    dataUrl: uploadDataUrl,
+    mimeType: safeMedia.mimeType,
+    fileName: params.fileName,
+    baseCurrency: params.baseCurrency,
+    availableCostCenters: params.availableCostCenters,
+  });
+
+  // Fallback for serverless hosts (e.g. Vercel 4.5 MB cap): split multi-page heavy PDFs into safe chunks
+  if (status === 413 && safeMedia.mimeType === 'application/pdf') {
+    const split = await splitPdfIntoPageChunks(uploadDataUrl, VERCEL_SAFE_PDF_CHUNK_CHARS, 2);
+    if (split && split.chunks.length > 1) {
+      const maxChunksToScan = Math.min(split.chunks.length, 3);
+      for (let i = 0; i < maxChunksToScan; i++) {
+        const chunk = split.chunks[i];
+        if (chunk.dataUrl.length > 5_200_000) continue;
+        const chunkRes = await postSingleInvoiceExtractionRequest({
+          dataUrl: chunk.dataUrl,
+          mimeType: 'application/pdf',
+          fileName: `${params.fileName} (págs. ${chunk.fromPage}-${chunk.toPage})`,
+          baseCurrency: params.baseCurrency,
+          availableCostCenters: params.availableCostCenters,
+        });
+        if (chunkRes.status >= 200 && chunkRes.status < 300) {
+          status = chunkRes.status;
+          payload = chunkRes.payload;
+          const candidate = payload?.extracted;
+          if (
+            candidate &&
+            (Number(candidate.valorFactura || 0) > 0 || String(candidate.proveedor || '').trim())
+          ) {
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (status < 200 || status >= 300) {
+    if (status === 413) {
+      throw new Error(
+        'El PDF supera el límite de transferencia de este servidor (~4.5 MB en Vercel para una sola página). Tu comprobante quedó adjunto: puedes comprimirlo o digitar los datos manualmente.'
+      );
+    }
+    if (status === 404 && !payload?.error) {
       throw new Error(
         'El servicio de lectura IA (/api/viaticos/extract-invoice) no está publicado en este despliegue (HTTP 404). Vuelve a desplegar la aplicación con la carpeta api/ y la variable GEMINI_API_KEY.'
       );
     }
     throw new Error(
       payload?.error ||
-        `No se pudo extraer los datos de la factura (HTTP ${response.status}).`
+        `No se pudo extraer los datos de la factura (HTTP ${status}).`
     );
   }
 
@@ -768,7 +888,7 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     srcDoc = null;
     if (params.dataUrl.length > MAX_SAFE_PDF_DATAURL_CHARS) {
       throw new Error(
-        'No se pudo dividir el PDF pesado automáticamente. Comprime el PDF a menos de 3 MB o divídelo en archivos más pequeños.'
+        'No se pudo dividir el PDF pesado automáticamente (>18 MB). Comprime el PDF o divídelo en archivos más pequeños.'
       );
     }
     chunks = [
