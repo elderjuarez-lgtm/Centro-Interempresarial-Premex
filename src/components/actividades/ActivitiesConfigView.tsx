@@ -9,7 +9,6 @@ import {
   Users,
   Bell,
   ClipboardList,
-  UserPlus,
   Sparkles,
   FileSpreadsheet,
 } from 'lucide-react';
@@ -161,14 +160,17 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
         byEmail.set(em, { email: em, nombre: r.nombre || em });
       }
     });
-    suitePermissionRecords.forEach((u) => {
-      const em = normalizeEmail(u.email);
-      if (u.active && em && em.includes('@') && !byEmail.has(em)) {
-        byEmail.set(em, { email: em, nombre: u.displayName || em });
-      }
-    });
     return Array.from(byEmail.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
-  }, [data.responsibles, data.notificationRecipients, suitePermissionRecords]);
+  }, [data.responsibles, data.notificationRecipients]);
+
+  const suitePermissionByEmail = useMemo(() => {
+    const map = new Map<string, UserPermissionRecord>();
+    suitePermissionRecords.forEach((rec) => {
+      const em = normalizeEmail(rec.email);
+      if (em) map.set(em, rec);
+    });
+    return map;
+  }, [suitePermissionRecords]);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -199,13 +201,6 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       }),
     [data.notificationRecipients, data.responsibles]
   );
-
-  const importableSuiteUsers = useMemo(() => {
-    const existingEmails = new Set(data.responsibles.map((r) => normalizeEmail(r.email)));
-    return suitePermissionRecords.filter(
-      (u) => u.active && u.email && !existingEmails.has(normalizeEmail(u.email))
-    );
-  }, [data.responsibles, suitePermissionRecords]);
 
   // ---------- Activity CRUD ----------
   const startNewActivity = () => {
@@ -517,22 +512,6 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
     });
 
     resetResponsibleForm();
-  };
-
-  const handleImportSuiteUser = (u: UserPermissionRecord) => {
-    onUpdateWorkspace((prev) => ({
-      ...prev,
-      responsibles: [
-        ...prev.responsibles,
-        {
-          id: `resp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          nombre: u.displayName || u.email.split('@')[0],
-          email: normalizeEmail(u.email),
-          cargo: u.role === 'admin' ? 'Administrador' : 'Analista',
-          activo: true,
-        },
-      ],
-    }));
   };
 
   // ---------- Society CRUD (With Country + 1 or Multiple Responsibles Assignment) ----------
@@ -1641,39 +1620,19 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </div>
               </form>
             )}
-
-            {canEdit && importableSuiteUsers.length > 0 && (
-              <div className="pt-2 border-t border-slate-100">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Importar usuarios de Premex 360
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {importableSuiteUsers.slice(0, 8).map((u) => (
-                    <button
-                      key={u.email}
-                      type="button"
-                      onClick={() => handleImportSuiteUser(u)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-stone-50 hover:bg-emerald-50 hover:text-emerald-900 border border-stone-200 rounded-xl cursor-pointer"
-                    >
-                      <UserPlus className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>{u.displayName || u.email}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs min-w-[820px]">
+              <table className="w-full text-left border-collapse text-xs min-w-[900px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Responsable</th>
                     <th className="px-3 py-3">Correo</th>
                     <th className="px-3 py-3">Empresas</th>
                     <th className="px-3 py-3">Notifica a</th>
-                    <th className="px-3 py-3">Estado</th>
+                    <th className="px-3 py-3">Permiso Ajustes</th>
+                    <th className="px-3 py-3">Catálogo</th>
                     {canEdit && <th className="px-4 py-3 text-right">Acciones</th>}
                   </tr>
                 </thead>
@@ -1683,6 +1642,14 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       .filter((s) => normalizeResponsibleIds(s.responsablesIds).includes(r.id))
                       .map((s) => s.codigo);
                     const notifyTargets = r.notificarA || [];
+                    const permRec = r.email
+                      ? suitePermissionByEmail.get(normalizeEmail(r.email))
+                      : undefined;
+                    const hasActividadesPerm = Boolean(
+                      permRec &&
+                        permRec.active &&
+                        (permRec.role === 'admin' || permRec.allowedModules.includes('actividades'))
+                    );
                     return (
                       <tr key={r.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
@@ -1704,6 +1671,19 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             </div>
                           ) : (
                             <span className="text-slate-400">Lista general</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          {!r.email || !r.email.includes('@') ? (
+                            <span className="text-slate-400">Sin correo</span>
+                          ) : permRec?.role === 'admin' ? (
+                            <span className="font-semibold text-emerald-700">Admin</span>
+                          ) : hasActividadesPerm ? (
+                            <span className="font-semibold text-emerald-700">Habilitado</span>
+                          ) : permRec && !permRec.active ? (
+                            <span className="font-semibold text-rose-600">Inactivo en Ajustes</span>
+                          ) : (
+                            <span className="font-semibold text-amber-700">Sin permiso en Ajustes</span>
                           )}
                         </td>
                         <td className="px-3 py-3">

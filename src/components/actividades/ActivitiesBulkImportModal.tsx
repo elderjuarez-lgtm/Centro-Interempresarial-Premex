@@ -88,13 +88,13 @@ export const ActivitiesBulkImportModal: React.FC<ActivitiesBulkImportModalProps>
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
 
-  const existingSuiteEmailSet = useMemo(() => {
-    const set = new Set<string>();
+  const suiteRecordByEmail = useMemo(() => {
+    const map = new Map<string, UserPermissionRecord>();
     suitePermissionRecords.forEach((rec) => {
       const em = normalizeEmail(rec.email);
-      if (em) set.add(em);
+      if (em) map.set(em, rec);
     });
-    return set;
+    return map;
   }, [suitePermissionRecords]);
 
   const extraDirectoryRows = useMemo(() => {
@@ -141,12 +141,12 @@ export const ActivitiesBulkImportModal: React.FC<ActivitiesBulkImportModalProps>
     parsedPreview.result.responsibles.forEach((resp) => {
       const em = normalizeEmail(resp.email);
       if (!em || !em.includes('@')) return;
-      if (existingSuiteEmailSet.has(em) || seen.has(em)) return;
+      if (suiteRecordByEmail.has(em) || seen.has(em)) return;
       seen.add(em);
       out.push({ email: em, nombre: resp.nombre });
     });
     return out;
-  }, [parsedPreview.result, canGrantSuiteAccess, existingSuiteEmailSet]);
+  }, [parsedPreview.result, canGrantSuiteAccess, suiteRecordByEmail]);
 
   if (!isOpen) return null;
 
@@ -684,8 +684,15 @@ export const ActivitiesBulkImportModal: React.FC<ActivitiesBulkImportModalProps>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {result.responsibles.map((resp) => {
-                          const hasSuiteAccess =
-                            resp.email && existingSuiteEmailSet.has(normalizeEmail(resp.email));
+                          const existingRec = resp.email
+                            ? suiteRecordByEmail.get(normalizeEmail(resp.email))
+                            : undefined;
+                          const hasActivitiesAccess = Boolean(
+                            existingRec &&
+                              existingRec.active &&
+                              (existingRec.role === 'admin' ||
+                                existingRec.allowedModules.includes('actividades'))
+                          );
                           return (
                             <tr key={resp.key} className="hover:bg-slate-50/70">
                               <td className="px-3.5 py-2 font-bold text-slate-900">
@@ -715,12 +722,18 @@ export const ActivitiesBulkImportModal: React.FC<ActivitiesBulkImportModalProps>
                               <td className="px-3 py-2 text-[11px] font-semibold">
                                 {resp.hasMissingEmail ? (
                                   <span className="text-amber-700">Falta correo</span>
-                                ) : hasSuiteAccess ? (
-                                  <span className="text-emerald-700">Registrado</span>
+                                ) : existingRec?.role === 'admin' ? (
+                                  <span className="text-emerald-700">Admin (acceso total)</span>
+                                ) : hasActivitiesAccess ? (
+                                  <span className="text-emerald-700">Habilitado en Actividades</span>
+                                ) : existingRec && !existingRec.active ? (
+                                  <span className="text-rose-600">Inactivo en Ajustes</span>
+                                ) : existingRec ? (
+                                  <span className="text-amber-700">Sin permiso Actividades en Ajustes</span>
                                 ) : canGrantSuiteAccess && grantSuiteAccess ? (
-                                  <span className="text-teal-700">Se habilitará al guardar</span>
+                                  <span className="text-teal-700">Se habilitará solo en Actividades</span>
                                 ) : (
-                                  <span className="text-slate-500">Sin acceso suite aún</span>
+                                  <span className="text-slate-500">Pendiente en Ajustes</span>
                                 )}
                               </td>
                             </tr>

@@ -926,13 +926,25 @@ export const isActivitiesLeadPermissions = (
   permissions: Pick<EffectivePermissions, 'isAdmin' | 'userType'>
 ): boolean => permissions.isAdmin || permissions.userType === 'autorizador';
 
+export const isEmailActiveInActivitiesCatalog = (
+  data: Pick<ActivitiesWorkspaceData, 'responsibles'>,
+  userEmail?: string | null
+): boolean => {
+  const norm = normalizeEmail(userEmail || '');
+  if (!norm) return false;
+  return data.responsibles.some((r) => r.activo && normalizeEmail(r.email) === norm);
+};
+
 /**
- * Enforces visibility for Panel de Actividades:
- * - Administrators see the complete workspace (all societies, activities, responsibles).
- * - Area / Company Leads (`userType === 'autorizador'`) see all societies & activities
- *   within their assigned companies in `actividades` (or all active societies if scope is `'all'`),
- *   along with the responsibles participating in those societies.
- * - Regular users see ONLY the societies and activities assigned to their email in the catalog.
+ * Enforces double-control visibility for Panel de Actividades:
+ * - Administrators see the complete workspace (all societies, activities, responsibles),
+ *   without needing their email in the module catalog.
+ * - Non-admin users MUST have BOTH:
+ *     1. `actividades` permission enabled in Ajustes, AND
+ *     2. Their email created and active in `data.responsibles`.
+ * - Area / Company Leads (`userType === 'autorizador'`) passing double control see all
+ *   societies & activities within their assigned companies in `actividades` (or all if `'all'`).
+ * - Regular users passing double control see ONLY the societies and activities assigned to their email.
  */
 export const filterActivitiesWorkspaceForUser = (
   data: ActivitiesWorkspaceData,
@@ -944,6 +956,18 @@ export const filterActivitiesWorkspaceForUser = (
   }
 
   const normEmail = normalizeEmail(userEmail || permissions.email || '');
+  const hasPermissionInAjustes = permissions.canAccessModule('actividades');
+  const isRegisteredInCatalog = isEmailActiveInActivitiesCatalog(data, normEmail);
+
+  if (!hasPermissionInAjustes || !isRegisteredInCatalog) {
+    return {
+      ...data,
+      societies: [],
+      responsibles: [],
+      activities: [],
+    };
+  }
+
   const allActiveResponsibleIds = data.responsibles
     .filter((r) => r.activo)
     .map((r) => r.id);
@@ -1043,6 +1067,7 @@ export const filterActivitiesWorkspaceForUser = (
     return {
       ...data,
       societies: [],
+      responsibles: [],
       activities: [],
     };
   }
@@ -1101,9 +1126,17 @@ export const filterActivitiesWorkspaceForUser = (
       }
     });
 
+  const neededRespIds = new Set<string>(matchedRespIds);
+  visibleActivities.forEach((act) => {
+    Object.values(act.responsablesPorSociedad || {}).forEach((ids) => {
+      normalizeResponsibleIds(ids).forEach((id) => neededRespIds.add(id));
+    });
+  });
+
   return {
     ...data,
     societies: visibleSocieties,
+    responsibles: data.responsibles.filter((r) => neededRespIds.has(r.id)),
     activities: visibleActivities,
   };
 };

@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   CalendarClock,
   ListTodo,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   ActiveModuleId,
@@ -43,6 +44,7 @@ import {
   getPeriodActivationStatus,
   hasAnyGoogleTaskLink,
   isActivitiesLeadPermissions,
+  isEmailActiveInActivitiesCatalog,
   makeAutoTasksOptInExecutionId,
   makeClosureExecutionId,
   makePeriodDispatchExecutionId,
@@ -2209,6 +2211,51 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     completingAssignment &&
       getGoogleTaskLinkForEmail(completingAssignment.execution, effectiveUserEmail)
   );
+
+  const hasCatalogAccess =
+    isAdmin || isEmailActiveInActivitiesCatalog(data, effectiveUserEmail);
+  const isCatalogLoaded = data.responsibles.length > 0 || Boolean(data.lastSavedAtIso);
+
+  if (!isAdmin && isCatalogLoaded && !hasCatalogAccess) {
+    return (
+      <div className="min-h-screen bg-[#F6F7F5] text-zinc-900 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-stone-200 p-6 sm:p-7 space-y-5 text-center shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+              Doble Control Requerido
+            </div>
+            <h2 className="text-lg font-extrabold text-zinc-900 tracking-tight">
+              Correo no registrado en el Catálogo de Actividades
+            </h2>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              Tu cuenta (<span className="font-mono font-semibold text-zinc-800">{effectiveUserEmail}</span>) tiene permiso en Ajustes, pero para participar en{' '}
+              <strong className="text-zinc-900">Panel de Actividades</strong> también debe estar creada y activa dentro del{' '}
+              <strong className="text-zinc-900">Catálogo de Responsables</strong>.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => onSwitchModule('launcher')}
+              className="flex-1 px-4 py-2.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl transition-colors cursor-pointer"
+            >
+              Volver al Portal de Módulos
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="px-4 py-2.5 text-xs font-semibold text-zinc-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isExpressTasksMode) {
     const personalExpressAssignments = effectiveUserEmail
