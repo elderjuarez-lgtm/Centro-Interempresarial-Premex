@@ -10,8 +10,8 @@ import {
   Bell,
   ClipboardList,
   UserPlus,
-  Mail,
   Sparkles,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   ActivityNotificationRecipient,
@@ -24,9 +24,14 @@ import {
 } from '../../types';
 import {
   ACTIVITY_PERIODICITY_OPTIONS,
+  MONTHS_SHORT_ES,
   computeBusinessDayDetailsForPeriod,
+  formatApplicableMonthsSummary,
+  formatBusinessDayLabel,
   formatPeriodLabel,
   formatShortDateEs,
+  getDefaultApplicableMonths,
+  getEffectiveApplicableMonths,
   normalizeResponsibleIds,
   resolveCompletionNotificationRecipients,
 } from '../../utils/activities';
@@ -51,6 +56,7 @@ interface ActivitiesConfigViewProps {
   canEdit: boolean;
   initialSubTab?: ActivitiesConfigSubTab;
   openNewActivityTrigger?: number;
+  onOpenBulkImport?: () => void;
   onUpdateWorkspace: (updater: (prev: ActivitiesWorkspaceData) => ActivitiesWorkspaceData) => void;
 }
 
@@ -60,6 +66,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
   canEdit,
   initialSubTab = 'actividades',
   openNewActivityTrigger = 0,
+  onOpenBulkImport,
   onUpdateWorkspace,
 }) => {
   const [subTab, setSubTab] = useState<ActivitiesConfigSubTab>(initialSubTab);
@@ -69,6 +76,9 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
   const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
   const [actNombre, setActNombre] = useState('');
   const [actPeriodicidad, setActPeriodicidad] = useState<ActivityPeriodicity>('MENSUAL');
+  const [actMesesAplicables, setActMesesAplicables] = useState<number[]>(
+    getDefaultApplicableMonths('MENSUAL')
+  );
   const [actDiaSugerido, setActDiaSugerido] = useState(10);
   const [actDescripcion, setActDescripcion] = useState('');
   const [actExtraEmails, setActExtraEmails] = useState('');
@@ -170,6 +180,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       setEditingActivityId(null);
       setActNombre('');
       setActPeriodicidad('MENSUAL');
+      setActMesesAplicables(getDefaultApplicableMonths('MENSUAL'));
       setActDiaSugerido(10);
       setActDescripcion('');
       setActExtraEmails('');
@@ -201,6 +212,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
     setEditingActivityId(null);
     setActNombre('');
     setActPeriodicidad('MENSUAL');
+    setActMesesAplicables(getDefaultApplicableMonths('MENSUAL'));
     setActDiaSugerido(10);
     setActDescripcion('');
     setActExtraEmails('');
@@ -214,6 +226,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
     setEditingActivityId(act.id);
     setActNombre(act.nombre);
     setActPeriodicidad(act.periodicidad);
+    setActMesesAplicables(getEffectiveApplicableMonths(act));
     setActDiaSugerido(act.diaSugerido || 10);
     setActDescripcion(act.descripcion || '');
     setActExtraEmails((act.notificarAdicionales || []).join(', '));
@@ -226,6 +239,16 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
     setActRespBySoc(normalizedMap);
     setBrushRespIds(activeResponsibles[0] ? [activeResponsibles[0].id] : []);
     setShowActivityForm(true);
+  };
+
+  const toggleApplicableMonth = (monthNum: number) => {
+    setActMesesAplicables((prev) => {
+      if (prev.includes(monthNum)) {
+        const next = prev.filter((m) => m !== monthNum);
+        return next.length > 0 ? next : prev;
+      }
+      return [...prev, monthNum].sort((a, b) => a - b);
+    });
   };
 
   const toggleBrushResponsible = (respId: string) => {
@@ -320,6 +343,13 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       if (ids.length > 0) cleanMap[socCode] = ids;
     });
 
+    const resolvedMonths =
+      actPeriodicidad === 'MENSUAL' || actPeriodicidad === 'SEMANAL'
+        ? undefined
+        : actMesesAplicables.length > 0
+        ? [...actMesesAplicables].sort((a, b) => a - b)
+        : getDefaultApplicableMonths(actPeriodicidad);
+
     onUpdateWorkspace((prev) => {
       if (editingActivityId) {
         return {
@@ -330,6 +360,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   ...a,
                   nombre: cleanName,
                   periodicidad: actPeriodicidad,
+                  mesesAplicables: resolvedMonths,
                   diaSugerido: Math.min(31, Math.max(1, Math.round(Number(actDiaSugerido) || 10))),
                   descripcion: actDescripcion.trim(),
                   responsablesPorSociedad: cleanMap,
@@ -344,6 +375,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
         id: `act-${Date.now()}`,
         nombre: cleanName,
         periodicidad: actPeriodicidad,
+        ...(resolvedMonths ? { mesesAplicables: resolvedMonths } : {}),
         diaSugerido: Math.min(31, Math.max(1, Math.round(Number(actDiaSugerido) || 10))),
         descripcion: actDescripcion.trim(),
         responsablesPorSociedad: cleanMap,
@@ -690,14 +722,26 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
               Catálogo de Actividades
             </h3>
             {canEdit && (
-              <button
-                type="button"
-                onClick={startNewActivity}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nueva Actividad</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenBulkImport && (
+                  <button
+                    type="button"
+                    onClick={onOpenBulkImport}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-300 hover:border-emerald-500 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Carga Masiva (Sheets / Excel)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={startNewActivity}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nueva Actividad</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -740,7 +784,11 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </label>
                   <select
                     value={actPeriodicidad}
-                    onChange={(e) => setActPeriodicidad(e.target.value as ActivityPeriodicity)}
+                    onChange={(e) => {
+                      const nextPer = e.target.value as ActivityPeriodicity;
+                      setActPeriodicidad(nextPer);
+                      setActMesesAplicables(getDefaultApplicableMonths(nextPer));
+                    }}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-800 bg-white"
                   >
                     {ACTIVITY_PERIODICITY_OPTIONS.map((o) => (
@@ -765,12 +813,47 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   />
                 </div>
 
-                <div className="md:col-span-4 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-[11px] text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span>
-                    <strong className="text-emerald-900">Vencimiento en días hábiles del mes siguiente:</strong> para el cierre de {formatPeriodLabel(data.selectedPeriod)}, vence en {formatPeriodLabel(duePeriodKey)} (excluyendo sábados, domingos y feriados de cada país).
+                {actPeriodicidad !== 'MENSUAL' && actPeriodicidad !== 'SEMANAL' && (
+                  <div className="md:col-span-4 rounded-xl border border-teal-200 bg-teal-50/40 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-teal-950">
+                        Meses de cierre en que se activa ({actPeriodicidad})
+                      </span>
+                      <span className="text-[11px] font-semibold text-teal-800">
+                        {formatApplicableMonthsSummary(
+                          { periodicidad: actPeriodicidad, mesesAplicables: actMesesAplicables },
+                          true
+                        )}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+                      {MONTHS_SHORT_ES.map((mName, idx) => {
+                        const monthNum = idx + 1;
+                        const active = actMesesAplicables.includes(monthNum);
+                        return (
+                          <button
+                            key={monthNum}
+                            type="button"
+                            onClick={() => toggleApplicableMonth(monthNum)}
+                            className={`py-1.5 px-2 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-teal-700 text-white border-teal-700'
+                                : 'bg-white text-slate-600 border-stone-200 hover:border-teal-400'
+                            }`}
+                          >
+                            {mName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="md:col-span-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 px-3.5 py-2 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-emerald-900">
+                    Vencimiento estimado ({formatPeriodLabel(duePeriodKey)}):
                   </span>
-                  <span className="font-mono font-semibold text-emerald-800 shrink-0">
-                    {formatPeriodLabel(duePeriodKey)}:{' '}
+                  <span className="font-mono font-semibold text-emerald-800">
                     {actBusinessDayPreviews
                       .map((p) => `${p.country} ${formatShortDateEs(p.dateYmd)}`)
                       .join(' · ')}
@@ -804,28 +887,21 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 cursor-pointer">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 cursor-pointer text-xs font-semibold text-emerald-950">
                 <input
                   type="checkbox"
                   checked={actAplicarATodos}
                   onChange={(e) => setActAplicarATodos(e.target.checked)}
-                  className="mt-0.5 rounded border-emerald-300 text-emerald-700 focus:ring-emerald-600"
+                  className="rounded border-emerald-300 text-emerald-700 focus:ring-emerald-600"
                 />
-                <div className="text-xs">
-                  <div className="font-bold text-emerald-950">
-                    Activar automáticamente el día 15 del mes anterior para todos los responsables
-                  </div>
-                  <div className="text-emerald-800/90 mt-0.5">
-                    Habilita esta tarea automáticamente en el periodo del mes siguiente al llegar el día 15 de cada mes, para todas las sociedades y sus responsables.
-                  </div>
-                </div>
+                <span>Asignar automáticamente a todos los responsables en todas las sociedades</span>
               </label>
 
               {/* Society-First Easy Multi-Selection Grid */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="text-xs font-bold text-slate-800">
-                    Empresas y responsables asignados
+                    Asignación por sociedad y responsable
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -834,7 +910,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-200 rounded-lg cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3 text-emerald-700" />
-                      <span>Cargar responsables por sociedad</span>
+                      <span>Cargar defaults por sociedad</span>
                     </button>
                     {brushRespIds.length > 0 && (
                       <button
@@ -842,7 +918,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                         onClick={handleAssignBrushToAllSocieties}
                         className="px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
                       >
-                        Aplicar a todas las empresas
+                        Aplicar a todas
                       </button>
                     )}
                     <button
@@ -855,11 +931,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </div>
                 </div>
 
-                {/* Step 1: Quick responsible toggle selector */}
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-500">
-                    1. Elige uno o varios responsables:
-                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500">Responsables</div>
                   <div className="flex flex-wrap gap-1.5">
                     {activeResponsibles.map((r) => {
                       const active = brushRespIds.includes(r.id);
@@ -882,11 +955,8 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </div>
                 </div>
 
-                {/* Step 2: Clickable Empresas (Societies) Multi-Select Grid */}
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-500">
-                    2. Haz clic en las empresas para agregar o quitar la asignación:
-                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500">Sociedades</div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
                     {activeSocieties.map((soc) => {
                       const assignedIds = actRespBySoc[soc.codigo] || [];
@@ -1012,17 +1082,25 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-3 font-semibold text-emerald-700">
-                          {act.periodicidad}
+                        <td className="px-3 py-3">
+                          <div className="font-semibold text-emerald-700">{act.periodicidad}</div>
+                          {act.periodicidad !== 'MENSUAL' && act.periodicidad !== 'SEMANAL' && (
+                            <div className="text-[10px] font-medium text-teal-700 mt-0.5">
+                              {formatApplicableMonthsSummary(act, true)}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-3 py-3 font-mono tabular-nums text-slate-700">
-                          Día hábil #{act.diaSugerido}
+                        <td className="px-3 py-3 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          {formatBusinessDayLabel(act.diaSugerido)}
                         </td>
                         <td className="px-3 py-3 text-slate-700">
-                          {act.aplicarATodosResponsables || assignedSocs.length === 0 ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
-                              Automática (día 15) · Todos los responsables
+                          {act.aplicarATodosResponsables === true ||
+                          (act.aplicarATodosResponsables !== false && assignedSocs.length === 0) ? (
+                            <span className="font-semibold text-emerald-800">
+                              Todos los responsables
                             </span>
+                          ) : assignedSocs.length === 0 ? (
+                            <span className="text-slate-400">Sin sociedades asignadas</span>
                           ) : (
                             <span className="font-medium">{assignedSocs.join(', ')}</span>
                           )}
@@ -1098,19 +1176,31 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       {subTab === 'sociedades' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-extrabold text-slate-900">
                 {editingSocId ? `Editar Sociedad (${socCodigo})` : 'Sociedades y Responsables'}
               </h3>
-              {editingSocId && (
-                <button
-                  type="button"
-                  onClick={resetSocietyForm}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Cancelar edición
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {canEdit && onOpenBulkImport && !editingSocId && (
+                  <button
+                    type="button"
+                    onClick={onOpenBulkImport}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-300 hover:border-emerald-500 rounded-xl whitespace-nowrap cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Carga Masiva</span>
+                  </button>
+                )}
+                {editingSocId && (
+                  <button
+                    type="button"
+                    onClick={resetSocietyForm}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancelar edición
+                  </button>
+                )}
+              </div>
             </div>
 
             {canEdit && (
@@ -1156,20 +1246,16 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-[11px] text-slate-700">
-                  <strong className="text-emerald-900">
-                    Feriados oficiales ({normalizeActivityCountry(socPais)} · vencimiento{' '}
-                    {formatPeriodLabel(duePeriodKey)}):
-                  </strong>{' '}
-                  {selectedSocHolidays.length > 0
-                    ? selectedSocHolidays
-                        .map((h) => `${formatShortDateEs(h.dateYmd)} (${h.name})`)
-                        .join(' · ')
-                    : 'Sin feriados oficiales en ese mes.'}{' '}
-                  <span className="text-slate-500">
-                    (Se excluyen sábados, domingos y feriados oficiales.)
-                  </span>
-                </div>
+                {selectedSocHolidays.length > 0 && (
+                  <div className="text-[11px] text-slate-600">
+                    <span className="font-semibold text-emerald-800">
+                      Feriados ({formatPeriodLabel(duePeriodKey)}):
+                    </span>{' '}
+                    {selectedSocHolidays
+                      .map((h) => `${formatShortDateEs(h.dateYmd)} (${h.name})`)
+                      .join(' · ')}
+                  </div>
+                )}
 
                 {/* Multi-Responsible Picker when creating/editing society */}
                 <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
@@ -1329,19 +1415,31 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
       {subTab === 'responsables' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-extrabold text-slate-900">
                 {editingRespId ? `Editar Responsable (${respNombre})` : 'Directorio de Responsables'}
               </h3>
-              {editingRespId && (
-                <button
-                  type="button"
-                  onClick={resetResponsibleForm}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Cancelar edición
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {canEdit && onOpenBulkImport && !editingRespId && (
+                  <button
+                    type="button"
+                    onClick={onOpenBulkImport}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-emerald-50 border border-stone-300 hover:border-emerald-500 rounded-xl whitespace-nowrap cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Carga Masiva</span>
+                  </button>
+                )}
+                {editingRespId && (
+                  <button
+                    type="button"
+                    onClick={resetResponsibleForm}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancelar edición
+                  </button>
+                )}
+              </div>
             </div>
 
             {canEdit && (
@@ -1649,32 +1747,17 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
         </section>
       )}
 
-      {/* TAB 4: DESTINATARIOS DE NOTIFICACIÓN DE CIERRE (SOLO LISTA CONFIGURADA, SIN DEPENDER DE ROL ADMIN) */}
+      {/* TAB 4: DESTINATARIOS DE NOTIFICACIÓN DE CIERRE */}
       {subTab === 'destinatarios' && (
         <section className="space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200/90 p-5 space-y-4">
-            <h3 className="text-base font-extrabold text-slate-900">
-              Reglas de Notificación y Cierre
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <h3 className="text-base font-extrabold text-slate-900">
+                Destinatarios y Ventana de Alerta
+              </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 text-xs space-y-1">
-                <div className="font-bold text-emerald-900 flex items-center gap-1.5">
-                  <Bell className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>Destinatarios estrictamente configurados</span>
-                </div>
-                <p className="text-slate-600">
-                  Los avisos se envían únicamente a esta lista y a los destinatarios de cada responsable.
-                </p>
-              </div>
-
-              <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 flex items-center justify-between gap-3">
-                <div className="text-xs">
-                  <div className="font-bold text-slate-900">Ventana de alerta (días previos)</div>
-                  <div className="text-slate-500 mt-0.5">
-                    Días antes de la fecha sugerida para marcar como próxima.
-                  </div>
-                </div>
+              <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-700">
+                <span>Días previos de alerta</span>
                 <input
                   type="number"
                   min={0}
@@ -1690,16 +1773,10 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                       ),
                     }))
                   }
-                  className="w-20 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-center tabular-nums text-slate-900"
+                  className="w-16 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-center tabular-nums text-slate-900"
                 />
-              </div>
+              </label>
             </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-stone-200/90 p-5 space-y-4">
-            <h4 className="text-sm font-bold text-slate-900">
-              Lista General de Destinatarios de Cierre
-            </h4>
 
             {canEdit && (
               <form onSubmit={handleAddRecipient} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1746,7 +1823,7 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                         colSpan={canEdit ? 4 : 3}
                         className="px-4 py-6 text-center text-slate-500"
                       >
-                        No hay destinatarios generales agregados. Agrega aquí quién recibirá los avisos de cierre o configúralos en cada responsable.
+                        Sin destinatarios generales agregados.
                       </td>
                     </tr>
                   ) : (
@@ -1796,33 +1873,6 @@ export const ActivitiesConfigView: React.FC<ActivitiesConfigViewProps> = ({
                   )}
                 </tbody>
               </table>
-            </div>
-
-            <div className="rounded-xl bg-emerald-50/60 border border-emerald-200 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                <Mail className="w-4 h-4 text-emerald-700" />
-                <span>Destinatarios generales activos ({resolvedRecipients.length})</span>
-              </div>
-              {resolvedRecipients.length === 0 ? (
-                <div className="text-xs text-emerald-800/80">
-                  Ningún destinatario general activo (solo se notificará a los correos configurados individualmente en cada responsable).
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                  {resolvedRecipients.map((r) => (
-                    <div
-                      key={r.email}
-                      className="bg-white rounded-lg border border-emerald-200/80 px-3 py-2"
-                    >
-                      <div className="font-bold text-slate-900 truncate">{r.nombre}</div>
-                      <div className="font-mono text-[11px] text-slate-600 truncate">{r.email}</div>
-                      <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
-                        {r.origen}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </section>

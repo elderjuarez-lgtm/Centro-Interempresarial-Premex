@@ -142,7 +142,8 @@ export const USER_TYPE_METADATA: Record<
   autorizador: {
     label: 'Autorizador / Jefatura',
     shortLabel: 'Autorizador',
-    description: 'Revisa y valida liquidaciones cerradas e históricos de su equipo o sociedades.',
+    description:
+      'Encargado de área o empresa: supervisa y envía correos/recordatorios de sus sociedades asignadas.',
     recommendedRole: 'consulta',
     defaultViaticosPanels: ['cerradas', 'historial'],
   },

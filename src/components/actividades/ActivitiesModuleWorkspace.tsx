@@ -10,6 +10,8 @@ import {
   CheckSquare,
   MailCheck,
   SlidersHorizontal,
+  CalendarClock,
+  ListTodo,
 } from 'lucide-react';
 import {
   ActiveModuleId,
@@ -21,19 +23,29 @@ import {
   UserPermissionRecord,
 } from '../../types';
 import {
+  AUTO_ACTIVATION_DAY,
+  AUTO_TASKS_OPTIN_ACTIVITY_ID,
   CLOSURE_ACTIVITY_ID,
   CLOSURE_SOCIETY_CODE,
   MaterializedActivityAssignment,
+  PERIOD_DISPATCH_ACTIVITY_ID,
+  TasksAdoptionReportRow,
   assignmentIncludesEmail,
+  assignmentIncludesResponsibleId,
+  buildTasksAdoptionReport,
   collectResponsibleNotifyEmails,
   computeSuggestedDateForPeriod,
   formatDateTimeEs,
   formatPeriodLabel,
   formatShortDateEs,
   getGoogleTaskLinkForEmail,
+  getLatestAutoActivatedPeriod,
   getPeriodActivationStatus,
   hasAnyGoogleTaskLink,
+  isActivitiesLeadPermissions,
+  makeAutoTasksOptInExecutionId,
   makeClosureExecutionId,
+  makePeriodDispatchExecutionId,
   materializePeriodAssignments,
   resolveCompletionNotificationRecipients,
   withUpdatedGoogleTaskLink,
@@ -44,8 +56,10 @@ import {
   GoogleWorkspaceAuthError,
   PREMEX_GOOGLE_TASKS_LIST_TITLE,
   buildCompletionConfirmationEmail,
+  buildPeriodActivationNotificationEmail,
   buildPeriodClosureNotificationEmail,
   buildSubtleReminderEmail,
+  buildTasksAdoptionReminderEmail,
   completeMultipleGoogleTasksForUser,
   extractClosureExecutionIdFromTaskNotes,
   extractExecutionIdFromTaskNotes,
@@ -65,6 +79,7 @@ import {
 } from './ActivitiesExecutionListView';
 import {
   ActivitiesWorkspaceSyncView,
+  PeriodActivationDbTarget,
   ResponsibleDigestGroup,
 } from './ActivitiesWorkspaceSyncView';
 import { ActivitiesConfigSubTab, ActivitiesConfigView } from './ActivitiesConfigView';
@@ -74,6 +89,8 @@ import {
   WorkspaceActionConfirmModal,
   WorkspaceConfirmPayload,
 } from './ActivitiesModals';
+import { ActivitiesBulkImportModal } from './ActivitiesBulkImportModal';
+import { ActivitiesExpressTasksView } from './ActivitiesExpressTasksView';
 
 interface ActivitiesModuleWorkspaceProps {
   data: ActivitiesWorkspaceData;
@@ -93,6 +110,9 @@ interface ActivitiesModuleWorkspaceProps {
   onSwitchModule: (moduleId: ActiveModuleId) => void;
   permissions: EffectivePermissions;
   permissionRecords: UserPermissionRecord[];
+  onBulkGrantActivitiesAccess?: (users: { email: string; nombre: string }[]) => Promise<void>;
+  initialAutoTasksRequest?: boolean;
+  onConsumeInitialAutoTasksRequest?: () => void;
 }
 
 interface FeedbackBannerState {
@@ -127,10 +147,14 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
   onSwitchModule,
   permissions,
   permissionRecords,
+  onBulkGrantActivitiesAccess,
+  initialAutoTasksRequest = false,
+  onConsumeInitialAutoTasksRequest,
 }) => {
   const [activeTab, setActiveTab] = useState<ActivitiesTab>('matriz');
   const [configSubTab, setConfigSubTab] = useState<ActivitiesConfigSubTab>('actividades');
   const [newActivityTrigger, setNewActivityTrigger] = useState(0);
+  const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const { isSidebarCollapsed, toggleSidebarCollapsed } = useDesktopSidebar();
 
@@ -146,8 +170,16 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
 
   const lastAutoPullRef = useRef<number>(0);
   const isPullingRef = useRef<boolean>(false);
+  const promptedAutoTasksPeriodsRef = useRef<Set<string>>(new Set());
+  const [isExpressTasksMode, setIsExpressTasksMode] = useState<boolean>(() =>
+    Boolean(initialAutoTasksRequest)
+  );
+  const [expressSyncDone, setExpressSyncDone] = useState(false);
+  const [dismissedAutoDispatchPrompt, setDismissedAutoDispatchPrompt] = useState(false);
 
   const isAdmin = permissions.isAdmin;
+  const canManageTeam = isActivitiesLeadPermissions(permissions);
+  const canDispatchEmails = canManageTeam && permissions.canOperate;
   const hasWorkspaceToken = Boolean(accessToken);
   const effectiveUserEmail = permissions.email || currentUser?.email || '';
   const currentUserName = currentUser?.displayName || effectiveUserEmail || 'Usuario Premex';
@@ -314,6 +346,111 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     effectiveUserEmail,
     closureRecipients,
   ]);
+
+  const latestAutoActivatedPeriod = useMemo(() => getLatestAutoActivatedPeriod(), []);
+
+  const autoTasksOptInExecId = useMemo(
+    () => makeAutoTasksOptInExecutionId(effectiveUserEmail || 'general'),
+    [effectiveUserEmail]
+  );
+
+  const isAutoGoogleTasksEnabled = data.executions[autoTasksOptInExecId]?.estado === 'realizada';
+
+  const periodDispatchExecId = useMemo(
+    () => makePeriodDispatchExecutionId(data.selectedPeriod),
+    [data.selectedPeriod]
+  );
+
+  const periodDispatchRecord = data.executions[periodDispatchExecId] || null;
+
+  const buildActivationDbTargetsForPeriod = (
+    periodAssignments: MaterializedActivityAssignment[]
+  ): PeriodActivationDbTarget[] => {
+    const activeWithEmail = data.responsibles.filter(
+      (r) => r.activo && r.email && r.email.includes('@')
+    );
+    return activeWithEmail
+      .map((resp) => {
+        const items = periodAssignments.filter(
+          (a) =>
+            assignmentIncludesResponsibleId(a, resp.id) ||
+            assignmentIncludesEmail(a, resp.email)
+        );
+        const monthlyCount = items.filter(
+          (i) => i.activity.periodicidad === 'MENSUAL' || i.activity.periodicidad === 'SEMANAL'
+        ).length;
+        const quarterlyCount = items.filter(
+          (i) => i.activity.periodicidad === 'TRIMESTRAL'
+        ).length;
+        const otherCount = items.length - monthlyCount - quarterlyCount;
+        return {
+          responsible: resp,
+          items,
+          monthlyCount,
+          quarterlyCount,
+          otherCount,
+        };
+      })
+      .sort((a, b) => b.items.length - a.items.length || a.responsible.nombre.localeCompare(b.responsible.nombre));
+  };
+
+  const activationDbTargets = useMemo(
+    () => buildActivationDbTargetsForPeriod(assignments),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.responsibles, assignments]
+  );
+
+  const latestActivationTargets = useMemo(() => {
+    if (!canManageTeam || !latestAutoActivatedPeriod) return [];
+    const periodAssignments =
+      latestAutoActivatedPeriod.key === data.selectedPeriod
+        ? assignments
+        : materializePeriodAssignments({ ...data, selectedPeriod: latestAutoActivatedPeriod.key });
+    return buildActivationDbTargetsForPeriod(periodAssignments);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canManageTeam, latestAutoActivatedPeriod, data, assignments]);
+
+  const undispatchedAutoPeriod = useMemo(() => {
+    if (!canDispatchEmails || !latestAutoActivatedPeriod) return null;
+    if (dismissedAutoDispatchPrompt) return null;
+    if (latestActivationTargets.length === 0) return null;
+    const dispatchRec =
+      data.executions[makePeriodDispatchExecutionId(latestAutoActivatedPeriod.key)];
+    const dispatchedSet = new Set(
+      (dispatchRec?.notificacionCierreDestinatarios || []).map((e) => normalizeEmail(e))
+    );
+    const pendingTargetsCount = latestActivationTargets.filter(
+      (t) => !dispatchedSet.has(normalizeEmail(t.responsible.email))
+    ).length;
+    if (pendingTargetsCount === 0) return null;
+    return {
+      period: latestAutoActivatedPeriod,
+      targetsCount: pendingTargetsCount,
+    };
+  }, [
+    canDispatchEmails,
+    latestAutoActivatedPeriod,
+    dismissedAutoDispatchPrompt,
+    latestActivationTargets,
+    data.executions,
+  ]);
+
+  const tasksAdoptionRows = useMemo(
+    () => (canManageTeam ? buildTasksAdoptionReport(data, assignments) : []),
+    [canManageTeam, data, assignments]
+  );
+
+  const myUnlinkedPendingThisPeriod = useMemo(() => {
+    const personal = effectiveUserEmail
+      ? myPeriodAssignments.filter((a) => assignmentIncludesEmail(a, effectiveUserEmail))
+      : [];
+    const pool = personal.length > 0 ? personal : isAdmin ? myPeriodAssignments : [];
+    return pool.filter(
+      (a) =>
+        a.execution.estado !== 'realizada' &&
+        !getGoogleTaskLinkForEmail(a.execution, effectiveUserEmail)
+    );
+  }, [myPeriodAssignments, effectiveUserEmail, isAdmin]);
 
   const handleWorkspaceError = (err: unknown, fallbackMsg: string) => {
     if (err instanceof GoogleWorkspaceAuthError) {
@@ -747,12 +884,12 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     });
   };
 
-  // ---------- Gmail Reminders (Admin Only, Explicit Confirmation Modal) ----------
+  // ---------- Gmail Reminders (Admin or Area/Company Lead, Explicit Confirmation Modal) ----------
   const openSubtleDigestConfirmModal = (
     group: ResponsibleDigestGroup,
     customMessage?: string
   ) => {
-    if (!isAdmin) return;
+    if (!canDispatchEmails) return;
     if (!group.responsibleEmail || !group.responsibleEmail.includes('@')) {
       setFeedbackBanner({
         type: 'error',
@@ -825,7 +962,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
   };
 
   const handleRequestSendSingleReminder = (assignment: MaterializedActivityAssignment) => {
-    if (!isAdmin) return;
+    if (!canDispatchEmails) return;
     const validResps = assignment.responsibles.filter((r) => r.email && r.email.includes('@'));
     if (validResps.length === 0) return;
 
@@ -858,7 +995,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     groups: ResponsibleDigestGroup[],
     customMessage?: string
   ) => {
-    if (!isAdmin) return;
+    if (!canDispatchEmails) return;
     const validGroups = groups.filter((g) => g.responsibleEmail && g.responsibleEmail.includes('@'));
     if (validGroups.length === 0) return;
 
@@ -927,6 +1064,110 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
           });
         } catch (err) {
           handleWorkspaceError(err, 'No se pudo completar el envío por Gmail.');
+        }
+      },
+    });
+  };
+
+  const handleRequestSendTasksAdoptionReminders = (
+    targetRows: TasksAdoptionReportRow[],
+    customMessage?: string
+  ) => {
+    if (!canDispatchEmails) return;
+    const validRows = targetRows.filter(
+      (r) => r.responsibleEmail && r.responsibleEmail.includes('@')
+    );
+    if (validRows.length === 0) {
+      setFeedbackBanner({
+        type: 'error',
+        message: 'Los responsables seleccionados no tienen un correo válido configurado.',
+      });
+      return;
+    }
+
+    const periodLabel = formatPeriodLabel(data.selectedPeriod);
+    setWorkspaceConfirm({
+      kind: 'gmail_reminder',
+      title:
+        validRows.length === 1
+          ? `Recordar carga en Google Tasks a ${validRows[0].responsibleName}`
+          : `Enviar recordatorio de Google Tasks a ${validRows.length} responsable(s)`,
+      description:
+        'Cada destinatario recibirá un correo por Gmail con el enlace directo para abrir la pestaña de autorización en 1 clic y cargar sus actividades en Google Tasks.',
+      recipients: validRows.map((r) => `${r.responsibleName} <${r.responsibleEmail}>`),
+      subjectPreview: `Recordatorio: autoriza tus tareas de ${periodLabel} en Google Tasks`,
+      itemsSummary: validRows.map((r) =>
+        r.missingCount > 0
+          ? `${r.responsibleName}: ${r.missingCount} pendiente(s) de cargar (${r.syncedCount}/${r.totalCount} en Tasks)`
+          : `${r.responsibleName}: reenviar enlace de carga (${r.syncedCount}/${r.totalCount} en Tasks)`
+      ),
+      confirmLabel:
+        validRows.length === 1
+          ? 'Enviar recordatorio por Gmail'
+          : `Enviar ${validRows.length} recordatorio(s)`,
+      onConfirm: async () => {
+        try {
+          const activeToken = await resolveWorkspaceToken(true);
+          if (!activeToken) {
+            throw new GoogleWorkspaceAuthError(
+              'Autoriza tu cuenta de Google para enviar recordatorios por Gmail.'
+            );
+          }
+          const nowIso = new Date().toISOString();
+          const touchedExecIds = new Set<string>();
+
+          for (const row of validRows) {
+            const itemsForEmail = row.missingItems.length > 0 ? row.missingItems : row.items;
+            const { subject, htmlBody } = buildTasksAdoptionReminderEmail({
+              recipientName: row.responsibleName,
+              periodKey: data.selectedPeriod,
+              missingItems: itemsForEmail,
+              totalAssignedCount: row.totalCount,
+              syncedCount: row.syncedCount,
+              senderName: currentUserName,
+              customMessage,
+            });
+            await sendGmailHtmlMessage({
+              to: [row.responsibleEmail],
+              subject,
+              htmlBody,
+              accessTokenOverride: activeToken,
+            });
+            row.items.forEach((it) => touchedExecIds.add(it.executionId));
+          }
+
+          const executionPatches: Record<string, ActivityExecutionRecord> = {};
+          touchedExecIds.forEach((execId) => {
+            const found = assignmentByExecId.get(execId);
+            const cur = data.executions[execId] || found?.execution;
+            if (cur) {
+              executionPatches[execId] = {
+                ...cur,
+                ultimoRecordatorioIso: nowIso,
+                recordatoriosEnviadosCount: (cur.recordatoriosEnviadosCount || 0) + 1,
+              };
+            }
+          });
+
+          if (Object.keys(executionPatches).length > 0) {
+            onUpdateWorkspace((prev) => ({
+              ...prev,
+              executions: { ...prev.executions, ...executionPatches },
+            }));
+            if (permissions.canOperate && currentUser) {
+              onSaveToCloud({ executionPatches }).catch(() => {});
+            }
+          }
+
+          setFeedbackBanner({
+            type: 'success',
+            message: `Recordatorio de carga en Google Tasks enviado por Gmail a ${validRows.length} responsable(s).`,
+          });
+        } catch (err) {
+          handleWorkspaceError(
+            err,
+            'No se pudo enviar el recordatorio de Google Tasks por Gmail.'
+          );
         }
       },
     });
@@ -1337,6 +1578,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
             onSaveToCloud({ executionPatches, lastGoogleTasksSyncIso: nowIso }).catch(() => {});
           }
 
+          setExpressSyncDone(true);
           setFeedbackBanner({
             type: 'success',
             message: `Habilitadas en Google Tasks · ${result.taskListTitle} (${result.createdCount} nueva(s), ${result.updatedCount} actualizada(s)${
@@ -1349,6 +1591,230 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
           });
         } catch (err) {
           handleWorkspaceError(err, 'No se pudieron publicar las tareas en Google Tasks.');
+        } finally {
+          setIsSyncingGoogleTasks(false);
+        }
+      },
+    });
+  };
+
+  // ---------- Toggle Per-User Automatic Google Tasks Opt-In ----------
+  const handleToggleAutoGoogleTasks = (enabled: boolean) => {
+    if (!permissions.canOperate) return;
+    const nowIso = new Date().toISOString();
+    const optInRecord: ActivityExecutionRecord = {
+      id: autoTasksOptInExecId,
+      periodKey: 'optin',
+      activityId: AUTO_TASKS_OPTIN_ACTIVITY_ID,
+      societyCode: CLOSURE_SOCIETY_CODE,
+      responsibleId: myResponsibleRecords[0]?.id || 'auto-tasks-optin',
+      responsibleName: currentUserName,
+      responsibleEmail: effectiveUserEmail,
+      fechaSugerida: nowIso.slice(0, 10),
+      estado: enabled ? 'realizada' : 'pendiente',
+      completadaAtIso: enabled ? nowIso : undefined,
+      completadaPorNombre: currentUserName,
+      completadaPorEmail: effectiveUserEmail,
+    };
+    const executionPatches: Record<string, ActivityExecutionRecord> = {
+      [autoTasksOptInExecId]: optInRecord,
+    };
+    onUpdateWorkspace((prev) => ({
+      ...prev,
+      executions: {
+        ...prev.executions,
+        ...executionPatches,
+      },
+    }));
+    if (currentUser) {
+      onSaveToCloud({ executionPatches }).catch(() => {});
+    }
+    setFeedbackBanner({
+      type: 'info',
+      message: enabled
+        ? `Entrega automática activada: al ingresar a cada periodo habilitado (día ${AUTO_ACTIVATION_DAY}) se preparará la carga a tu lista de Google Tasks.`
+        : 'Entrega automática de Google Tasks desactivada para tu usuario.',
+    });
+  };
+
+  // ---------- Admin / Area Lead Day-20 Period Activation & Email + Tasks Dispatch ----------
+  const handleRequestActivateAndNotifyDatabase = (
+    periodKey: string,
+    customMessage?: string
+  ) => {
+    if (!canDispatchEmails) return;
+    const actStatus = getPeriodActivationStatus(periodKey);
+    if (!actStatus.isActive) {
+      setFeedbackBanner({
+        type: 'info',
+        message: `El periodo ${formatPeriodLabel(
+          periodKey
+        )} se habilitará automáticamente el ${formatShortDateEs(actStatus.activationDateIso)}.`,
+      });
+      return;
+    }
+
+    const periodAssignments =
+      periodKey === data.selectedPeriod
+        ? assignments
+        : materializePeriodAssignments({ ...data, selectedPeriod: periodKey });
+
+    const targets = buildActivationDbTargetsForPeriod(periodAssignments);
+    if (targets.length === 0) {
+      setFeedbackBanner({
+        type: 'error',
+        message: 'No hay responsables activos con correo válido en la base de datos.',
+      });
+      return;
+    }
+
+    const periodLabel = formatPeriodLabel(periodKey);
+    const pendingAdminOwnItems = periodAssignments.filter(
+      (a) =>
+        a.execution.estado !== 'realizada' &&
+        Boolean(effectiveUserEmail) &&
+        assignmentIncludesEmail(a, effectiveUserEmail)
+    );
+
+    setWorkspaceConfirm({
+      kind: 'gmail_reminder',
+      title: `Activar ${periodLabel} y notificar a ${targets.length} correo(s) de la BD`,
+      description: `Se enviará un correo personalizado por Gmail a cada responsable activo con sus actividades aplicables de ${periodLabel} (mensuales y trimestrales/semestrales/anuales) venciendo el mes siguiente, junto con un botón de 1 clic para cargarlas en su Google Tasks${
+        pendingAdminOwnItems.length > 0
+          ? `. Además se sincronizarán tus ${pendingAdminOwnItems.length} tarea(s) personal(es) en tu Google Tasks`
+          : ''
+      }.`,
+      recipients: targets.map((t) => `${t.responsible.nombre} <${t.responsible.email}>`),
+      subjectPreview: `Activación de actividades · ${periodLabel} · Vencen el mes siguiente`,
+      itemsSummary: targets.map((t) => {
+        const breakdown = [
+          t.monthlyCount > 0 ? `${t.monthlyCount} Mensual` : '',
+          t.quarterlyCount > 0 ? `${t.quarterlyCount} Trimestral` : '',
+          t.otherCount > 0 ? `${t.otherCount} Otra` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+        return `${t.responsible.nombre}: ${t.items.length} actividad(es)${
+          breakdown ? ` (${breakdown})` : ' (aviso de periodo)'
+        }`;
+      }),
+      confirmLabel: `Enviar activación a ${targets.length} correo(s)`,
+      onConfirm: async () => {
+        setIsSyncingGoogleTasks(true);
+        try {
+          const activeToken = await resolveWorkspaceToken(true);
+          if (!activeToken) {
+            throw new GoogleWorkspaceAuthError(
+              'Autoriza tu cuenta de Google para enviar las notificaciones de activación y sincronizar Google Tasks.'
+            );
+          }
+
+          const nowIso = new Date().toISOString();
+          const notifiedEmails: string[] = [];
+
+          for (const target of targets) {
+            const { subject, htmlBody } = buildPeriodActivationNotificationEmail({
+              recipientName: target.responsible.nombre,
+              periodKey,
+              activationDateIso: actStatus.activationDateIso,
+              items: target.items,
+              senderName: currentUserName,
+              customMessage,
+            });
+            await sendGmailHtmlMessage({
+              to: [target.responsible.email],
+              subject,
+              htmlBody,
+              accessTokenOverride: activeToken,
+            });
+            notifiedEmails.push(target.responsible.email);
+          }
+
+          const executionPatches: Record<string, ActivityExecutionRecord> = {};
+          let ownTasksResultMsg = '';
+
+          if (pendingAdminOwnItems.length > 0) {
+            const existingLinksByExecId: Record<string, ActivityGoogleTaskLink | null> = {};
+            pendingAdminOwnItems.forEach((item) => {
+              existingLinksByExecId[item.executionId] = getGoogleTaskLinkForEmail(
+                item.execution,
+                effectiveUserEmail
+              );
+            });
+            const pushResult = await pushActivitiesToGoogleTasks(pendingAdminOwnItems, {
+              accessTokenOverride: activeToken,
+              existingLinksByExecId,
+            });
+            pendingAdminOwnItems.forEach((item) => {
+              const linked = pushResult.syncedMap[item.executionId];
+              if (linked) {
+                const baseExec = data.executions[item.executionId] || item.execution;
+                executionPatches[item.executionId] = withUpdatedGoogleTaskLink(
+                  baseExec,
+                  effectiveUserEmail,
+                  {
+                    taskId: linked.googleTaskId,
+                    taskListId: linked.googleTaskListId,
+                    syncedAtIso: nowIso,
+                  }
+                );
+              }
+            });
+            ownTasksResultMsg = ` y cargadas ${pendingAdminOwnItems.length} tarea(s) propia(s) en tu Google Tasks`;
+          }
+
+          const dispatchExecId = makePeriodDispatchExecutionId(periodKey);
+          const prevDispatch = data.executions[dispatchExecId];
+          const mergedRecipients = Array.from(
+            new Set([
+              ...(prevDispatch?.notificacionCierreDestinatarios || [])
+                .map((e) => normalizeEmail(e))
+                .filter(Boolean),
+              ...notifiedEmails.map((e) => normalizeEmail(e)).filter(Boolean),
+            ])
+          );
+          executionPatches[dispatchExecId] = {
+            ...(prevDispatch || {}),
+            id: dispatchExecId,
+            periodKey,
+            activityId: PERIOD_DISPATCH_ACTIVITY_ID,
+            societyCode: CLOSURE_SOCIETY_CODE,
+            responsibleId: myResponsibleRecords[0]?.id || 'admin-dispatch',
+            responsibleName: currentUserName,
+            responsibleEmail: effectiveUserEmail,
+            fechaSugerida: actStatus.activationDateIso,
+            estado: 'realizada',
+            completadaAtIso: nowIso,
+            completadaPorNombre: currentUserName,
+            completadaPorEmail: effectiveUserEmail,
+            notificacionCierreEnviadaIso: nowIso,
+            notificacionCierreDestinatarios: mergedRecipients,
+          };
+
+          onUpdateWorkspace((prev) => ({
+            ...prev,
+            executions: {
+              ...prev.executions,
+              ...executionPatches,
+            },
+            ...(pendingAdminOwnItems.length > 0 ? { lastGoogleTasksSyncIso: nowIso } : {}),
+          }));
+          if (currentUser) {
+            onSaveToCloud({
+              executionPatches,
+              ...(pendingAdminOwnItems.length > 0 ? { lastGoogleTasksSyncIso: nowIso } : {}),
+            }).catch(() => {});
+          }
+
+          setFeedbackBanner({
+            type: 'success',
+            message: `Activación de ${periodLabel} enviada por Gmail a ${notifiedEmails.length} correo(s) de la base de datos${ownTasksResultMsg}.`,
+          });
+        } catch (err) {
+          handleWorkspaceError(
+            err,
+            'No se pudo completar el envío de activación a la base de datos.'
+          );
         } finally {
           setIsSyncingGoogleTasks(false);
         }
@@ -1707,10 +2173,96 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     };
   }, [hasWorkspaceToken, permissions.canOperate, data.selectedPeriod, assignments.length]);
 
+  // Automatic Google Tasks delivery prompt when opening via ?autoTasks=1 or with opt-in enabled on active period
+  useEffect(() => {
+    if (!permissions.canOperate || !hasWorkspaceToken) return;
+    if (workspaceConfirm) return;
+    if (myUnlinkedPendingThisPeriod.length === 0) return;
+
+    const shouldPrompt = initialAutoTasksRequest || isAutoGoogleTasksEnabled;
+    if (!shouldPrompt) return;
+
+    if (promptedAutoTasksPeriodsRef.current.has(data.selectedPeriod)) return;
+    promptedAutoTasksPeriodsRef.current.add(data.selectedPeriod);
+
+    if (initialAutoTasksRequest && onConsumeInitialAutoTasksRequest) {
+      onConsumeInitialAutoTasksRequest();
+    }
+
+    handleRequestPushTasks(
+      myUnlinkedPendingThisPeriod,
+      `tus actividades activadas de ${formatPeriodLabel(data.selectedPeriod)}`,
+      true
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    permissions.canOperate,
+    hasWorkspaceToken,
+    initialAutoTasksRequest,
+    isAutoGoogleTasksEnabled,
+    data.selectedPeriod,
+    myUnlinkedPendingThisPeriod.length,
+    Boolean(workspaceConfirm),
+  ]);
+
   const completingIsLinkedForUser = Boolean(
     completingAssignment &&
       getGoogleTaskLinkForEmail(completingAssignment.execution, effectiveUserEmail)
   );
+
+  if (isExpressTasksMode) {
+    const personalExpressAssignments = effectiveUserEmail
+      ? myPeriodAssignments.filter((a) => assignmentIncludesEmail(a, effectiveUserEmail))
+      : [];
+    const visibleExpressList =
+      personalExpressAssignments.length > 0
+        ? personalExpressAssignments
+        : isAdmin
+        ? myPeriodAssignments
+        : [];
+
+    return (
+      <>
+        <ActivitiesExpressTasksView
+          periodKey={data.selectedPeriod}
+          currentUser={currentUser}
+          effectiveUserEmail={effectiveUserEmail}
+          hasWorkspaceToken={hasWorkspaceToken}
+          canOperate={permissions.canOperate}
+          isConnectingWorkspace={isConnectingWorkspace}
+          isSyncingGoogleTasks={isSyncingGoogleTasks}
+          assignments={visibleExpressList}
+          unlinkedPendingAssignments={myUnlinkedPendingThisPeriod}
+          isClosureLinked={closureStatus.isLinkedInGoogleTasks}
+          justCompletedSync={expressSyncDone}
+          feedbackMessage={feedbackBanner}
+          onConnectWorkspace={handleConnectWorkspace}
+          onRequestPushPending={() =>
+            handleRequestPushTasks(
+              myUnlinkedPendingThisPeriod,
+              `tus actividades activadas de ${formatPeriodLabel(data.selectedPeriod)}`,
+              true
+            )
+          }
+          onPullFromGoogleTasks={() => {
+            handlePullFromGoogleTasks({ silent: false }).catch(() => {});
+          }}
+          onExitExpressMode={() => {
+            setIsExpressTasksMode(false);
+            if (onConsumeInitialAutoTasksRequest) {
+              onConsumeInitialAutoTasksRequest();
+            }
+          }}
+          onSignOut={onSignOut}
+        />
+
+        <WorkspaceActionConfirmModal
+          payload={workspaceConfirm}
+          onClose={() => setWorkspaceConfirm(null)}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F6F7F5] text-zinc-900 flex">
@@ -1773,39 +2325,12 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
               })
             );
           }}
-          isSyncingGoogleTasks={isSyncingGoogleTasks}
-          onPullFromGoogleTasks={() => {
-            handlePullFromGoogleTasks({ silent: false }).catch(() => {});
-          }}
         />
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto space-y-5">
-          {permissions.canOperate && remoteCompletedPendingMyTasks.length > 0 && (
-            <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
-              <div className="flex items-start gap-2.5 text-emerald-950">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                <span className="font-medium leading-relaxed">
-                  <strong>
-                    {remoteCompletedPendingMyTasks.length} tarea(s) compartida(s)
-                  </strong>{' '}
-                  ya fueron cumplidas por otro responsable. Actualiza tu Google Tasks para marcarlas también en tu correo.
-                </span>
-              </div>
-              <button
-                type="button"
-                disabled={isSyncingGoogleTasks}
-                onClick={handleRequestSyncRemoteCompletedToMyTasks}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingGoogleTasks ? 'animate-spin' : ''}`} />
-                <span>Actualizar mi Google Tasks</span>
-              </button>
-            </div>
-          )}
-
-          {feedbackBanner && (
+          {feedbackBanner ? (
             <div
-              className={`sticky top-[4.5rem] z-20 shadow-md rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+              className={`sticky top-[4.5rem] z-20 shadow-md rounded-2xl border px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
                 feedbackBanner.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : feedbackBanner.type === 'error'
@@ -1815,15 +2340,15 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                   : 'bg-teal-50 border-teal-200 text-teal-950'
               }`}
             >
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-center gap-2.5">
                 {feedbackBanner.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 ) : feedbackBanner.type === 'error' || feedbackBanner.type === 'auth' ? (
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                 ) : (
-                  <Info className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  <Info className="w-4 h-4 text-emerald-700 shrink-0" />
                 )}
-                <span className="font-medium leading-relaxed">{feedbackBanner.message}</span>
+                <span className="font-medium leading-snug">{feedbackBanner.message}</span>
               </div>
 
               <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
@@ -1852,18 +2377,120 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                 </button>
               </div>
             </div>
-          )}
+          ) : permissions.canOperate &&
+            !hasWorkspaceToken &&
+            (initialAutoTasksRequest || isAutoGoogleTasksEnabled) &&
+            myUnlinkedPendingThisPeriod.length > 0 ? (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-amber-950">
+                <ListTodo className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="font-medium">
+                  <strong>{myUnlinkedPendingThisPeriod.length} tarea(s)</strong> de{' '}
+                  <strong>{formatPeriodLabel(data.selectedPeriod)}</strong> listas para{' '}
+                  {PREMEX_GOOGLE_TASKS_LIST_TITLE}.
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isConnectingWorkspace}
+                onClick={() => {
+                  handleConnectWorkspace().catch(() => {});
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isConnectingWorkspace ? 'animate-spin' : ''}`} />
+                <span>Autorizar Google</span>
+              </button>
+            </div>
+          ) : permissions.canOperate && remoteCompletedPendingMyTasks.length > 0 ? (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-emerald-950">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span className="font-medium">
+                  <strong>{remoteCompletedPendingMyTasks.length} tarea(s) compartida(s)</strong> ya
+                  fueron cumplidas por otro responsable.
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingGoogleTasks}
+                onClick={handleRequestSyncRemoteCompletedToMyTasks}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingGoogleTasks ? 'animate-spin' : ''}`} />
+                <span>Actualizar mi Tasks</span>
+              </button>
+            </div>
+          ) : undispatchedAutoPeriod ? (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-emerald-950">
+                <CalendarClock className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>
+                  <strong>{undispatchedAutoPeriod.period.label}</strong> habilitado (desde{' '}
+                  {formatShortDateEs(undispatchedAutoPeriod.period.activationDateIso)}) · Envío pendiente a{' '}
+                  <strong>{undispatchedAutoPeriod.targetsCount} correo(s)</strong> de la BD.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetKey = undispatchedAutoPeriod.period.key;
+                    if (data.selectedPeriod !== targetKey) {
+                      onUpdateWorkspace((prev) => ({
+                        ...prev,
+                        selectedPeriod: targetKey,
+                      }));
+                    }
+                    handleRequestActivateAndNotifyDatabase(targetKey);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl whitespace-nowrap cursor-pointer"
+                >
+                  <MailCheck className="w-3.5 h-3.5" />
+                  <span>Revisar y enviar ({undispatchedAutoPeriod.targetsCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedAutoDispatchPrompt(true)}
+                  aria-label="Ocultar aviso de activación"
+                  className="p-1.5 text-emerald-800/70 hover:text-emerald-950 hover:bg-emerald-200/50 rounded-lg cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : latestAutoActivatedPeriod && latestAutoActivatedPeriod.key > data.selectedPeriod ? (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 text-emerald-950">
+                <CalendarClock className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>
+                  Ya está activo <strong>{latestAutoActivatedPeriod.label}</strong> (desde{' '}
+                  {formatShortDateEs(latestAutoActivatedPeriod.activationDateIso)}).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateWorkspace((prev) => ({
+                    ...prev,
+                    selectedPeriod: latestAutoActivatedPeriod.key,
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>Abrir {latestAutoActivatedPeriod.label}</span>
+              </button>
+            </div>
+          ) : null}
 
           {activeTab === 'matriz' && (
             <ActivitiesMatrixView
               data={data}
               assignments={assignments}
-              closureStatus={closureStatus}
               currentUserEmail={effectiveUserEmail}
-              hasWorkspaceToken={hasWorkspaceToken}
-              isConnectingWorkspace={isConnectingWorkspace}
-              isSyncingGoogleTasks={isSyncingGoogleTasks}
               isAdmin={isAdmin}
+              canManageTeam={canManageTeam}
               canOperate={permissions.canOperate}
               onSelectAssignment={(assignment) => setCompletingExecId(assignment.executionId)}
               onOpenNewActivity={() => {
@@ -1872,11 +2499,11 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
                 setNewActivityTrigger((n) => n + 1);
                 setActiveTab('configuracion');
               }}
-              onConnectWorkspace={() => {
-                handleConnectWorkspace().catch(() => {});
-              }}
-              onRequestEnableGoogleTasks={handleRequestPushTasks}
-              onRequestSyncClosureTask={handleRequestSyncClosureTask}
+              onOpenBulkImport={
+                isAdmin && permissions.canOperate
+                  ? () => setIsBulkImportOpen(true)
+                  : undefined
+              }
             />
           )}
 
@@ -1887,6 +2514,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
               closureStatus={closureStatus}
               currentUserEmail={effectiveUserEmail}
               isAdmin={isAdmin}
+              canManageTeam={canManageTeam}
               canOperate={permissions.canOperate}
               isSyncingGoogleTasks={isSyncingGoogleTasks}
               onOpenCompleteModal={(a) => setCompletingExecId(a.executionId)}
@@ -1899,6 +2527,9 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
               }
               onRequestSyncClosureTask={handleRequestSyncClosureTask}
               onRequestConfirmPeriodClosure={handleRequestConfirmPeriodClosure}
+              onPullFromGoogleTasks={() => {
+                handlePullFromGoogleTasks({ silent: false }).catch(() => {});
+              }}
             />
           )}
 
@@ -1906,25 +2537,34 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
             <ActivitiesWorkspaceSyncView
               data={data}
               assignments={assignments}
-              closureStatus={closureStatus}
+              tasksAdoptionRows={tasksAdoptionRows}
               remoteCompletedPendingCount={remoteCompletedPendingMyTasks.length}
               currentUserEmail={effectiveUserEmail}
               hasWorkspaceToken={hasWorkspaceToken}
               isAdmin={isAdmin}
+              canManageTeam={canManageTeam}
               canOperate={permissions.canOperate}
               isSyncingGoogleTasks={isSyncingGoogleTasks}
               isConnectingWorkspace={isConnectingWorkspace}
+              isAutoGoogleTasksEnabled={isAutoGoogleTasksEnabled}
+              latestAutoActivatedPeriod={latestAutoActivatedPeriod}
+              periodDispatchRecord={periodDispatchRecord}
+              activationDbTargets={activationDbTargets}
               resolvedCompletionRecipients={generalCompletionRecipients}
               onConnectWorkspace={async () => {
                 await handleConnectWorkspace();
               }}
+              onToggleAutoGoogleTasks={handleToggleAutoGoogleTasks}
               onRequestPushTasks={handleRequestPushTasks}
               onPullFromGoogleTasks={() => handlePullFromGoogleTasks({ silent: false })}
-              onRequestSyncClosureTask={handleRequestSyncClosureTask}
-              onRequestConfirmPeriodClosure={handleRequestConfirmPeriodClosure}
               onRequestSyncRemoteCompletedToMyTasks={handleRequestSyncRemoteCompletedToMyTasks}
               onRequestSendSubtleDigest={openSubtleDigestConfirmModal}
               onRequestSendBatchDigests={handleRequestSendBatchDigests}
+              onRequestActivateAndNotifyDatabase={handleRequestActivateAndNotifyDatabase}
+              onRequestSendAdoptionReminders={handleRequestSendTasksAdoptionReminders}
+              onSwitchToPeriod={(periodKey) =>
+                onUpdateWorkspace((prev) => ({ ...prev, selectedPeriod: periodKey }))
+              }
               onNavigateConfigRecipients={() => {
                 if (!isAdmin) return;
                 setConfigSubTab('destinatarios');
@@ -1940,6 +2580,9 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
               canEdit={permissions.canOperate}
               initialSubTab={configSubTab}
               openNewActivityTrigger={newActivityTrigger}
+              onOpenBulkImport={
+                permissions.canOperate ? () => setIsBulkImportOpen(true) : undefined
+              }
               onUpdateWorkspace={onUpdateWorkspace}
             />
           )}
@@ -1967,6 +2610,38 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
         onClose={() => setWorkspaceConfirm(null)}
       />
 
+      {isAdmin && (
+        <ActivitiesBulkImportModal
+          isOpen={isBulkImportOpen}
+          data={data}
+          suitePermissionRecords={permissionRecords}
+          hasWorkspaceToken={hasWorkspaceToken}
+          canGrantSuiteAccess={Boolean(onBulkGrantActivitiesAccess)}
+          onAuthorizeGoogle={() => resolveWorkspaceToken(true)}
+          onClose={() => setIsBulkImportOpen(false)}
+          onApplyImport={async ({ nextWorkspace, newSuiteUsersToGrant }) => {
+            if (!isAdmin || !permissions.canOperate) return;
+            onUpdateWorkspace(() => nextWorkspace);
+            if (currentUser && permissions.canOperate) {
+              await onSaveToCloud({ overrideWorkspace: nextWorkspace });
+            }
+            let grantedCount = 0;
+            if (newSuiteUsersToGrant.length > 0 && onBulkGrantActivitiesAccess) {
+              await onBulkGrantActivitiesAccess(newSuiteUsersToGrant);
+              grantedCount = newSuiteUsersToGrant.length;
+            }
+            setFeedbackBanner({
+              type: 'success',
+              message: `Carga masiva aplicada y guardada: ${nextWorkspace.societies.length} sociedades, ${nextWorkspace.responsibles.length} responsables y ${nextWorkspace.activities.length} actividades${
+                grantedCount > 0
+                  ? ` · ${grantedCount} usuario(s) habilitado(s) en Premex 360`
+                  : ''
+              }. Cada usuario verá únicamente sus actividades asignadas.`,
+            });
+          }}
+        />
+      )}
+
       {/* Mobile Bottom Navigation Bar (Panel de Actividades) */}
       <nav
         aria-label="Navegación móvil de actividades"
@@ -1978,7 +2653,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
               { id: 'matriz' as ActivitiesTab, label: 'Matriz', icon: LayoutGrid },
               {
                 id: 'pendientes' as ActivitiesTab,
-                label: isAdmin ? 'Tareas' : 'Mis Act.',
+                label: canManageTeam ? 'Seguimiento' : 'Mis Tareas',
                 icon: CheckSquare,
               },
               { id: 'sincronizacion' as ActivitiesTab, label: 'Gmail/Tasks', icon: MailCheck },

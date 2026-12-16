@@ -1,6 +1,158 @@
-import { getAccessToken } from './auth';
+import { getAccessToken, setAccessToken } from './auth';
+import { GoogleWorkspaceAuthError } from './googleWorkspaceActivities';
 import { Movement, DifferenceRow, MatrixResult } from '../types';
 import { ORDERED_ENTITIES } from '../utils/demoData';
+
+export interface GoogleSpreadsheetTabData {
+  sheetId: number;
+  title: string;
+  rows: string[][];
+}
+
+export interface GoogleSpreadsheetImportPayload {
+  spreadsheetId: string;
+  title: string;
+  sheets: GoogleSpreadsheetTabData[];
+}
+
+export const extractSpreadsheetIdFromUrl = (rawInput: string): string | null => {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) return null;
+  const urlMatch = /\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/i.exec(trimmed);
+  if (urlMatch?.[1]) return urlMatch[1];
+  if (/^[a-zA-Z0-9-_]{20,120}$/.test(trimmed)) return trimmed;
+  return null;
+};
+
+const parseSheetsApiError = async (res: Response): Promise<Error> => {
+  const body = await res.json().catch(() => ({}));
+  const msg = String(body?.error?.message || res.statusText || `Error HTTP ${res.status}`);
+  const lower = msg.toLowerCase();
+
+  if (res.status === 401 || lower.includes('invalid credentials') || lower.includes('unauthenticated')) {
+    setAccessToken(null);
+    return new GoogleWorkspaceAuthError(
+      'Tu sesión de Google expiró. Presiona "Autorizar Google" para leer el archivo de Google Sheets.',
+      401
+    );
+  }
+
+  if (
+    res.status === 403 &&
+    (lower.includes('insufficient') ||
+      lower.includes('scope') ||
+      lower.includes('permission') ||
+      lower.includes('caller does not have permission'))
+  ) {
+    if (lower.includes('insufficient') || lower.includes('scope')) {
+      setAccessToken(null);
+      return new GoogleWorkspaceAuthError(
+        `Faltan permisos para leer Google Sheets (${msg}). Presiona "Autorizar Google" y acepta acceso a hojas de cálculo.`,
+        403
+      );
+    }
+    return new Error(
+      `No tienes permiso de lectura en esa hoja de Google Sheets (${msg}). Verifica que esté compartida con tu cuenta.`
+    );
+  }
+
+  if (res.status === 404) {
+    return new Error('No se encontró la hoja de cálculo de Google Sheets. Verifica el enlace o ID.');
+  }
+
+  return new Error(`Google Sheets (HTTP ${res.status}): ${msg}`);
+};
+
+export const fetchGoogleSpreadsheetForImport = async (
+  urlOrId: string,
+  accessTokenOverride?: string | null
+): Promise<GoogleSpreadsheetImportPayload> => {
+  const spreadsheetId = extractSpreadsheetIdFromUrl(urlOrId);
+  if (!spreadsheetId) {
+    throw new Error(
+      'Pega un enlace válido de Google Sheets (ej. https://docs.google.com/spreadsheets/d/...) o su ID.'
+    );
+  }
+
+  const token = (accessTokenOverride || '').trim() || (await getAccessToken()) || '';
+  if (!token) {
+    throw new GoogleWorkspaceAuthError(
+      'Activa tu sesión de Google para leer el archivo directamente desde Google Sheets.',
+      401
+    );
+  }
+
+  const metaRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}?fields=properties.title,sheets(properties(sheetId,title))`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+
+  if (!metaRes.ok) {
+    throw await parseSheetsApiError(metaRes);
+  }
+
+  const meta = await metaRes.json();
+  const docTitle = String(meta?.properties?.title || 'Google Sheet');
+  const rawSheets: Array<{ properties?: { sheetId?: number; title?: string } }> = Array.isArray(
+    meta?.sheets
+  )
+    ? meta.sheets
+    : [];
+
+  const targetSheets = rawSheets
+    .map((s, idx) => ({
+      sheetId: Number(s?.properties?.sheetId ?? idx),
+      title: String(s?.properties?.title || `Hoja ${idx + 1}`),
+    }))
+    .slice(0, 15);
+
+  if (targetSheets.length === 0) {
+    throw new Error('El documento de Google Sheets no contiene pestañas visibles.');
+  }
+
+  const rangeParams = targetSheets
+    .map((s) => {
+      const escapedTitle = s.title.replace(/'/g, "''");
+      return `ranges=${encodeURIComponent(`'${escapedTitle}'!A1:AZ500`)}`;
+    })
+    .join('&');
+
+  const valuesRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?majorDimension=ROWS&${rangeParams}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+
+  if (!valuesRes.ok) {
+    throw await parseSheetsApiError(valuesRes);
+  }
+
+  const valuesJson = await valuesRes.json();
+  const valueRanges: Array<{ values?: unknown[][] }> = Array.isArray(valuesJson?.valueRanges)
+    ? valuesJson.valueRanges
+    : [];
+
+  const sheets: GoogleSpreadsheetTabData[] = targetSheets.map((s, idx) => ({
+    sheetId: s.sheetId,
+    title: s.title,
+    rows: (valueRanges[idx]?.values || []).map((row) =>
+      Array.isArray(row) ? row.map((cell) => String(cell ?? '')) : []
+    ),
+  }));
+
+  return {
+    spreadsheetId,
+    title: docTitle,
+    sheets,
+  };
+};
 
 export interface ExportToSheetsOptions {
   spreadsheetTitle?: string;

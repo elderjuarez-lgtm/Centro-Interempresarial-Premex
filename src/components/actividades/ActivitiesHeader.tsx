@@ -4,10 +4,8 @@ import {
   Menu,
   Calendar,
   Cloud,
-  RefreshCw,
   Check,
   LogOut,
-  CheckCircle2,
   Loader2,
   ChevronRight,
   PanelLeftClose,
@@ -18,6 +16,7 @@ import {
   buildRecentPeriodOptions,
   formatPeriodLabel,
   formatShortDateEs,
+  isActivitiesLeadPermissions,
 } from '../../utils/activities';
 import { ROLE_METADATA } from '../../utils/permissions';
 
@@ -36,15 +35,13 @@ interface ActivitiesHeaderProps {
   hasUnsavedChanges: boolean;
   isSavingCloud: boolean;
   onSaveToCloud: () => void;
-  isSyncingGoogleTasks: boolean;
-  onPullFromGoogleTasks: () => void;
 }
 
 const TAB_TITLES: Record<ActivitiesTab, string> = {
-  matriz: 'Matriz de Actividades',
-  pendientes: 'Seguimiento y Tareas',
-  sincronizacion: 'Gmail y Google Tasks',
-  configuracion: 'Catálogo y Destinatarios',
+  matriz: 'Matriz',
+  pendientes: 'Seguimiento',
+  sincronizacion: 'Gmail y Tasks',
+  configuracion: 'Catálogo',
 };
 
 export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
@@ -62,17 +59,16 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
   hasUnsavedChanges,
   isSavingCloud,
   onSaveToCloud,
-  isSyncingGoogleTasks,
-  onPullFromGoogleTasks,
 }) => {
   const periodOptions = buildRecentPeriodOptions(selectedPeriod);
+  const canManageTeam = isActivitiesLeadPermissions(permissions);
   const title =
-    activeTab === 'pendientes' && !permissions.isAdmin ? 'Mis Actividades' : TAB_TITLES[activeTab];
+    activeTab === 'pendientes' && !canManageTeam ? 'Mis Tareas' : TAB_TITLES[activeTab];
   const roleLabel = ROLE_METADATA[permissions.role].shortLabel;
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200 pt-safe print:hidden">
-      <div className="px-3 sm:px-6 lg:px-8 min-h-[56px] py-2 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="px-3 sm:px-6 lg:px-8 min-h-[56px] py-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
@@ -104,7 +100,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
           )}
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap">
               <button
                 type="button"
                 onClick={() => onSwitchModule('launcher')}
@@ -113,7 +109,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
                 Premex
               </button>
               <ChevronRight className="w-3 h-3 text-zinc-400" />
-              <span className="text-emerald-700 font-semibold">Panel de Actividades</span>
+              <span className="text-emerald-700 font-semibold">Actividades</span>
             </div>
             <h2 className="text-sm sm:text-base font-bold text-zinc-900 truncate leading-tight">
               {title}
@@ -122,13 +118,13 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200">
             <Calendar className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
             <select
               aria-label="Periodo de actividades"
               value={selectedPeriod}
               onChange={(e) => onChangePeriod(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-zinc-800 focus:outline-hidden cursor-pointer pr-1"
+              className="bg-transparent text-xs font-semibold text-zinc-800 focus:outline-hidden cursor-pointer pr-1 max-w-[160px] sm:max-w-none"
             >
               {periodOptions.map((opt) => (
                 <option
@@ -146,23 +142,6 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
               )}
             </select>
           </div>
-
-          {!permissions.isReadOnly && (
-            <button
-              type="button"
-              onClick={onPullFromGoogleTasks}
-              disabled={isSyncingGoogleTasks}
-              title="Sincronizar tareas completadas desde Google Tasks"
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl border border-stone-200 bg-white text-emerald-700 hover:bg-emerald-50/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-            >
-              {isSyncingGoogleTasks ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="hidden md:inline">Sync Tasks</span>
-            </button>
-          )}
 
           {permissions.canOperate && (
             <button
@@ -189,7 +168,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
           )}
 
           {currentUser ? (
-            <div className="flex items-center gap-1.5 pl-1 border-l border-stone-200">
+            <div className="flex items-center gap-1.5 pl-1.5 border-l border-stone-200">
               <div
                 className="flex items-center gap-2"
                 title={`${currentUser.displayName || ''} (${currentUser.email || ''}) · ${roleLabel}`}
@@ -209,10 +188,7 @@ export const ActivitiesHeader: React.FC<ActivitiesHeaderProps> = ({
                   <div className="text-xs font-semibold text-zinc-800 max-w-[130px] truncate leading-tight">
                     {currentUser.displayName || 'Usuario'}
                   </div>
-                  <div className="text-[10px] text-zinc-500 flex items-center gap-1 leading-tight">
-                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                    <span>{roleLabel}</span>
-                  </div>
+                  <div className="text-[10px] text-zinc-500 leading-tight">{roleLabel}</div>
                 </div>
               </div>
               <button

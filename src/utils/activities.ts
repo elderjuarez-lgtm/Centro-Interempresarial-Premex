@@ -20,16 +20,125 @@ import {
 } from './countryHolidays';
 
 export const DEFAULT_START_PERIOD = '2026-11';
-export const AUTO_ACTIVATION_DAY = 15;
+/** Día 20 del mes anterior (~15 días antes de concluir/habilitar el mes; ej. Marzo se activa el 20 de Febrero) */
+export const AUTO_ACTIVATION_DAY = 20;
 export const CLOSURE_ACTIVITY_ID = '__CLOSURE_CONFIRMATION__';
 export const CLOSURE_SOCIETY_CODE = 'CIERRE';
+export const AUTO_TASKS_OPTIN_ACTIVITY_ID = '__AUTO_TASKS_OPTIN__';
+export const PERIOD_DISPATCH_ACTIVITY_ID = '__PERIOD_ACTIVATION_DISPATCH__';
 
 export const ACTIVITY_PERIODICITY_OPTIONS: { value: ActivityPeriodicity; label: string }[] = [
   { value: 'MENSUAL', label: 'Mensual' },
   { value: 'TRIMESTRAL', label: 'Trimestral' },
+  { value: 'SEMESTRAL', label: 'Semestral' },
   { value: 'SEMANAL', label: 'Semanal' },
   { value: 'ANUAL', label: 'Anual' },
 ];
+
+export const MONTHS_SHORT_ES = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
+
+export const ALL_YEAR_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+export const getDefaultApplicableMonths = (periodicidad: ActivityPeriodicity): number[] => {
+  switch (periodicidad) {
+    case 'TRIMESTRAL':
+      return [3, 6, 9, 12];
+    case 'SEMESTRAL':
+      return [6, 12];
+    case 'ANUAL':
+      return [12];
+    case 'MENSUAL':
+    case 'SEMANAL':
+    default:
+      return [...ALL_YEAR_MONTHS];
+  }
+};
+
+export const normalizeApplicableMonths = (
+  raw: unknown,
+  periodicidad: ActivityPeriodicity
+): number[] | undefined => {
+  if (periodicidad === 'MENSUAL' || periodicidad === 'SEMANAL') {
+    return undefined;
+  }
+  if (!Array.isArray(raw)) return undefined;
+  const clean = Array.from(
+    new Set(
+      raw
+        .map((m) => Math.round(Number(m)))
+        .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+    )
+  ).sort((a, b) => a - b);
+  return clean.length > 0 ? clean : undefined;
+};
+
+export const getEffectiveApplicableMonths = (
+  activity: Pick<ActivityTemplate, 'periodicidad' | 'mesesAplicables'>
+): number[] => {
+  if (activity.periodicidad === 'MENSUAL' || activity.periodicidad === 'SEMANAL') {
+    return ALL_YEAR_MONTHS;
+  }
+  const normalized = normalizeApplicableMonths(activity.mesesAplicables, activity.periodicidad);
+  return normalized && normalized.length > 0
+    ? normalized
+    : getDefaultApplicableMonths(activity.periodicidad);
+};
+
+export const getMonthNumberFromPeriodKey = (periodKey: string): number | null => {
+  const match = /^\d{4}-(\d{2})$/.exec(String(periodKey || '').trim());
+  if (!match) return null;
+  const m = Number(match[1]);
+  return m >= 1 && m <= 12 ? m : null;
+};
+
+export const doesActivityApplyToPeriod = (
+  activity: Pick<ActivityTemplate, 'periodicidad' | 'mesesAplicables'>,
+  periodKey: string
+): boolean => {
+  if (activity.periodicidad === 'MENSUAL' || activity.periodicidad === 'SEMANAL') {
+    return true;
+  }
+  const monthNum = getMonthNumberFromPeriodKey(periodKey);
+  if (!monthNum) return true;
+  return getEffectiveApplicableMonths(activity).includes(monthNum);
+};
+
+export const formatApplicableMonthsSummary = (
+  activity: Pick<ActivityTemplate, 'periodicidad' | 'mesesAplicables'>,
+  includeDueMonths = false
+): string => {
+  if (activity.periodicidad === 'MENSUAL') {
+    return includeDueMonths ? 'Todos los meses (vence mes sig.)' : 'Cada mes';
+  }
+  if (activity.periodicidad === 'SEMANAL') {
+    return includeDueMonths ? 'Semanal · todos los meses' : 'Semanal';
+  }
+  const months = getEffectiveApplicableMonths(activity);
+  const closeNames = months.map((m) => MONTHS_SHORT_ES[m - 1]).join(' · ');
+  if (!includeDueMonths) return closeNames;
+  const dueNames = months.map((m) => MONTHS_SHORT_ES[m % 12]).join(' · ');
+  return `${closeNames} (vence ${dueNames})`;
+};
+
+export const formatBusinessDayLabel = (diaSugerido: number, compact = false): string => {
+  if (Number(diaSugerido) >= 31) {
+    return compact ? 'Último hábil' : 'Último día hábil';
+  }
+  return compact ? `Hábil #${diaSugerido}` : `Día hábil #${diaSugerido}`;
+};
 
 /**
  * Normalizes a legacy single responsibleId string or string[] into a deduplicated string[].
@@ -66,10 +175,17 @@ export const normalizeActivityTemplate = (template: ActivityTemplate): ActivityT
       }
     });
   }
+  const normalizedMonths = normalizeApplicableMonths(
+    template.mesesAplicables,
+    template.periodicidad
+  );
   return {
     ...template,
     responsablesPorSociedad: cleanMap,
-    ...(template.aplicarATodosResponsables ? { aplicarATodosResponsables: true } : {}),
+    ...(normalizedMonths ? { mesesAplicables: normalizedMonths } : {}),
+    ...(typeof template.aplicarATodosResponsables === 'boolean'
+      ? { aplicarATodosResponsables: template.aplicarATodosResponsables }
+      : {}),
   };
 };
 
@@ -375,9 +491,10 @@ export interface PeriodActivationStatus {
 }
 
 /**
- * Evaluates the monthly day-15 next-period activation rule:
+ * Evaluates the monthly day-20 next-period pre-activation rule (~15 days before period end):
  * - Noviembre 2026 (`DEFAULT_START_PERIOD`) is the initial baseline period and is always active.
- * - Each subsequent period `P` activates automatically on the 15th of the previous month (`P - 1`).
+ * - Each subsequent period `P` activates automatically on day 20 of the previous month (`P - 1`),
+ *   e.g. Marzo (`2027-03`) activates on 20 de febrero (`2027-02-20`) with due dates in Abril (`2027-04`).
  */
 export const getPeriodActivationStatus = (
   periodKey: string,
@@ -393,7 +510,7 @@ export const getPeriodActivationStatus = (
       isInitialPeriod: true,
       activationDateIso: `${DEFAULT_START_PERIOD}-01`,
       daysUntilActivation: 0,
-      statusLabel: 'Periodo inicial activo · siguiente mes se habilita cada día 15',
+      statusLabel: `Periodo inicial activo · cada nuevo mes se habilita el día ${AUTO_ACTIVATION_DAY} anterior (~15 días antes)`,
     };
   }
 
@@ -434,8 +551,8 @@ export const buildRecentPeriodOptions = (
   const options: RecentPeriodOption[] = [];
   const seen = new Set<string>();
 
-  // Always start from Noviembre 2026 forward (14 months: Nov 2026 -> Dic 2027)
-  for (let offset = 0; offset < 14; offset++) {
+  // Always start from Noviembre 2026 forward (18 months)
+  for (let offset = 0; offset < 18; offset++) {
     const d = new Date(startYear, startMonth + offset, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const act = getPeriodActivationStatus(key, referenceDate);
@@ -462,6 +579,20 @@ export const buildRecentPeriodOptions = (
   return options;
 };
 
+export const getAllActivePeriodOptions = (
+  selectedPeriodKey?: string,
+  referenceDate: Date = new Date()
+): RecentPeriodOption[] =>
+  buildRecentPeriodOptions(selectedPeriodKey, referenceDate).filter((o) => o.isActive);
+
+export const getLatestAutoActivatedPeriod = (
+  referenceDate: Date = new Date()
+): RecentPeriodOption | null => {
+  const active = getAllActivePeriodOptions(undefined, referenceDate);
+  if (active.length === 0) return null;
+  return active[active.length - 1];
+};
+
 export const makeExecutionId = (
   periodKey: string,
   activityId: string,
@@ -471,8 +602,23 @@ export const makeExecutionId = (
 export const makeClosureExecutionId = (periodKey: string, userEmail: string): string =>
   `closure__${periodKey}__${emailToTaskMapKey(userEmail) || 'general'}`;
 
+export const makeAutoTasksOptInExecutionId = (userEmail: string): string =>
+  `gtask_optin__${emailToTaskMapKey(userEmail) || 'general'}`;
+
+export const makePeriodDispatchExecutionId = (periodKey: string): string =>
+  `dispatch__${periodKey}`;
+
 export const isClosureExecutionId = (executionId?: string | null): boolean =>
   String(executionId || '').startsWith('closure__');
+
+export const isSystemMetaExecutionId = (executionId?: string | null): boolean => {
+  const raw = String(executionId || '');
+  return (
+    raw.startsWith('closure__') ||
+    raw.startsWith('gtask_optin__') ||
+    raw.startsWith('dispatch__')
+  );
+};
 
 /**
  * Computes the N-th business day (`día hábil`) date for closing `periodKey` (YYYY-MM).
@@ -659,7 +805,10 @@ export const getEffectiveResponsibleIdsForCell = (
     (val) => normalizeResponsibleIds(val).length > 0
   );
 
-  if (activity.aplicarATodosResponsables || !hasAnyManualAssignment) {
+  if (
+    activity.aplicarATodosResponsables === true ||
+    (activity.aplicarATodosResponsables !== false && !hasAnyManualAssignment)
+  ) {
     const societyDefaultIds = normalizeResponsibleIds(society.responsablesIds).filter((id) =>
       allActiveResponsibleIds.includes(id)
     );
@@ -673,7 +822,9 @@ export const getEffectiveResponsibleIdsForCell = (
 
 /**
  * Resolves all active activity × society assignments for a given period,
- * supporting one or multiple responsibles per society cell and automatic day-15 activation.
+ * filtering activities by periodicity applicability (e.g. Mensual applies every month,
+ * Trimestral applies on quarter closes Mar/Jun/Sep/Dic, with due dates in the following month)
+ * and supporting multi-user assignment + automatic day-20 pre-activation.
  */
 export const materializePeriodAssignments = (
   data: Pick<
@@ -692,7 +843,7 @@ export const materializePeriodAssignments = (
   const results: MaterializedActivityAssignment[] = [];
 
   data.activities
-    .filter((a) => a.activa)
+    .filter((a) => a.activa && doesActivityApplyToPeriod(a, periodKey))
     .forEach((activity) => {
       activeSocieties.forEach((society) => {
         const { ids: respIds, isAutoAssignedAll } = getEffectiveResponsibleIdsForCell(
@@ -771,11 +922,17 @@ export const materializePeriodAssignments = (
   return results;
 };
 
+export const isActivitiesLeadPermissions = (
+  permissions: Pick<EffectivePermissions, 'isAdmin' | 'userType'>
+): boolean => permissions.isAdmin || permissions.userType === 'autorizador';
+
 /**
- * Enforces catalog-email-based visibility for non-administrators:
+ * Enforces visibility for Panel de Actividades:
  * - Administrators see the complete workspace (all societies, activities, responsibles).
- * - Non-admin users see ONLY the societies and activities assigned to their email in the catalog
- *   (including auto-activated activities on their societies, intersected with RBAC company scope if configured).
+ * - Area / Company Leads (`userType === 'autorizador'`) see all societies & activities
+ *   within their assigned companies in `actividades` (or all active societies if scope is `'all'`),
+ *   along with the responsibles participating in those societies.
+ * - Regular users see ONLY the societies and activities assigned to their email in the catalog.
  */
 export const filterActivitiesWorkspaceForUser = (
   data: ActivitiesWorkspaceData,
@@ -787,6 +944,93 @@ export const filterActivitiesWorkspaceForUser = (
   }
 
   const normEmail = normalizeEmail(userEmail || permissions.email || '');
+  const allActiveResponsibleIds = data.responsibles
+    .filter((r) => r.activo)
+    .map((r) => r.id);
+  const activeSocieties = data.societies.filter((s) => s.activa);
+  const hasExplicitCompanyRestriction =
+    permissions.getModuleCompanyScope('actividades') === 'selected';
+
+  if (permissions.userType === 'autorizador') {
+    const visibleSocieties = activeSocieties.filter((soc) => {
+      if (!hasExplicitCompanyRestriction) return true;
+      return (
+        permissions.isCompanyAllowed(soc.codigo, 'actividades') ||
+        permissions.isCompanyAllowed(soc.nombre, 'actividades')
+      );
+    });
+
+    const visibleCodes = new Set(
+      visibleSocieties.map((s) => s.codigo.trim().toUpperCase())
+    );
+    const involvedResponsibleIds = new Set<string>();
+    const visibleActivities: ActivityTemplate[] = [];
+
+    visibleSocieties.forEach((soc) => {
+      normalizeResponsibleIds(soc.responsablesIds).forEach((id) =>
+        involvedResponsibleIds.add(id)
+      );
+    });
+
+    data.activities
+      .filter((a) => a.activa)
+      .forEach((act) => {
+        const prunedMap: Record<string, string[]> = {};
+        let hasAnyVisibleCell = false;
+
+        visibleSocieties.forEach((soc) => {
+          const { ids } = getEffectiveResponsibleIdsForCell(
+            act,
+            soc,
+            allActiveResponsibleIds
+          );
+          if (ids.length > 0) {
+            hasAnyVisibleCell = true;
+            ids.forEach((id) => involvedResponsibleIds.add(id));
+            if (!act.aplicarATodosResponsables) {
+              prunedMap[soc.codigo] = ids;
+            }
+          }
+        });
+
+        if (hasAnyVisibleCell) {
+          if (act.aplicarATodosResponsables) {
+            const keptMap: Record<string, string[]> = {};
+            Object.entries(act.responsablesPorSociedad || {}).forEach(([code, val]) => {
+              if (visibleCodes.has(code.trim().toUpperCase())) {
+                keptMap[code] = normalizeResponsibleIds(val);
+              }
+            });
+            visibleActivities.push({
+              ...act,
+              responsablesPorSociedad: keptMap,
+            });
+          } else {
+            visibleActivities.push({
+              ...act,
+              aplicarATodosResponsables: false,
+              responsablesPorSociedad: prunedMap,
+            });
+          }
+        }
+      });
+
+    const visibleResponsibles = hasExplicitCompanyRestriction
+      ? data.responsibles.filter(
+          (r) =>
+            involvedResponsibleIds.has(r.id) ||
+            (normEmail && normalizeEmail(r.email) === normEmail)
+        )
+      : data.responsibles;
+
+    return {
+      ...data,
+      societies: visibleSocieties,
+      responsibles: visibleResponsibles,
+      activities: visibleActivities,
+    };
+  }
+
   const matchedRespIds = new Set(
     normEmail
       ? data.responsibles
@@ -803,14 +1047,6 @@ export const filterActivitiesWorkspaceForUser = (
     };
   }
 
-  const allActiveResponsibleIds = data.responsibles
-    .filter((r) => r.activo)
-    .map((r) => r.id);
-  const activeSocieties = data.societies.filter((s) => s.activa);
-
-  const hasExplicitCompanyRestriction =
-    permissions.getModuleCompanyScope('actividades') === 'selected';
-
   const societyCodesFromActivities = new Set<string>();
   data.activities
     .filter((a) => a.activa)
@@ -823,12 +1059,18 @@ export const filterActivitiesWorkspaceForUser = (
       });
     });
 
+  const activeActivitiesCount = data.activities.filter((a) => a.activa).length;
+
   const visibleSocieties = activeSocieties.filter((soc) => {
     const assignedOnSociety = normalizeResponsibleIds(soc.responsablesIds).some((id) =>
       matchedRespIds.has(id)
     );
     const assignedOnAnyActivity = societyCodesFromActivities.has(soc.codigo.trim().toUpperCase());
-    if (!assignedOnSociety && !assignedOnAnyActivity) return false;
+    if (activeActivitiesCount > 0) {
+      if (!assignedOnAnyActivity) return false;
+    } else if (!assignedOnSociety) {
+      return false;
+    }
 
     if (hasExplicitCompanyRestriction) {
       return (
@@ -983,12 +1225,12 @@ export const exportActivitiesMatrixToExcel = (
   ];
 
   data.activities
-    .filter((a) => a.activa)
+    .filter((a) => a.activa && doesActivityApplyToPeriod(a, data.selectedPeriod))
     .forEach((act) => {
       const row: (string | number)[] = [
         act.nombre,
         act.periodicidad,
-        `Día hábil #${act.diaSugerido}`,
+        formatBusinessDayLabel(act.diaSugerido),
       ];
       activeSocieties.forEach((soc) => {
         const { ids: respIds } = getEffectiveResponsibleIdsForCell(
@@ -1032,7 +1274,7 @@ export const exportActivitiesMatrixToExcel = (
     Periodicidad: item.activity.periodicidad,
     Sociedad: item.society.codigo,
     País: normalizeActivityCountry(item.society.pais),
-    'Día Hábil': `Día hábil #${item.activity.diaSugerido}`,
+    'Día Hábil': formatBusinessDayLabel(item.activity.diaSugerido),
     Responsables: item.responsibleNamesLabel,
     Correos: item.responsibles.map((r) => r.email).filter(Boolean).join(', '),
     'Fecha Sugerida': formatShortDateEs(item.execution.fechaSugerida),
@@ -1074,4 +1316,201 @@ export const exportActivitiesMatrixToExcel = (
   XLSX.utils.book_append_sheet(wb, wsMatrix, 'Matriz Actividades');
   XLSX.utils.book_append_sheet(wb, wsDetail, 'Seguimiento Detallado');
   XLSX.writeFile(wb, `Premex_Panel_Actividades_${data.selectedPeriod}.xlsx`);
+};
+
+export type TasksAdoptionStatus = 'asignadas' | 'parcial' | 'sin_asignar';
+
+export interface TasksAdoptionReportRow {
+  responsibleId: string;
+  responsibleName: string;
+  responsibleEmail: string;
+  societies: string[];
+  items: MaterializedActivityAssignment[];
+  missingItems: MaterializedActivityAssignment[];
+  totalCount: number;
+  syncedCount: number;
+  missingCount: number;
+  completedCount: number;
+  closureSynced: boolean;
+  lastSyncedAtIso?: string;
+  lastReminderIso?: string;
+  remindersSentCount: number;
+  status: TasksAdoptionStatus;
+}
+
+export const buildTasksAdoptionReport = (
+  data: Pick<ActivitiesWorkspaceData, 'selectedPeriod' | 'responsibles' | 'executions'>,
+  assignments: MaterializedActivityAssignment[]
+): TasksAdoptionReportRow[] => {
+  const rows: TasksAdoptionReportRow[] = [];
+
+  data.responsibles
+    .filter((r) => r.activo)
+    .forEach((resp) => {
+      const respItems = assignments.filter(
+        (item) =>
+          assignmentIncludesResponsibleId(item, resp.id) ||
+          assignmentIncludesEmail(item, resp.email)
+      );
+      if (respItems.length === 0) return;
+
+      const societiesSet = new Set<string>();
+      const missingItems: MaterializedActivityAssignment[] = [];
+      let syncedCount = 0;
+      let completedCount = 0;
+      let lastSyncedAtIso: string | undefined;
+      let lastReminderIso: string | undefined;
+      let remindersSentCount = 0;
+
+      respItems.forEach((item) => {
+        societiesSet.add(item.society.codigo);
+        if (item.execution.estado === 'realizada') {
+          completedCount++;
+        }
+
+        const link = resp.email
+          ? getGoogleTaskLinkForEmail(item.execution, resp.email)
+          : null;
+        if (link) {
+          syncedCount++;
+          if (link.syncedAtIso && (!lastSyncedAtIso || link.syncedAtIso > lastSyncedAtIso)) {
+            lastSyncedAtIso = link.syncedAtIso;
+          }
+        } else {
+          missingItems.push(item);
+        }
+
+        if (
+          item.execution.ultimoRecordatorioIso &&
+          (!lastReminderIso || item.execution.ultimoRecordatorioIso > lastReminderIso)
+        ) {
+          lastReminderIso = item.execution.ultimoRecordatorioIso;
+        }
+        if ((item.execution.recordatoriosEnviadosCount || 0) > remindersSentCount) {
+          remindersSentCount = item.execution.recordatoriosEnviadosCount || 0;
+        }
+      });
+
+      let closureSynced = false;
+      if (resp.email && resp.email.includes('@')) {
+        const closureExec =
+          data.executions[makeClosureExecutionId(data.selectedPeriod, resp.email)];
+        const closureLink = closureExec
+          ? getGoogleTaskLinkForEmail(closureExec, resp.email)
+          : null;
+        if (closureLink) {
+          closureSynced = true;
+          if (
+            closureLink.syncedAtIso &&
+            (!lastSyncedAtIso || closureLink.syncedAtIso > lastSyncedAtIso)
+          ) {
+            lastSyncedAtIso = closureLink.syncedAtIso;
+          }
+        }
+      }
+
+      const totalCount = respItems.length;
+      const missingCount = Math.max(0, totalCount - syncedCount);
+      const status: TasksAdoptionStatus =
+        syncedCount >= totalCount ? 'asignadas' : syncedCount > 0 ? 'parcial' : 'sin_asignar';
+
+      rows.push({
+        responsibleId: resp.id,
+        responsibleName: resp.nombre,
+        responsibleEmail: resp.email,
+        societies: Array.from(societiesSet).sort(),
+        items: respItems,
+        missingItems,
+        totalCount,
+        syncedCount,
+        missingCount,
+        completedCount,
+        closureSynced,
+        lastSyncedAtIso,
+        lastReminderIso,
+        remindersSentCount,
+        status,
+      });
+    });
+
+  const statusOrder: Record<TasksAdoptionStatus, number> = {
+    sin_asignar: 0,
+    parcial: 1,
+    asignadas: 2,
+  };
+
+  return rows.sort((a, b) => {
+    const orderDiff = statusOrder[a.status] - statusOrder[b.status];
+    if (orderDiff !== 0) return orderDiff;
+    if (b.missingCount !== a.missingCount) return b.missingCount - a.missingCount;
+    return a.responsibleName.localeCompare(b.responsibleName, 'es');
+  });
+};
+
+export const exportTasksAdoptionReportToExcel = (
+  periodKey: string,
+  rows: TasksAdoptionReportRow[]
+): void => {
+  const periodLabel = formatPeriodLabel(periodKey);
+  const sheetRows = rows.map((r) => ({
+    Periodo: periodLabel,
+    Responsable: r.responsibleName,
+    Correo: r.responsibleEmail || 'Sin correo',
+    Sociedades: r.societies.join(', '),
+    'Estado Google Tasks':
+      r.status === 'asignadas'
+        ? 'Ya asignadas'
+        : r.status === 'parcial'
+        ? 'Parcial'
+        : 'Sin asignarse',
+    'Cargadas en Tasks': r.syncedCount,
+    'Total Asignadas': r.totalCount,
+    'Faltan por Cargar': r.missingCount,
+    'Actividades Cumplidas': r.completedCount,
+    'Tarea Cierre [CIERRE]': r.closureSynced ? 'Cargada' : 'Pendiente',
+    'Última Carga Tasks': r.lastSyncedAtIso ? formatDateTimeEs(r.lastSyncedAtIso) : 'Sin cargar',
+    'Último Recordatorio': r.lastReminderIso ? formatDateTimeEs(r.lastReminderIso) : 'Sin aviso',
+    'Avisos Enviados': r.remindersSentCount,
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(
+    sheetRows.length > 0
+      ? sheetRows
+      : [
+          {
+            Periodo: periodLabel,
+            Responsable: 'Sin registros en este periodo',
+            Correo: '',
+            Sociedades: '',
+            'Estado Google Tasks': '',
+            'Cargadas en Tasks': 0,
+            'Total Asignadas': 0,
+            'Faltan por Cargar': 0,
+            'Actividades Cumplidas': 0,
+            'Tarea Cierre [CIERRE]': '',
+            'Última Carga Tasks': '',
+            'Último Recordatorio': '',
+            'Avisos Enviados': 0,
+          },
+        ]
+  );
+  ws['!cols'] = [
+    { wch: 18 },
+    { wch: 28 },
+    { wch: 34 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 22 },
+    { wch: 22 },
+    { wch: 16 },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Asignacion Google Tasks');
+  XLSX.writeFile(wb, `Premex_Reporte_Google_Tasks_${periodKey}.xlsx`);
 };

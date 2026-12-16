@@ -3,11 +3,9 @@ import {
   Search,
   Download,
   Plus,
-  ListTodo,
   X,
   Calendar,
-  RefreshCw,
-  AlertTriangle,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   ActivityPeriodicity,
@@ -15,60 +13,48 @@ import {
 } from '../../types';
 import {
   MaterializedActivityAssignment,
-  assignmentIncludesEmail,
   computeSuggestedDateForPeriod,
+  doesActivityApplyToPeriod,
   exportActivitiesMatrixToExcel,
+  formatApplicableMonthsSummary,
+  formatBusinessDayLabel,
   formatPeriodLabel,
   formatShortDateEs,
   getEffectiveResponsibleIdsForCell,
   getGoogleTaskLinkForEmail,
-  getPeriodActivationStatus,
   hasAnyGoogleTaskLink,
   makeExecutionId,
 } from '../../utils/activities';
 import { normalizeActivityCountry, getNextMonthPeriodKey } from '../../utils/countryHolidays';
-import { PeriodClosureStatus } from './ActivitiesExecutionListView';
 
 interface ActivitiesMatrixViewProps {
   data: ActivitiesWorkspaceData;
   assignments: MaterializedActivityAssignment[];
-  closureStatus: PeriodClosureStatus;
   currentUserEmail?: string | null;
-  hasWorkspaceToken: boolean;
-  isConnectingWorkspace: boolean;
-  isSyncingGoogleTasks: boolean;
   isAdmin: boolean;
+  canManageTeam?: boolean;
   canOperate: boolean;
   onSelectAssignment: (assignment: MaterializedActivityAssignment) => void;
   onOpenNewActivity: () => void;
-  onConnectWorkspace: () => void;
-  onRequestEnableGoogleTasks: (
-    items: MaterializedActivityAssignment[],
-    scopeLabel: string,
-    includeClosureTask?: boolean
-  ) => void;
-  onRequestSyncClosureTask: () => void;
+  onOpenBulkImport?: () => void;
 }
 
 export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
   data,
   assignments,
-  closureStatus,
   currentUserEmail,
-  hasWorkspaceToken,
-  isConnectingWorkspace,
-  isSyncingGoogleTasks,
   isAdmin,
+  canManageTeam,
   canOperate,
   onSelectAssignment,
   onOpenNewActivity,
-  onConnectWorkspace,
-  onRequestEnableGoogleTasks,
-  onRequestSyncClosureTask,
+  onOpenBulkImport,
 }) => {
+  const showTeamView = canManageTeam ?? isAdmin;
   const [searchQuery, setSearchQuery] = useState('');
   const [periodicityFilter, setPeriodicityFilter] = useState<'ALL' | ActivityPeriodicity>('ALL');
   const [responsibleFilter, setResponsibleFilter] = useState<string>('ALL');
+  const [onlyPeriodApplicable, setOnlyPeriodApplicable] = useState(true);
 
   const activeSocieties = useMemo(
     () => data.societies.filter((s) => s.activa),
@@ -80,22 +66,28 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
     [data.responsibles]
   );
 
-  const periodActivation = useMemo(
-    () => getPeriodActivationStatus(data.selectedPeriod),
-    [data.selectedPeriod]
-  );
-
   const assignmentByExecId = useMemo(
     () => new Map(assignments.map((a) => [a.executionId, a])),
     [assignments]
+  );
+
+  const nonApplicablePeriodActivitiesCount = useMemo(
+    () =>
+      data.activities.filter(
+        (act) => act.activa && !doesActivityApplyToPeriod(act, data.selectedPeriod)
+      ).length,
+    [data.activities, data.selectedPeriod]
   );
 
   const filteredActivities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return data.activities.filter((act) => {
       if (!act.activa) return false;
+      if (onlyPeriodApplicable && !doesActivityApplyToPeriod(act, data.selectedPeriod)) {
+        return false;
+      }
       if (periodicityFilter !== 'ALL' && act.periodicidad !== periodicityFilter) return false;
-      if (isAdmin && responsibleFilter !== 'ALL') {
+      if (showTeamView && responsibleFilter !== 'ALL') {
         const hasResp = activeSocieties.some((soc) => {
           const { ids } = getEffectiveResponsibleIdsForCell(act, soc, allActiveResponsibleIds);
           return ids.includes(responsibleFilter);
@@ -111,10 +103,12 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
     });
   }, [
     data.activities,
+    data.selectedPeriod,
+    onlyPeriodApplicable,
     searchQuery,
     periodicityFilter,
     responsibleFilter,
-    isAdmin,
+    showTeamView,
     activeSocieties,
     allActiveResponsibleIds,
   ]);
@@ -133,43 +127,22 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
     return { total, completed, overdue, upcoming, linkedTasks, pct };
   }, [assignments, currentUserEmail]);
 
-  const pendingForTasksEnable = useMemo(() => {
-    const allPending = assignments.filter((a) => a.execution.estado !== 'realizada');
-    const myPending = currentUserEmail
-      ? allPending.filter((a) => assignmentIncludesEmail(a, currentUserEmail))
-      : [];
-    const targetPool = myPending.length > 0 ? myPending : isAdmin ? allPending : [];
-    const unlinked = targetPool.filter(
-      (a) => !getGoogleTaskLinkForEmail(a.execution, currentUserEmail)
-    );
-    return {
-      items: unlinked,
-      isPersonal: myPending.length > 0,
-    };
-  }, [assignments, currentUserEmail, isAdmin]);
+  const duePeriodLabel = formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod));
 
   return (
     <div className="space-y-4">
       <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
-                {formatPeriodLabel(data.selectedPeriod)}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
+              <span className="font-semibold text-emerald-700">
+                Cierre {formatPeriodLabel(data.selectedPeriod)}
               </span>
-              <span className="text-slate-300">·</span>
-              <span
-                className={`text-[11px] font-semibold ${
-                  periodActivation.isActive ? 'text-emerald-700' : 'text-slate-500'
-                }`}
-              >
-                {periodActivation.statusLabel}
-              </span>
+              <span aria-hidden="true">·</span>
+              <span>Vence en {duePeriodLabel}</span>
             </div>
             <h3 className="text-base font-extrabold text-slate-900 tracking-tight mt-0.5">
-              {isAdmin
-                ? 'Matriz de Actividades por Sociedad'
-                : 'Mis Actividades por Sociedad'}
+              {showTeamView ? 'Matriz por Sociedad' : 'Mis Actividades por Sociedad'}
             </h3>
           </div>
 
@@ -183,6 +156,16 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               <Download className="w-3.5 h-3.5 text-emerald-700" />
               <span>Exportar Excel</span>
             </button>
+            {isAdmin && canOperate && onOpenBulkImport && (
+              <button
+                type="button"
+                onClick={onOpenBulkImport}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-400 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Carga Masiva</span>
+              </button>
+            )}
             {isAdmin && canOperate && (
               <button
                 type="button"
@@ -241,12 +224,11 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
             </div>
             <div className="mt-1 flex items-baseline gap-2 tabular-nums">
               <span className="text-xl font-extrabold text-emerald-700">{kpis.linkedTasks}</span>
-              <span className="text-xs text-slate-500">en Gmail</span>
+              <span className="text-xs text-slate-500">sincronizadas</span>
             </div>
           </div>
         </div>
 
-        {/* Inline Search & Filter Strip */}
         <div className="px-5 py-3 bg-stone-50/80 border-t border-stone-200/80 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="relative flex-1 max-w-md">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -278,11 +260,12 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               <option value="ALL">Todas las periodicidades</option>
               <option value="MENSUAL">Mensual</option>
               <option value="TRIMESTRAL">Trimestral</option>
+              <option value="SEMESTRAL">Semestral</option>
               <option value="SEMANAL">Semanal</option>
               <option value="ANUAL">Anual</option>
             </select>
 
-            {isAdmin && (
+            {showTeamView && (
               <select
                 aria-label="Filtrar responsable"
                 value={responsibleFilter}
@@ -299,94 +282,25 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                   ))}
               </select>
             )}
+
+            {nonApplicablePeriodActivitiesCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setOnlyPeriodApplicable((v) => !v)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  onlyPeriodApplicable
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'
+                    : 'bg-zinc-900 text-white border-zinc-900'
+                }`}
+              >
+                {onlyPeriodApplicable
+                  ? `Solo este cierre (${nonApplicablePeriodActivitiesCount} ocultas)`
+                  : 'Todo el catálogo'}
+              </button>
+            )}
           </div>
         </div>
       </section>
-
-      {/* Google Session or Day-15 Auto-Activation / Unlinked Google Tasks Quick Action Strip */}
-      {canOperate &&
-        (!hasWorkspaceToken ||
-          pendingForTasksEnable.items.length > 0 ||
-          (!closureStatus.isLinkedInGoogleTasks && closureStatus.totalTasks > 0)) && (
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5">
-            {!hasWorkspaceToken ? (
-              <>
-                <div className="flex items-center gap-2.5 text-xs text-amber-900">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span className="font-semibold">
-                    Activa tu sesión de Google para notificar por Gmail y sincronizar Google Tasks.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isConnectingWorkspace}
-                  onClick={onConnectWorkspace}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${isConnectingWorkspace ? 'animate-spin' : ''}`}
-                  />
-                  <span>Activar Gmail y Google Tasks</span>
-                </button>
-              </>
-            ) : pendingForTasksEnable.items.length > 0 ? (
-              <>
-                <div className="flex items-center gap-2.5 text-xs text-slate-700">
-                  <ListTodo className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>
-                    {periodActivation.isActive && (
-                      <strong className="text-emerald-700">Activación día 15 · </strong>
-                    )}
-                    <strong className="text-slate-900 tabular-nums">
-                      {pendingForTasksEnable.items.length} actividad(es)
-                    </strong>{' '}
-                    {pendingForTasksEnable.isPersonal
-                      ? 'asignada(s) y tu tarea independiente de cierre listas para habilitar en Google Tasks (Gmail).'
-                      : 'pendientes y tarea independiente de cierre listas para habilitar en Google Tasks (Gmail).'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isSyncingGoogleTasks}
-                  onClick={() =>
-                    onRequestEnableGoogleTasks(
-                      pendingForTasksEnable.items,
-                      pendingForTasksEnable.isPersonal
-                        ? 'tus actividades asignadas'
-                        : `las pendientes de ${formatPeriodLabel(data.selectedPeriod)}`,
-                      true
-                    )
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                >
-                  <ListTodo className="w-3.5 h-3.5" />
-                  <span>
-                    Habilitar en Google Tasks ({pendingForTasksEnable.items.length} + Cierre)
-                  </span>
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2.5 text-xs text-slate-700">
-                  <ListTodo className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>
-                    Habilita tu <strong className="text-slate-900">tarea independiente de cierre</strong>{' '}
-                    en Google Tasks para enviar la notificación por Gmail al concluir todas las actividades.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isSyncingGoogleTasks}
-                  onClick={onRequestSyncClosureTask}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-zinc-900 hover:bg-emerald-700 rounded-xl whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                >
-                  <ListTodo className="w-3.5 h-3.5" />
-                  <span>Habilitar tarea de cierre en Tasks</span>
-                </button>
-              </>
-            )}
-          </div>
-        )}
 
       {activeSocieties.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/90 p-10 text-center text-xs text-slate-500">
@@ -402,8 +316,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                     colSpan={3}
                     className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-emerald-300 border-r border-white/15"
                   >
-                    Cierre {formatPeriodLabel(data.selectedPeriod)} · Vence{' '}
-                    {formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod))}
+                    Cierre {formatPeriodLabel(data.selectedPeriod)} · Vence {duePeriodLabel}
                   </th>
                   <th
                     colSpan={activeSocieties.length}
@@ -424,7 +337,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                       className="px-3 py-3 text-center min-w-[146px] border-r last:border-r-0 border-slate-200"
                     >
                       <div>{soc.codigo}</div>
-                      <div className="text-[9px] font-semibold text-slate-500 normal-case tracking-normal mt-0.5">
+                      <div className="text-[10px] font-semibold text-slate-500 normal-case tracking-normal mt-0.5">
                         {normalizeActivityCountry(soc.pais)}
                       </div>
                     </th>
@@ -468,10 +381,21 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                       )
                       .join(' · ');
 
+                    const appliesThisPeriod = doesActivityApplyToPeriod(act, data.selectedPeriod);
                     return (
-                      <tr key={act.id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr
+                        key={act.id}
+                        className={`transition-colors ${
+                          appliesThisPeriod ? 'hover:bg-slate-50/70' : 'bg-slate-50/60 opacity-65'
+                        }`}
+                      >
                         <td className="sticky left-0 z-10 bg-white px-4 py-3 border-r border-slate-200 align-middle">
                           <div className="font-bold text-slate-900 leading-snug">{act.nombre}</div>
+                          {!appliesThisPeriod && (
+                            <div className="text-[10px] font-semibold text-amber-700 mt-0.5">
+                              Aplica: {formatApplicableMonthsSummary(act)}
+                            </div>
+                          )}
                           {act.descripcion && (
                             <div className="text-[11px] text-slate-500 truncate max-w-[280px] mt-0.5">
                               {act.descripcion}
@@ -491,6 +415,11 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                           >
                             {act.periodicidad}
                           </span>
+                          {act.periodicidad !== 'MENSUAL' && act.periodicidad !== 'SEMANAL' && (
+                            <div className="text-[10px] font-medium text-slate-500 mt-0.5">
+                              {formatApplicableMonthsSummary(act)}
+                            </div>
+                          )}
                         </td>
 
                         <td
@@ -499,7 +428,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                         >
                           <div className="inline-flex items-center gap-1 font-bold text-slate-800">
                             <Calendar className="w-3 h-3 text-emerald-700" />
-                            <span>Hábil #{act.diaSugerido}</span>
+                            <span>{formatBusinessDayLabel(act.diaSugerido, true)}</span>
                           </div>
                           <div className="text-[10px] text-slate-500 font-medium mt-0.5">
                             {uniformDate ? formatShortDateEs(uniformDate) : 'Según país'}
@@ -565,7 +494,9 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                                 title={
                                   isDone && item.execution.completadaPorNombre
                                     ? `${item.responsibleNamesLabel} · Cumplida por ${item.execution.completadaPorNombre} (${displayDate})`
-                                    : `${item.responsibleNamesLabel} · Día hábil #${item.activity.diaSugerido} (${item.businessDayInfo.country}): ${displayDate}${skippedText}`
+                                    : `${item.responsibleNamesLabel} · ${formatBusinessDayLabel(
+                                        item.activity.diaSugerido
+                                      )} (${item.businessDayInfo.country}): ${displayDate}${skippedText}`
                                 }
                                 className={`w-full min-h-[54px] px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${cellStyle}`}
                               >
@@ -589,7 +520,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
             </table>
           </div>
 
-          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-600">
+          <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-600">
             <div className="flex flex-wrap items-center gap-4 font-medium">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-emerald-600" />
@@ -597,7 +528,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-amber-400 border border-amber-500" />
-                Pronto a cumplir
+                Pronto
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-xs bg-red-600" />

@@ -14,7 +14,7 @@ import { ActividadesModuleLogo, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { PWAInstallButton } from '../PWAInstallPrompt';
 import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
-import { formatPeriodLabel } from '../../utils/activities';
+import { formatPeriodLabel, isActivitiesLeadPermissions } from '../../utils/activities';
 
 interface ActivitiesSidebarProps {
   activeTab: ActivitiesTab;
@@ -53,47 +53,43 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
 }) => {
   const completionPct =
     totalAssignments > 0 ? Math.round((completedCount / totalAssignments) * 100) : 0;
+  const canManageTeam = isActivitiesLeadPermissions(permissions);
 
-  const allMenuItems: {
+  const menuItems: {
     id: ActivitiesTab;
     label: string;
-    description: string;
     icon: React.ComponentType<{ className?: string }>;
     counter?: string | null;
     adminOnly?: boolean;
   }[] = [
     {
       id: 'matriz',
-      label: 'Matriz de Actividades',
-      description: 'Sociedades y avance',
+      label: 'Matriz',
       icon: LayoutGrid,
       counter: totalAssignments > 0 ? `${completedCount}/${totalAssignments}` : null,
     },
     {
       id: 'pendientes',
-      label: permissions.isAdmin ? 'Seguimiento y Tareas' : 'Mis Actividades',
-      description: 'Fechas y confirmaciones',
+      label: canManageTeam ? 'Seguimiento' : 'Mis Tareas',
       icon: CheckSquare,
       counter: myPendingCount > 0 ? `${myPendingCount}` : pendingCount > 0 ? `${pendingCount}` : null,
     },
     {
       id: 'sincronizacion',
-      label: 'Gmail y Google Tasks',
-      description: 'Tareas y notificaciones',
+      label: 'Gmail y Tasks',
       icon: MailCheck,
       counter: syncedTasksCount > 0 ? `${syncedTasksCount}` : null,
     },
     {
       id: 'configuracion',
-      label: 'Catálogo y Destinatarios',
-      description: 'Actividades, sociedades y equipo',
+      label: 'Catálogo',
       icon: SlidersHorizontal,
       counter: null,
       adminOnly: true,
     },
   ];
 
-  const menuItems = allMenuItems.filter((item) => !item.adminOnly || permissions.isAdmin);
+  const visibleItems = menuItems.filter((item) => !item.adminOnly || permissions.isAdmin);
 
   return (
     <>
@@ -154,14 +150,9 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
 
         <div className="px-4 py-3.5 border-b border-white/10 flex items-center gap-3">
           <ActividadesModuleLogo className="w-8 h-8 shrink-0" />
-          <div className="min-w-0">
-            <h1 className="font-bold text-[13px] tracking-tight text-white truncate">
-              Panel de Actividades
-            </h1>
-            <p className="text-[11px] text-emerald-300/90 truncate">
-              Cierre · Gmail &amp; Tasks
-            </p>
-          </div>
+          <h1 className="font-bold text-[13px] tracking-tight text-white truncate">
+            Panel de Actividades
+          </h1>
         </div>
 
         <div className="px-4 py-3 border-b border-white/10 bg-[#0F1219]/40 space-y-1.5">
@@ -180,7 +171,7 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
             />
           </div>
           <div className="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
-            <span>{completedCount} realizadas</span>
+            <span>{completedCount} cumplidas</span>
             <span>
               {pendingCount} pend.{overdueCount > 0 ? ` · ${overdueCount} venc.` : ''}
             </span>
@@ -188,14 +179,13 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
         </div>
 
         <nav className="flex-1 px-2.5 py-3 space-y-0.5 overflow-y-auto">
-          {menuItems.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                title={item.description}
                 onClick={() => {
                   setActiveTab(item.id);
                   onCloseMobile();
@@ -243,7 +233,7 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
             className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Volver al Portal de Módulos</span>
+            <span>Portal de Módulos</span>
           </button>
         </div>
       </aside>

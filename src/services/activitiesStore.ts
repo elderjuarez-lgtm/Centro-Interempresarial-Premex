@@ -54,6 +54,7 @@ export interface SavedActivitiesWorkspaceDoc {
 const VALID_PERIODICITIES = new Set<ActivityPeriodicity>([
   'MENSUAL',
   'TRIMESTRAL',
+  'SEMESTRAL',
   'SEMANAL',
   'ANUAL',
 ]);
@@ -132,8 +133,25 @@ const sanitizeTemplate = (a: ActivityTemplate, idx = 0): ActivityTemplate => {
     activa: a.activa !== false,
   };
 
-  if (a.aplicarATodosResponsables) {
-    clean.aplicarATodosResponsables = true;
+  if (typeof a.aplicarATodosResponsables === 'boolean') {
+    clean.aplicarATodosResponsables = a.aplicarATodosResponsables;
+  }
+
+  if (
+    periodicidad !== 'MENSUAL' &&
+    periodicidad !== 'SEMANAL' &&
+    Array.isArray(a.mesesAplicables)
+  ) {
+    const cleanMonths = Array.from(
+      new Set(
+        a.mesesAplicables
+          .map((m) => Math.round(Number(m)))
+          .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+      )
+    ).sort((x, y) => x - y);
+    if (cleanMonths.length > 0) {
+      clean.mesesAplicables = cleanMonths;
+    }
   }
 
   if (Array.isArray(a.notificarAdicionales) && a.notificarAdicionales.length > 0) {
@@ -203,7 +221,7 @@ const sanitizeExecution = (
     clean.notificacionCierreDestinatarios = e.notificacionCierreDestinatarios
       .map((d) => normalizeEmail(d).slice(0, 160))
       .filter(Boolean)
-      .slice(0, 50);
+      .slice(0, 200);
   }
   if (e.googleTaskId) clean.googleTaskId = String(e.googleTaskId).slice(0, 200);
   if (e.googleTaskListId) clean.googleTaskListId = String(e.googleTaskListId).slice(0, 200);
@@ -406,6 +424,44 @@ export const subscribeToActivitiesWorkspace = (
   });
 };
 
+const mergeCloudAndPatchExecutions = (
+  cloudExecutions: Record<string, ActivityExecutionRecord> | undefined,
+  executionPatches: Record<string, ActivityExecutionRecord>
+): Record<string, ActivityExecutionRecord> => {
+  const merged: Record<string, ActivityExecutionRecord> = { ...(cloudExecutions || {}) };
+  Object.entries(executionPatches).forEach(([execId, patchExec]) => {
+    const prev = merged[execId];
+    if (!prev) {
+      merged[execId] = patchExec;
+      return;
+    }
+    const mergedTasksByEmail =
+      prev.googleTasksByEmail || patchExec.googleTasksByEmail
+        ? {
+            ...(prev.googleTasksByEmail || {}),
+            ...(patchExec.googleTasksByEmail || {}),
+          }
+        : undefined;
+    const mergedRecipients =
+      prev.notificacionCierreDestinatarios || patchExec.notificacionCierreDestinatarios
+        ? Array.from(
+            new Set([
+              ...(prev.notificacionCierreDestinatarios || []),
+              ...(patchExec.notificacionCierreDestinatarios || []),
+            ])
+          )
+        : undefined;
+
+    merged[execId] = {
+      ...prev,
+      ...patchExec,
+      ...(mergedTasksByEmail ? { googleTasksByEmail: mergedTasksByEmail } : {}),
+      ...(mergedRecipients ? { notificacionCierreDestinatarios: mergedRecipients } : {}),
+    };
+  });
+  return merged;
+};
+
 export const saveActivitiesWorkspaceToCloud = async (params: {
   targetId?: string;
   title: string;
@@ -414,6 +470,7 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
   responsibles: ActivityResponsible[];
   activities: ActivityTemplate[];
   executions: Record<string, ActivityExecutionRecord>;
+  executionPatches?: Record<string, ActivityExecutionRecord>;
   notificationRecipients: ActivityNotificationRecipient[];
   notifyAdminsAutomatically: boolean;
   subtleReminderDaysBefore: number;
@@ -443,28 +500,50 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
   const ownerName = String(user.displayName || user.email || 'Usuario').slice(0, 120);
   const safeDays = Math.min(30, Math.max(0, Math.round(Number(params.subtleReminderDaysBefore) || 3)));
 
-  const updateFields = {
-    ownerName,
-    title: safeTitle,
-    selectedPeriod: safePeriod,
-    societies: cleanSocieties,
-    responsibles: cleanResponsibles,
-    activities: cleanActivities,
-    executions: cleanExecutions,
-    notificationRecipients: cleanRecipients,
-    notifyAdminsAutomatically: Boolean(params.notifyAdminsAutomatically),
-    subtleReminderDaysBefore: safeDays,
-    societiesCount: cleanSocieties.length,
-    activitiesCount: cleanActivities.length,
+  const buildUpdateFields = (
+    cloudExisting?: Partial<SavedActivitiesWorkspaceDoc> | null
+  ) => {
+    const hasPatches = Boolean(
+      params.executionPatches && Object.keys(params.executionPatches).length > 0
+    );
+    if (hasPatches && cloudExisting && params.executionPatches) {
+      const mergedExecs = sanitizeExecutionsMap(
+        mergeCloudAndPatchExecutions(cloudExisting.executions, params.executionPatches)
+      );
+      return {
+        ownerName,
+        executions: mergedExecs,
+      };
+    }
+
+    return {
+      ownerName,
+      title: safeTitle,
+      selectedPeriod: safePeriod,
+      societies: cleanSocieties,
+      responsibles: cleanResponsibles,
+      activities: cleanActivities,
+      executions: cleanExecutions,
+      notificationRecipients: cleanRecipients,
+      notifyAdminsAutomatically: Boolean(params.notifyAdminsAutomatically),
+      subtleReminderDaysBefore: safeDays,
+      societiesCount: cleanSocieties.length,
+      activitiesCount: cleanActivities.length,
+    };
   };
+
+  let fallbackFields = buildUpdateFields(null);
 
   try {
     const ref = doc(db, 'activity_workspaces', docId);
     const snap = await withFirestoreTimeout(getDoc(ref), 8500, path);
     if (snap.exists()) {
+      const cloudData = snap.data() as Partial<SavedActivitiesWorkspaceDoc>;
+      const resolvedFields = buildUpdateFields(cloudData);
+      fallbackFields = resolvedFields;
       await withFirestoreTimeout(
         updateDoc(ref, {
-          ...updateFields,
+          ...resolvedFields,
           updatedAt: serverTimestamp(),
         }),
         8500,
@@ -474,7 +553,7 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
       await withFirestoreTimeout(
         setDoc(ref, {
           ownerId: user.uid,
-          ...updateFields,
+          ...fallbackFields,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }),
@@ -487,9 +566,10 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
       const existing = await fetchAuthActivitiesViaRest(docId);
       const isUpdate = Boolean(existing);
       const idToken = await user.getIdToken();
+      const resolvedFields = isUpdate ? buildUpdateFields(existing) : fallbackFields;
       const rawFields: Record<string, unknown> = isUpdate
-        ? updateFields
-        : { ownerId: user.uid, ...updateFields };
+        ? resolvedFields
+        : { ownerId: user.uid, ...resolvedFields };
       const firestoreFields: Record<string, unknown> = {};
       Object.entries(rawFields).forEach(([k, v]) => {
         firestoreFields[k] = toFirestoreValue(v);
@@ -511,20 +591,7 @@ export const saveActivitiesWorkspaceToCloud = async (params: {
 
       if (isUpdate) {
         writeOp.updateMask = {
-          fieldPaths: [
-            'ownerName',
-            'title',
-            'selectedPeriod',
-            'societies',
-            'responsibles',
-            'activities',
-            'executions',
-            'notificationRecipients',
-            'notifyAdminsAutomatically',
-            'subtleReminderDaysBefore',
-            'societiesCount',
-            'activitiesCount',
-          ],
+          fieldPaths: Object.keys(resolvedFields),
         };
       }
 

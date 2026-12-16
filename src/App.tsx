@@ -95,6 +95,7 @@ import {
   INITIAL_ACTIVITY_TEMPLATES,
   INITIAL_ACTIVITY_NOTIFICATION_RECIPIENTS,
   getCurrentPeriodKey,
+  getPeriodActivationStatus,
   formatPeriodLabel,
   materializePeriodAssignments,
   filterActivitiesWorkspaceForUser,
@@ -417,6 +418,24 @@ function getInitialModuleFromUrl(): ActiveModuleId {
   return 'launcher';
 }
 
+function getInitialActivitiesQueryParams(): { periodKey: string | null; autoTasks: boolean } {
+  if (typeof window === 'undefined') return { periodKey: null, autoTasks: false };
+  const params = new URLSearchParams(window.location.search);
+  const m = params.get('m')?.trim().toLowerCase();
+  const rawPeriod = params.get('periodo')?.trim() || '';
+  const validPeriod =
+    /^\d{4}-\d{2}$/.test(rawPeriod) &&
+    rawPeriod >= DEFAULT_START_PERIOD &&
+    getPeriodActivationStatus(rawPeriod).isActive
+      ? rawPeriod
+      : null;
+  const autoTasksParam = params.get('autoTasks')?.trim().toLowerCase();
+  const autoTasks =
+    (m === 'actividades' || Boolean(validPeriod)) &&
+    (autoTasksParam === '1' || autoTasksParam === 'true');
+  return { periodKey: validPeriod, autoTasks };
+}
+
 function deriveSocietiesFromAccounts(accounts: BankAccount[]): BankSociety[] {
   const map = new Map<string, BankSociety>();
   accounts.forEach((a, idx) => {
@@ -607,6 +626,8 @@ function loadInitialActivitiesWorkspace(): ActivitiesWorkspaceData {
   })();
 
   const savedPeriod = (() => {
+    const urlPeriod = getInitialActivitiesQueryParams().periodKey;
+    if (urlPeriod) return urlPeriod;
     try {
       const raw = localStorage.getItem(ACTIVITIES_STORAGE_KEYS.PERIOD);
       if (raw && /^\d{4}-\d{2}$/.test(raw) && raw >= DEFAULT_START_PERIOD) return raw;
@@ -902,6 +923,11 @@ export default function App() {
   const viaticosSyncInFlightRef = useRef<boolean>(false);
 
   // Panel de Actividades module workspace state
+  const initialActivitiesUrl = useMemo(() => getInitialActivitiesQueryParams(), []);
+  const urlForcedPeriodRef = useRef<string | null>(initialActivitiesUrl.periodKey);
+  const [pendingAutoTasksUrlRequest, setPendingAutoTasksUrlRequest] = useState<boolean>(
+    () => initialActivitiesUrl.autoTasks
+  );
   const [activitiesWorkspace, setActivitiesWorkspace] = useState<ActivitiesWorkspaceData>(() =>
     loadInitialActivitiesWorkspace()
   );
@@ -1008,6 +1034,52 @@ export default function App() {
       nextRecords.find((r) => normalizeEmail(r.email) === cleanEmail) || record;
     const res = await saveUserPermissionAndRegistryToCloud({
       changedRecord: syncedRecord,
+      allRecords: nextRecords,
+      policy: accessPolicy,
+    });
+    setLastPermSyncIso(res.updatedAtIso);
+    setHasPendingPermSync(false);
+  };
+
+  const handleBulkGrantActivitiesAccess = async (
+    users: { email: string; nombre: string }[]
+  ) => {
+    if (!realIsAdmin) {
+      throw new Error('Solo los administradores pueden habilitar usuarios en Premex 360.');
+    }
+    const existingSet = new Set(permissionRecords.map((r) => normalizeEmail(r.email)));
+    const addedRecords: UserPermissionRecord[] = [];
+    users.forEach((u) => {
+      const cleanEmail = normalizeEmail(u.email);
+      if (!cleanEmail || !cleanEmail.includes('@') || existingSet.has(cleanEmail)) return;
+      existingSet.add(cleanEmail);
+      addedRecords.push({
+        id: emailToPermissionDocId(cleanEmail),
+        email: cleanEmail,
+        displayName: (u.nombre || cleanEmail.split('@')[0]).trim().slice(0, 120),
+        role: 'operador',
+        allowedModules: ['actividades'],
+        companyScope: 'all',
+        allowedCompanies: [],
+        moduleCompanyAccess: {
+          actividades: { scope: 'all', companies: [] },
+        },
+        active: true,
+        notes: 'Habilitado automáticamente desde Carga Masiva de Panel de Actividades.',
+      });
+    });
+
+    if (addedRecords.length === 0) return;
+
+    const nextRecords = ensureSuperAdminRecord([...permissionRecords, ...addedRecords]);
+    setPermissionRecords(nextRecords);
+
+    if (!currentUser) {
+      setHasPendingPermSync(true);
+      return;
+    }
+
+    const res = await saveUserPermissionAndRegistryToCloud({
       allRecords: nextRecords,
       policy: accessPolicy,
     });
@@ -1275,6 +1347,10 @@ export default function App() {
             executions: candidate.executions,
             lastGoogleTasksSyncIso: candidate.lastGoogleTasksSyncIso,
           };
+
+      if (safeNext.selectedPeriod !== prev.selectedPeriod) {
+        urlForcedPeriodRef.current = null;
+      }
 
       const onlyPeriodChanged =
         safeNext.selectedPeriod !== prev.selectedPeriod &&
@@ -1655,8 +1731,11 @@ export default function App() {
         if (!savedDoc) return;
         if (activitiesUnsavedRef.current) return;
         setActivitiesWorkspace((prev) => {
+          const forcedPeriod = urlForcedPeriodRef.current;
           const normalizedPeriod =
-            savedDoc.selectedPeriod && savedDoc.selectedPeriod >= DEFAULT_START_PERIOD
+            forcedPeriod && forcedPeriod >= DEFAULT_START_PERIOD
+              ? forcedPeriod
+              : savedDoc.selectedPeriod && savedDoc.selectedPeriod >= DEFAULT_START_PERIOD
               ? savedDoc.selectedPeriod
               : prev.selectedPeriod >= DEFAULT_START_PERIOD
               ? prev.selectedPeriod
@@ -2029,6 +2108,7 @@ export default function App() {
         responsibles: base.responsibles,
         activities: base.activities,
         executions: mergedExecutions,
+        executionPatches: patch?.executionPatches,
         notificationRecipients: base.notificationRecipients,
         notifyAdminsAutomatically: false,
         subtleReminderDaysBefore: base.subtleReminderDaysBefore,
@@ -3365,6 +3445,11 @@ export default function App() {
             onSwitchModule={handleSwitchModule}
             permissions={effectivePermissions}
             permissionRecords={permissionRecords}
+            onBulkGrantActivitiesAccess={
+              realIsAdmin ? handleBulkGrantActivitiesAccess : undefined
+            }
+            initialAutoTasksRequest={pendingAutoTasksUrlRequest}
+            onConsumeInitialAutoTasksRequest={() => setPendingAutoTasksUrlRequest(false)}
           />
         </div>
       </div>

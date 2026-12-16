@@ -1,10 +1,12 @@
 import { getAccessToken, setAccessToken } from './auth';
 import {
   MaterializedActivityAssignment,
+  formatBusinessDayLabel,
   formatPeriodLabel,
   formatShortDateEs,
   formatDateTimeEs,
 } from '../utils/activities';
+import { getNextMonthPeriodKey } from '../utils/countryHolidays';
 import { ActivityGoogleTaskLink } from '../types';
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -179,9 +181,19 @@ const escapeHtml = (input: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const getActivitiesAppUrl = (): string => {
+const getActivitiesAppUrl = (options?: {
+  periodKey?: string;
+  autoTasks?: boolean;
+}): string => {
   if (typeof window === 'undefined') return '';
-  return `${window.location.origin}${window.location.pathname}?m=actividades`;
+  const query = new URLSearchParams({ m: 'actividades' });
+  if (options?.periodKey) {
+    query.set('periodo', options.periodKey);
+  }
+  if (options?.autoTasks) {
+    query.set('autoTasks', '1');
+  }
+  return `${window.location.origin}${window.location.pathname}?${query.toString()}`;
 };
 
 /**
@@ -376,7 +388,7 @@ export const buildSubtleReminderEmail = (params: {
   customMessage?: string;
 }): { subject: string; htmlBody: string } => {
   const periodLabel = formatPeriodLabel(params.periodKey);
-  const appUrl = getActivitiesAppUrl();
+  const appUrl = getActivitiesAppUrl({ periodKey: params.periodKey, autoTasks: true });
   const single = params.items.length === 1;
   const subject = single
     ? `Recordatorio · ${params.items[0].activity.nombre} (${params.items[0].society.codigo}) · ${periodLabel}`
@@ -460,10 +472,13 @@ export const buildSubtleReminderEmail = (params: {
             ? `<div style="margin-top:6px;">
                  <a href="${escapeHtml(
                    appUrl
-                 )}" style="display:inline-block;background:#1E60A8;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;padding:10px 18px;border-radius:8px;">
-                   Abrir Panel de Actividades
+                 )}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:11px 20px;border-radius:8px;">
+                   Cargar mis tareas en Google Tasks
                  </a>
-               </div>`
+               </div>
+               <p style="margin:8px 0 0 0;font-size:11px;color:#64748B;line-height:1.5;">
+                 Al hacer clic, confirmarás en 1 paso la carga directa a tu lista &ldquo;Mis tareas&rdquo; de Gmail sin navegar por la app; luego puedes cerrar esa pestaña y marcarlas como cumplidas desde Gmail.
+               </p>`
             : ''
         }
 
@@ -1293,6 +1308,272 @@ export const buildPeriodClosureNotificationEmail = (params: {
 
         <p style="margin:18px 0 0 0;font-size:11px;color:#94A3B8;">
           Notificación de cierre enviada desde Premex 360 vía Gmail.
+        </p>
+      </div>
+    </div>
+  `;
+
+  return { subject, htmlBody };
+};
+
+/**
+ * Builds the automatic Period Activation email sent to all active database emails
+ * when a period opens (day 20 of previous month, ~15 days before month end), detailing
+ * Mensual + applicable Trimestral/Semestral/Anual activities and a 1-click Google Tasks sync link.
+ */
+export const buildPeriodActivationNotificationEmail = (params: {
+  recipientName: string;
+  periodKey: string;
+  activationDateIso: string;
+  items: MaterializedActivityAssignment[];
+  senderName: string;
+  customMessage?: string;
+}): { subject: string; htmlBody: string } => {
+  const periodLabel = formatPeriodLabel(params.periodKey);
+  const duePeriodLabel = formatPeriodLabel(getNextMonthPeriodKey(params.periodKey));
+  const autoTasksUrl = getActivitiesAppUrl({
+    periodKey: params.periodKey,
+    autoTasks: true,
+  });
+
+  const hasQuarterly = params.items.some((i) => i.activity.periodicidad === 'TRIMESTRAL');
+  const subject =
+    params.items.length > 0
+      ? `Activación de actividades · ${periodLabel}${
+          hasQuarterly ? ' (Mensual + Trimestral)' : ''
+        } · Vencen en ${duePeriodLabel}`
+      : `Activación de periodo · ${periodLabel} · Panel de Actividades Premex`;
+
+  const rowsHtml = params.items
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;">
+          ${escapeHtml(item.activity.nombre)}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;">
+          ${escapeHtml(item.society.codigo)}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#0F766E;font-weight:700;">
+          ${escapeHtml(item.activity.periodicidad)}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;font-weight:600;white-space:nowrap;">
+          ${escapeHtml(formatShortDateEs(item.execution.fechaSugerida))}
+          <div style="font-size:11px;font-weight:400;color:#64748B;">
+            ${escapeHtml(formatBusinessDayLabel(item.activity.diaSugerido))} · ${escapeHtml(
+        item.businessDayInfo.country
+      )}
+          </div>
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  const customBlock = params.customMessage?.trim()
+    ? `<p style="margin:0 0 16px 0;padding:12px 14px;background:#F8FAFC;border-left:3px solid #059669;font-size:13px;color:#334155;">
+         ${escapeHtml(params.customMessage.trim())}
+       </p>`
+    : '';
+
+  const htmlBody = `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:700px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+      <div style="background:#0F172A;padding:18px 24px;color:#FFFFFF;">
+        <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#6EE7B7;font-weight:700;">
+          Activación de Periodo (Día 20) · ${escapeHtml(periodLabel)}
+        </div>
+        <div style="font-size:18px;font-weight:700;margin-top:4px;">
+          Actividades habilitadas para ${escapeHtml(periodLabel)}
+        </div>
+        <div style="font-size:12px;color:#CBD5E1;margin-top:3px;">
+          Activado desde el ${escapeHtml(formatShortDateEs(params.activationDateIso))} · Cumplimiento en días hábiles de ${escapeHtml(
+            duePeriodLabel
+          )}
+        </div>
+      </div>
+
+      <div style="padding:22px 24px;color:#1E293B;font-size:13px;line-height:1.6;">
+        <p style="margin:0 0 12px 0;">
+          Hola <strong>${escapeHtml(params.recipientName)}</strong>,
+        </p>
+        <p style="margin:0 0 14px 0;color:#475569;">
+          Se ha activado el periodo de cierre <strong>${escapeHtml(
+            periodLabel
+          )}</strong>. ${
+            params.items.length > 0
+              ? `Tienes <strong>${params.items.length} actividad(es)</strong> programadas para cumplirse en los días hábiles de <strong>${escapeHtml(
+                  duePeriodLabel
+                )}</strong>:`
+              : `No tienes actividades asignadas directamente en <strong>${escapeHtml(
+                  periodLabel
+                )}</strong>, pero puedes consultar el calendario en el panel.`
+          }
+        </p>
+
+        ${customBlock}
+
+        ${
+          params.items.length > 0
+            ? `<table style="width:100%;border-collapse:collapse;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;margin-bottom:18px;">
+                 <thead>
+                   <tr style="background:#F8FAFC;">
+                     <th style="text-align:left;padding:9px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Actividad</th>
+                     <th style="text-align:left;padding:9px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Sociedad</th>
+                     <th style="text-align:left;padding:9px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Frecuencia</th>
+                     <th style="text-align:left;padding:9px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Vence (${escapeHtml(
+                       duePeriodLabel
+                     )})</th>
+                   </tr>
+                 </thead>
+                 <tbody>${rowsHtml}</tbody>
+               </table>`
+            : ''
+        }
+
+        ${
+          autoTasksUrl
+            ? `<div style="margin:6px 0 4px 0;">
+                 <a href="${escapeHtml(
+                   autoTasksUrl
+                 )}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:11px 20px;border-radius:8px;">
+                   Cargar mis tareas de ${escapeHtml(periodLabel)} en Google Tasks
+                 </a>
+               </div>
+               <p style="margin:8px 0 0 0;font-size:11px;color:#64748B;line-height:1.5;">
+                 Al hacer clic, confirmarás en 1 paso la carga directa de ${escapeHtml(
+                   periodLabel
+                 )} a tu lista &ldquo;Mis tareas&rdquo; en Gmail sin navegar por la app; luego puedes cerrar esa pestaña y gestionar tu cierre desde Gmail.
+               </p>`
+            : ''
+        }
+
+        <p style="margin:18px 0 0 0;font-size:11px;color:#94A3B8;">
+          Premex 360 · Activado por ${escapeHtml(params.senderName)}
+        </p>
+      </div>
+    </div>
+  `;
+
+  return { subject, htmlBody };
+};
+
+/**
+ * Builds a focused reminder email specifically asking a responsible who hasn't loaded
+ * their period tasks into Google Tasks yet to click the 1-step authorization link.
+ */
+export const buildTasksAdoptionReminderEmail = (params: {
+  recipientName: string;
+  periodKey: string;
+  missingItems: MaterializedActivityAssignment[];
+  totalAssignedCount: number;
+  syncedCount: number;
+  senderName: string;
+  customMessage?: string;
+}): { subject: string; htmlBody: string } => {
+  const periodLabel = formatPeriodLabel(params.periodKey);
+  const duePeriodLabel = formatPeriodLabel(getNextMonthPeriodKey(params.periodKey));
+  const autoTasksUrl = getActivitiesAppUrl({
+    periodKey: params.periodKey,
+    autoTasks: true,
+  });
+  const pendingLoadCount = params.missingItems.length;
+
+  const subject = `Recordatorio: autoriza tus tareas de ${periodLabel} en Google Tasks`;
+
+  const rowsHtml = params.missingItems
+    .slice(0, 20)
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#0F172A;font-weight:600;">
+          ${escapeHtml(item.activity.nombre)}
+        </td>
+        <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;">
+          ${escapeHtml(item.society.codigo)}
+        </td>
+        <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;font-weight:600;white-space:nowrap;">
+          ${escapeHtml(formatShortDateEs(item.execution.fechaSugerida))}
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  const extraCount = Math.max(0, params.missingItems.length - 20);
+
+  const customBlock = params.customMessage?.trim()
+    ? `<p style="margin:0 0 16px 0;padding:12px 14px;background:#F8FAFC;border-left:3px solid #D97706;font-size:13px;color:#334155;">
+         ${escapeHtml(params.customMessage.trim())}
+       </p>`
+    : '';
+
+  const htmlBody = `
+    <div style="font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:680px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
+      <div style="background:#141820;padding:18px 24px;color:#FFFFFF;">
+        <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#FCD34D;font-weight:700;">
+          Pendiente de Carga · Google Tasks · ${escapeHtml(periodLabel)}
+        </div>
+        <div style="font-size:18px;font-weight:700;margin-top:4px;">
+          Autoriza la carga de tus tareas en Gmail
+        </div>
+      </div>
+
+      <div style="padding:22px 24px;color:#1E293B;font-size:13px;line-height:1.6;">
+        <p style="margin:0 0 12px 0;">
+          Hola <strong>${escapeHtml(params.recipientName)}</strong>,
+        </p>
+        <p style="margin:0 0 14px 0;color:#475569;">
+          Identificamos que aún tienes <strong>${pendingLoadCount} de ${
+            params.totalAssignedCount
+          } actividad(es)</strong> de <strong>${escapeHtml(
+            periodLabel
+          )}</strong> (vencimiento en días hábiles de <strong>${escapeHtml(
+            duePeriodLabel
+          )}</strong>) sin cargar en tu lista de Google Tasks.
+          ${
+            params.syncedCount > 0
+              ? `Actualmente llevas ${params.syncedCount} cargada(s).`
+              : ''
+          }
+        </p>
+
+        ${customBlock}
+
+        ${
+          autoTasksUrl
+            ? `<div style="margin:14px 0 8px 0;">
+                 <a href="${escapeHtml(
+                   autoTasksUrl
+                 )}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 22px;border-radius:8px;">
+                   Autorizar y cargar mis tareas en Google Tasks
+                 </a>
+               </div>
+               <p style="margin:6px 0 18px 0;font-size:11px;color:#64748B;line-height:1.5;">
+                 Este enlace abre una pestaña directa para confirmar en 1 clic el envío a tu lista &ldquo;Mis tareas&rdquo; de Gmail sin navegar por la aplicación.
+               </p>`
+            : ''
+        }
+
+        ${
+          params.missingItems.length > 0
+            ? `<table style="width:100%;border-collapse:collapse;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;margin-bottom:14px;">
+                 <thead>
+                   <tr style="background:#F8FAFC;">
+                     <th style="text-align:left;padding:8px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Actividad</th>
+                     <th style="text-align:left;padding:8px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Sociedad</th>
+                     <th style="text-align:left;padding:8px 12px;font-size:11px;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0;">Fecha sug.</th>
+                   </tr>
+                 </thead>
+                 <tbody>${rowsHtml}</tbody>
+               </table>
+               ${
+                 extraCount > 0
+                   ? `<p style="margin:0 0 12px 0;font-size:11px;color:#64748B;">Y ${extraCount} actividad(es) adicional(es) se cargarán automáticamente al autorizar.</p>`
+                   : ''
+               }`
+            : ''
+        }
+
+        <p style="margin:18px 0 0 0;font-size:11px;color:#94A3B8;">
+          Premex 360 · Recordatorio enviado por ${escapeHtml(params.senderName)}
         </p>
       </div>
     </div>

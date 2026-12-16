@@ -11,12 +11,15 @@ import {
   X,
   Send,
   Flag,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import { ActivitiesWorkspaceData } from '../../types';
 import {
   MaterializedActivityAssignment,
   assignmentIncludesEmail,
   assignmentIncludesResponsibleId,
+  formatBusinessDayLabel,
   formatDateTimeEs,
   formatPeriodLabel,
   formatShortDateEs,
@@ -46,6 +49,7 @@ interface ActivitiesExecutionListViewProps {
   closureStatus: PeriodClosureStatus;
   currentUserEmail?: string | null;
   isAdmin: boolean;
+  canManageTeam?: boolean;
   canOperate: boolean;
   isSyncingGoogleTasks: boolean;
   onOpenCompleteModal: (assignment: MaterializedActivityAssignment) => void;
@@ -54,6 +58,7 @@ interface ActivitiesExecutionListViewProps {
   onRequestSyncSingleTask: (assignment: MaterializedActivityAssignment) => void;
   onRequestSyncClosureTask: () => void;
   onRequestConfirmPeriodClosure: () => void;
+  onPullFromGoogleTasks: () => void;
 }
 
 type StatusFilter = 'ALL' | 'PENDING' | 'URGENT' | 'COMPLETED';
@@ -64,6 +69,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
   closureStatus,
   currentUserEmail,
   isAdmin,
+  canManageTeam,
   canOperate,
   isSyncingGoogleTasks,
   onOpenCompleteModal,
@@ -72,21 +78,23 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
   onRequestSyncSingleTask,
   onRequestSyncClosureTask,
   onRequestConfirmPeriodClosure,
+  onPullFromGoogleTasks,
 }) => {
+  const showTeamView = canManageTeam ?? isAdmin;
   const myAssignmentsCount = useMemo(
     () => assignments.filter((a) => assignmentIncludesEmail(a, currentUserEmail)).length,
     [assignments, currentUserEmail]
   );
 
   const [scope, setScope] = useState<'mine' | 'all'>(() =>
-    !isAdmin || myAssignmentsCount > 0 ? 'mine' : 'all'
+    !showTeamView || myAssignmentsCount > 0 ? 'mine' : 'all'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [societyFilter, setSocietyFilter] = useState('ALL');
   const [responsibleFilter, setResponsibleFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
-  const effectiveScope: 'mine' | 'all' = isAdmin ? scope : 'mine';
+  const effectiveScope: 'mine' | 'all' = showTeamView ? scope : 'mine';
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -97,7 +105,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
       }
       if (societyFilter !== 'ALL' && item.society.codigo !== societyFilter) return false;
       if (
-        isAdmin &&
+        showTeamView &&
         responsibleFilter !== 'ALL' &&
         !assignmentIncludesResponsibleId(item, responsibleFilter)
       ) {
@@ -142,7 +150,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
     currentUserEmail,
     societyFilter,
     responsibleFilter,
-    isAdmin,
+    showTeamView,
     statusFilter,
     searchQuery,
   ]);
@@ -163,53 +171,74 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
   }, [assignments, effectiveScope, currentUserEmail]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <section className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">
-              Cierre {formatPeriodLabel(data.selectedPeriod)} · Vencimientos en{' '}
-              {formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod))}
+            <div className="text-xs font-medium text-slate-500">
+              <span className="font-semibold text-emerald-700">
+                Cierre {formatPeriodLabel(data.selectedPeriod)}
+              </span>
+              {' · '}
+              <span>Vence {formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod))}</span>
             </div>
-            <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight mt-0.5">
-              {isAdmin ? 'Seguimiento y Confirmaciones' : 'Mis Actividades Asignadas'}
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight mt-0.5">
+              {showTeamView ? 'Seguimiento de Tareas' : 'Mis Actividades'}
             </h3>
           </div>
 
-          {isAdmin && (
-            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            {showTeamView && (
+              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setScope('mine')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    scope === 'mine'
+                      ? 'bg-white text-emerald-800 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Mías</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-75">
+                    ({myAssignmentsCount})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    scope === 'all'
+                      ? 'bg-white text-emerald-800 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Equipo</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-75">
+                    ({assignments.length})
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {canOperate && (
               <button
                 type="button"
-                onClick={() => setScope('mine')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  scope === 'mine'
-                    ? 'bg-white text-emerald-800 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                onClick={onPullFromGoogleTasks}
+                disabled={isSyncingGoogleTasks}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-stone-200 bg-white text-emerald-700 hover:bg-emerald-50/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
               >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>Mis actividades</span>
-                <span className="font-mono text-[11px] tabular-nums opacity-75">
-                  ({myAssignmentsCount})
-                </span>
+                {isSyncingGoogleTasks ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Sincronizar Tasks</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setScope('all')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  scope === 'all'
-                    ? 'bg-white text-emerald-800 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Todo el equipo</span>
-                <span className="font-mono text-[11px] tabular-nums opacity-75">
-                  ({assignments.length})
-                </span>
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -218,7 +247,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
               [
                 { id: 'ALL', label: `Todas (${counts.total})` },
                 { id: 'PENDING', label: `Pendientes (${counts.pending})` },
-                { id: 'URGENT', label: `Pronto / Vencidas (${counts.urgent})` },
+                { id: 'URGENT', label: `Urgentes (${counts.urgent})` },
                 { id: 'COMPLETED', label: `Cumplidas (${counts.completed})` },
               ] as { id: StatusFilter; label: string }[]
             ).map((opt) => (
@@ -238,7 +267,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+            <div className="relative min-w-[190px] flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -274,7 +303,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                 ))}
             </select>
 
-            {isAdmin && effectiveScope === 'all' && (
+            {showTeamView && effectiveScope === 'all' && (
               <select
                 aria-label="Filtrar por responsable"
                 value={responsibleFilter}
@@ -295,57 +324,38 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
         </div>
       </section>
 
-      {/* Independent Monthly Closure Confirmation Task Card */}
+      {/* Compact Period Closure Action Bar */}
       {(closureStatus.totalTasks > 0 || closureStatus.isClosureConfirmed) && (
         <section
-          className={`rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+          className={`rounded-2xl border px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
             closureStatus.isClosureConfirmed
               ? 'bg-emerald-50/70 border-emerald-300'
-              : 'bg-white border-emerald-600/30 shadow-2xs'
+              : 'bg-white border-slate-200/90'
           }`}
         >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${
-                  closureStatus.isClosureConfirmed ? 'text-emerald-800' : 'text-emerald-700'
-                }`}
-              >
-                <Flag className="w-3.5 h-3.5" />
-                <span>Tarea Independiente de Cierre · {formatPeriodLabel(closureStatus.periodKey)}</span>
-              </span>
-              {closureStatus.isLinkedInGoogleTasks && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                  <ListTodo className="w-3 h-3" />
-                  <span>Habilitada en Google Tasks</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+            <Flag className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span className="font-bold text-slate-900">
+              Cierre {formatPeriodLabel(closureStatus.periodKey)}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-semibold text-slate-700 tabular-nums">
+              {closureStatus.completedTasks}/{closureStatus.totalTasks} cumplidas
+            </span>
+            {closureStatus.isClosureConfirmed && closureStatus.confirmedAtIso && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="text-emerald-800 font-medium">
+                  Confirmado {formatDateTimeEs(closureStatus.confirmedAtIso)}
                 </span>
-              )}
-            </div>
-
-            <div className="text-sm font-extrabold text-slate-900">
-              Confirmar cumplimiento total de actividades ({closureStatus.completedTasks} de{' '}
-              {closureStatus.totalTasks} cumplidas)
-            </div>
-
-            <div className="text-xs text-slate-600">
-              {closureStatus.isClosureConfirmed ? (
-                <span>
-                  Confirmado el <strong>{formatDateTimeEs(closureStatus.confirmedAtIso)}</strong>
-                  {closureStatus.origin === 'google_tasks' ? ' (Google Tasks)' : ' (Panel)'}
-                  {closureStatus.emailSentAtIso ? ' · Correo enviado.' : '.'}
-                </span>
-              ) : (
-                <span>
-                  Marca esta tarea al terminar para notificar a{' '}
-                  <strong className="font-mono text-slate-800">
-                    {closureStatus.recipientEmails.length > 0
-                      ? closureStatus.recipientEmails.join(', ')
-                      : 'los destinatarios configurados'}
-                  </strong>
-                  .
-                </span>
-              )}
-            </div>
+              </>
+            )}
+            {closureStatus.isLinkedInGoogleTasks && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="text-emerald-700 font-medium">[CIERRE] en Tasks</span>
+              </>
+            )}
           </div>
 
           {canOperate && (
@@ -354,13 +364,13 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                 type="button"
                 disabled={isSyncingGoogleTasks}
                 onClick={onRequestSyncClosureTask}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-900 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <ListTodo className="w-3.5 h-3.5 text-emerald-600" />
                 <span>
                   {closureStatus.isLinkedInGoogleTasks
-                    ? 'Actualizar [CIERRE] en Tasks'
-                    : 'Habilitar [CIERRE] en Tasks'}
+                    ? 'Actualizar [CIERRE]'
+                    : 'Crear [CIERRE] en Tasks'}
                 </span>
               </button>
 
@@ -368,7 +378,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                 type="button"
                 disabled={isSyncingGoogleTasks}
                 onClick={onRequestConfirmPeriodClosure}
-                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 ${
                   closureStatus.isClosureConfirmed
                     ? 'bg-zinc-900 hover:bg-emerald-800'
                     : 'bg-emerald-600 hover:bg-emerald-700'
@@ -377,8 +387,8 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                 <Send className="w-3.5 h-3.5" />
                 <span>
                   {closureStatus.isClosureConfirmed
-                    ? 'Reenviar cierre por Gmail'
-                    : 'Confirmar cierre y notificar'}
+                    ? 'Reenviar cierre'
+                    : 'Confirmar cierre'}
                 </span>
               </button>
             </div>
@@ -388,13 +398,13 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
 
       <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[860px]">
+          <table className="w-full text-left border-collapse min-w-[840px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">Actividad</th>
                 <th className="px-3 py-3">Sociedad</th>
-                <th className="px-3 py-3">Responsable(s)</th>
-                <th className="px-3 py-3">Fecha</th>
+                <th className="px-3 py-3">Responsable</th>
+                <th className="px-3 py-3">Vencimiento</th>
                 <th className="px-3 py-3">Estado</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
@@ -403,8 +413,8 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
               {filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                    {!isAdmin && myAssignmentsCount === 0
-                      ? 'No tienes actividades asignadas para tu correo en este periodo.'
+                    {!showTeamView && myAssignmentsCount === 0
+                      ? 'No tienes actividades asignadas en este periodo.'
                       : 'No se encontraron actividades con los filtros seleccionados.'}
                   </td>
                 </tr>
@@ -430,7 +440,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
 
                   return (
                     <tr key={item.executionId} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-4 py-3.5 align-middle max-w-[300px]">
+                      <td className="px-4 py-3 align-middle max-w-[300px]">
                         <button
                           type="button"
                           onClick={() => onOpenCompleteModal(item)}
@@ -439,12 +449,12 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                           <div className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors leading-snug">
                             {item.activity.nombre}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
                             <span className="font-semibold text-emerald-700">
                               {item.activity.periodicidad}
                             </span>
                             {item.execution.comentarioCierre && (
-                              <span className="truncate max-w-[200px] text-slate-500">
+                              <span className="truncate max-w-[190px] text-slate-500">
                                 · {item.execution.comentarioCierre}
                               </span>
                             )}
@@ -452,23 +462,23 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                         </button>
                       </td>
 
-                      <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                      <td className="px-3 py-3 align-middle whitespace-nowrap">
                         <div className="font-bold text-slate-800">{item.society.codigo}</div>
                         <div className="text-[10px] font-medium text-slate-500">
                           {normalizeActivityCountry(item.society.pais)}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3.5 align-middle">
-                        <div className="font-semibold text-slate-800 flex flex-wrap items-center gap-1.5">
-                          <span>{item.responsibleNamesLabel}</span>
+                      <td className="px-3 py-3 align-middle">
+                        <div className="font-semibold text-slate-800">
+                          {item.responsibleNamesLabel}
                           {item.responsibles.length > 1 && (
-                            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
-                              Compartida ({item.responsibles.length})
+                            <span className="text-[11px] font-medium text-emerald-700 ml-1.5">
+                              · Compartida ({item.responsibles.length})
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 truncate max-w-[240px]">
+                        <div className="text-[11px] font-mono text-slate-500 truncate max-w-[230px]">
                           {item.responsibles
                             .map((r) => r.email)
                             .filter(Boolean)
@@ -477,13 +487,15 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                       </td>
 
                       <td
-                        className="px-3 py-3.5 align-middle whitespace-nowrap tabular-nums"
+                        className="px-3 py-3 align-middle whitespace-nowrap tabular-nums"
                         title={
                           item.businessDayInfo.skippedHolidays.length > 0
                             ? `Feriados omitidos (${item.businessDayInfo.country}): ${item.businessDayInfo.skippedHolidays
                                 .map((h) => `${formatShortDateEs(h.dateYmd)} (${h.name})`)
                                 .join(', ')}`
-                            : `${item.businessDayInfo.country}: sin feriados previos en este mes`
+                            : `${item.businessDayInfo.country}: ${formatBusinessDayLabel(
+                                item.activity.diaSugerido
+                              )}`
                         }
                       >
                         <div className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
@@ -497,7 +509,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                           </span>
                         </div>
                         <div
-                          className={`text-[11px] mt-0.5 font-semibold ${
+                          className={`text-[11px] mt-0.5 font-medium ${
                             isDone
                               ? 'text-emerald-700'
                               : isOverdue
@@ -508,18 +520,16 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                           }`}
                         >
                           {isDone
-                            ? 'Fecha cumplimiento'
-                            : `Día hábil #${item.activity.diaSugerido} · ${
-                                isOverdue
-                                  ? `Vencida hace ${Math.abs(item.daysLeft)} d.`
-                                  : item.daysLeft === 0
-                                  ? 'Vence hoy'
-                                  : `En ${item.daysLeft} día(s)`
-                              }`}
+                            ? item.execution.completadaPorNombre || 'Cumplida'
+                            : isOverdue
+                            ? `Vencida (${Math.abs(item.daysLeft)}d)`
+                            : item.daysLeft === 0
+                            ? 'Vence hoy'
+                            : `En ${item.daysLeft}d`}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3.5 align-middle">
+                      <td className="px-3 py-3 align-middle">
                         <span
                           className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold ${statusClass}`}
                         >
@@ -528,34 +538,27 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                             : isOverdue
                             ? 'Vencido'
                             : isUpcoming
-                            ? 'Pronto a cumplir'
+                            ? 'Pronto'
                             : 'Programada'}
                         </span>
-
-                        <div className="mt-1 space-y-0.5 text-[11px] text-slate-500">
-                          {isDone && item.execution.completadaPorNombre && (
-                            <div className="text-slate-700 font-medium">
-                              Por: {item.execution.completadaPorNombre}
-                            </div>
-                          )}
-                          {isDone && item.execution.origenConfirmacion === 'google_tasks' && (
-                            <div className="text-emerald-700 font-medium">Vía Google Tasks</div>
-                          )}
-                          {isLinkedForUser && (
-                            <div className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                              <ListTodo className="w-3 h-3" />
-                              <span>En Google Tasks</span>
-                            </div>
-                          )}
-                          {item.execution.ultimoRecordatorioIso && !isDone && (
-                            <div className="text-teal-700 font-medium">
-                              Aviso: {formatDateTimeEs(item.execution.ultimoRecordatorioIso)}
-                            </div>
-                          )}
-                        </div>
+                        {(isLinkedForUser || (item.execution.ultimoRecordatorioIso && !isDone)) && (
+                          <div className="mt-1 text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                            {isLinkedForUser && (
+                              <span className="text-emerald-700 font-medium">En Tasks</span>
+                            )}
+                            {isLinkedForUser && item.execution.ultimoRecordatorioIso && !isDone && (
+                              <span aria-hidden="true">·</span>
+                            )}
+                            {item.execution.ultimoRecordatorioIso && !isDone && (
+                              <span className="text-teal-700 font-medium">
+                                Aviso {formatShortDateEs(item.execution.ultimoRecordatorioIso)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
-                      <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
+                      <td className="px-4 py-3 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           {canOperate && !isDone && (
                             <button
@@ -580,7 +583,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                             </button>
                           )}
 
-                          {isAdmin && canOperate && !isDone && hasAnyEmail && (
+                          {showTeamView && canOperate && !isDone && hasAnyEmail && (
                             <button
                               type="button"
                               onClick={() => onRequestSendSubtleReminder(item)}
@@ -595,7 +598,7 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                             <button
                               type="button"
                               onClick={() => onRequestSyncSingleTask(item)}
-                              title="Habilitar en Google Tasks (Gmail)"
+                              title="Enviar a Google Tasks"
                               className="p-2 text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/80 rounded-xl transition-colors cursor-pointer"
                             >
                               <ListTodo className="w-3.5 h-3.5" />

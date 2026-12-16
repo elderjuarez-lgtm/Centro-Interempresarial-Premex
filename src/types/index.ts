@@ -867,7 +867,7 @@ export interface ViaticosWorkspaceData {
 
 export type ActivitiesTab = 'matriz' | 'pendientes' | 'sincronizacion' | 'configuracion';
 
-export type ActivityPeriodicity = 'MENSUAL' | 'TRIMESTRAL' | 'SEMANAL' | 'ANUAL';
+export type ActivityPeriodicity = 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'SEMANAL' | 'ANUAL';
 
 export type ActivityStatus = 'pendiente' | 'realizada';
 
@@ -896,6 +896,8 @@ export interface ActivityTemplate {
   id: string;
   nombre: string;
   periodicidad: ActivityPeriodicity;
+  /** Meses de cierre (1..12) en que aplica la actividad. Mensual/Semanal = todos; Trimestral default [3,6,9,12]; Semestral [6,12]; Anual [12]. */
+  mesesAplicables?: number[];
   /** Día hábil sugerido del mes siguiente al cierre para cumplimiento (1..31; excluye sábados, domingos y feriados oficiales del país de cada empresa) */
   diaSugerido: number;
   descripcion?: string;

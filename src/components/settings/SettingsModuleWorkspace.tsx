@@ -3426,6 +3426,24 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                         </div>
                       </div>
 
+                      {effectiveActiveConfigModule === 'actividades' && (
+                        <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-zinc-700 leading-snug">
+                          {formUserType === 'autorizador' ? (
+                            <>
+                              <strong>Encargado de área o empresa:</strong> supervisará todas las actividades de las sociedades elegidas abajo (o todas).{' '}
+                              {formRole !== 'operador'
+                                ? 'Cambia el Rol Base arriba a "Operador" para que también pueda enviar correos y guardar seguimientos.'
+                                : 'Con Rol Operador puede enviar correos, recordatorios y consultar el reporte de Google Tasks.'}
+                            </>
+                          ) : (
+                            <>
+                              <strong>Usuario estándar:</strong> en Panel de Actividades observará únicamente sus propias actividades asignadas por correo. Para habilitar un encargado de área o empresa, selecciona el perfil{' '}
+                              <strong>Autorizador / Jefatura</strong>.
+                            </>
+                          )}
+                        </div>
+                      )}
+
                       <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full">
                         <button
                           type="button"
