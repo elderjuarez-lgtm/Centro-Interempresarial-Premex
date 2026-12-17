@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { safeReadXlsxWorkbook, safeSheetToJsonRows } from './safeXlsx';
 import {
   ActivityExecutionRecord,
   ActivityPeriodicity,
@@ -175,10 +176,10 @@ export const readWorkbookFileToSheets = async (file: File): Promise<BulkSheetInp
   }
 
   const buffer = await file.arrayBuffer();
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = safeReadXlsxWorkbook(buffer, { type: 'array' });
   return wb.SheetNames.map((name) => {
     const ws = wb.Sheets[name];
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+    const rows = safeSheetToJsonRows<unknown[]>(ws, {
       header: 1,
       defval: '',
       blankrows: false,

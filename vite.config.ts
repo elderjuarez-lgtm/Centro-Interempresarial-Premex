@@ -14,10 +14,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'Premex · Suite Financiera',
-          short_name: 'Premex',
+          name: 'Premex 360',
+          short_name: 'Premex 360',
           description:
-            'Suite corporativa Premex: Conciliación Intercompany, Bancos SAP 00/01/02, Liquidación de Viáticos y Panel de Actividades.',
+            'Premex 360: Conciliación Intercompany, Bancos SAP 00/01/02, Liquidación de Viáticos y Panel de Actividades.',
           theme_color: '#132B63',
           background_color: '#F5F8FC',
           display: 'standalone',

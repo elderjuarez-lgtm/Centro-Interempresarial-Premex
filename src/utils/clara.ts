@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { safeReadXlsxWorkbook, safeSheetToJsonRows } from './safeXlsx';
 import {
   ClaraBatchExportLog,
   ClaraConnectorConfig,
@@ -991,11 +992,11 @@ export const parseClaraSpreadsheetFile = async (
   detectExteriorAuto = true
 ): Promise<ClaraTransaction[]> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) return [];
 
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+  const rows = safeSheetToJsonRows<Record<string, unknown>>(sheet, { defval: '' });
   const results: ClaraTransaction[] = [];
 
   rows.forEach((row, index) => {
@@ -1110,11 +1111,11 @@ export const parseWorkManagerSpreadsheetFile = async (
   defaultSociedad = 'PREMEX'
 ): Promise<ClaraWorkManagerInvoice[]> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) return [];
 
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+  const rows = safeSheetToJsonRows<Record<string, unknown>>(sheet, { defval: '' });
   const results: ClaraWorkManagerInvoice[] = [];
 
   rows.forEach((row, index) => {

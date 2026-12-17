@@ -1,6 +1,6 @@
 # Automatización Premex: Clara → Work Manager (:8037) → SAP
 
-Esta carpeta contiene los componentes locales opcionales que complementan la aplicación web Premex Suite cuando necesitas automatizar los portales protegidos por **2FA/Captcha (Clara)**, **red interna/VPN puerto `:8037` (Work Manager)** o **SAP GUI / RFC**.
+Esta carpeta contiene los componentes locales opcionales que complementan la aplicación web Premex 360 cuando necesitas automatizar los portales protegidos por **2FA/Captcha (Clara)**, **red interna/VPN puerto `:8037` (Work Manager)** o **SAP GUI / RFC**.
 
 ## 1. Agente Puente Local (`clara-wm-agent`)
 

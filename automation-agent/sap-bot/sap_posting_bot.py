@@ -2,7 +2,7 @@
 Bot Independiente de Contabilización SAP (SAP GUI Scripting - FB60)
 ==================================================================
 Consume el archivo `paquete_sap_bot.json` exportado desde el módulo
-Automatización Clara · WM · SAP de la Suite Premex.
+Automatización Clara · WM · SAP de Premex 360.
 
 Requisitos (Windows con SAP Logon abierto):
   pip install pywin32

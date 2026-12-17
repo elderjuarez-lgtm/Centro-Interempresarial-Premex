@@ -587,8 +587,8 @@ service cloud.firestore {
         ]) &&
         data.id is string && isValidId(data.id) &&
         data.parentReceiptId is string && isValidId(data.parentReceiptId) &&
-        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 20 &&
-        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 35 &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 36 &&
         data.chunkIndex < data.chunkCount &&
         data.workspaceId is string && isValidId(data.workspaceId) &&
         data.ownerId is string && isValidId(data.ownerId) &&
@@ -692,8 +692,8 @@ service cloud.firestore {
         ]) &&
         data.id is string && isValidId(data.id) &&
         data.parentReceiptId is string && isValidId(data.parentReceiptId) &&
-        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 20 &&
-        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+        data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 35 &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 36 &&
         data.chunkIndex < data.chunkCount &&
         data.workspaceId is string && isValidId(data.workspaceId) &&
         data.ownerId is string && isValidId(data.ownerId) &&

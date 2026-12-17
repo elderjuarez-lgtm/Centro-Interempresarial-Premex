@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { safeReadXlsxWorkbook, safeSheetToJsonRows } from './safeXlsx';
 import { Movement, MovementType, DifferenceRow, MatrixResult, EntityMapping } from '../types';
 
 export interface ParseExcelResult {
@@ -220,7 +221,7 @@ export const parseExcelFile = async (
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+        const workbook = safeReadXlsxWorkbook(data, { type: 'array', cellDates: true });
         const sheetNames = workbook.SheetNames;
 
         const movements: Movement[] = [];
@@ -238,7 +239,7 @@ export const parseExcelFile = async (
           if (!sheet) return;
 
           // Convert sheet to JSON array of objects
-          const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+          const rawRows: any[] = safeSheetToJsonRows(sheet, { defval: '', raw: false });
           if (!rawRows || rawRows.length === 0) {
             warnings.push(`La hoja "${sheetName}" está vacía.`);
             return;
@@ -485,7 +486,7 @@ export const parseBulkEntitiesFile = async (
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = safeReadXlsxWorkbook(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         if (!firstSheetName) {
           resolve({
@@ -497,7 +498,7 @@ export const parseBulkEntitiesFile = async (
         }
 
         const sheet = workbook.Sheets[firstSheetName];
-        const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+        const rawRows: any[] = safeSheetToJsonRows(sheet, { defval: '', raw: false });
         const entities: ParsedBulkEntity[] = [];
         const warnings: string[] = [];
         const errors: string[] = [];

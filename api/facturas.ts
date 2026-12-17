@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
-import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { getHeaderValue, verifyCallerFirebaseAuth } from './_lib/firebaseAuth.ts';
 
 export type NormalizedCurrency =
   | 'Quetzales'
@@ -56,91 +54,6 @@ const STORE_FILE_PATH = path.join(os.tmpdir(), 'premex-n8n-facturas.json');
 const MAX_STAGED_FACTURAS = 200;
 const MAX_ARRAY_ITEMS = 100;
 let memoryFacturas: StagedN8nFactura[] | null = null;
-let cachedFirebaseProjectId: string | null = null;
-
-function resolveFirebaseProjectId(): string {
-  if (cachedFirebaseProjectId !== null) return cachedFirebaseProjectId;
-  const fromEnv = String(
-    process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || ''
-  ).trim();
-  if (fromEnv) {
-    cachedFirebaseProjectId = fromEnv;
-    return cachedFirebaseProjectId;
-  }
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    const raw = fsSync.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as { projectId?: unknown };
-    cachedFirebaseProjectId =
-      typeof parsed?.projectId === 'string' ? parsed.projectId.trim() : '';
-  } catch {
-    cachedFirebaseProjectId = '';
-  }
-  return cachedFirebaseProjectId;
-}
-
-function getFirebaseAdminAuth() {
-  const projectId = resolveFirebaseProjectId();
-  if (!projectId) return null;
-  const app = getApps().length > 0 ? getApps()[0] : initializeApp({ projectId });
-  return getAuth(app);
-}
-
-async function verifyCallerFirebaseAuth(
-  headers: Record<string, string | string[] | undefined>
-): Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }> {
-  const rawAuth = getHeaderValue(headers, 'authorization');
-  if (!rawAuth.toLowerCase().startsWith('bearer ')) {
-    return {
-      authorized: false,
-      error: 'Se requiere sesión autenticada (Authorization: Bearer <token>).',
-    };
-  }
-  const idToken = rawAuth.slice(7).trim();
-  if (!idToken) {
-    return {
-      authorized: false,
-      error: 'Token de autenticación vacío.',
-    };
-  }
-
-  const adminAuth = getFirebaseAdminAuth();
-  if (!adminAuth) {
-    return {
-      authorized: false,
-      error: 'Configuración de autenticación Firebase no disponible en el servidor.',
-    };
-  }
-
-  try {
-    // verifyIdToken() validates signature and expiry without requiring GCP IAM permissions
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    return {
-      authorized: true,
-      uid: decoded.uid,
-      email: typeof decoded.email === 'string' ? decoded.email : undefined,
-    };
-  } catch {
-    return {
-      authorized: false,
-      error: 'Sesión inválida o expirada. Vuelve a iniciar sesión en la aplicación.',
-    };
-  }
-}
-
-function getHeaderValue(
-  headers: Record<string, string | string[] | undefined>,
-  name: string
-): string {
-  const target = name.toLowerCase();
-  for (const [k, v] of Object.entries(headers || {})) {
-    if (k.toLowerCase() === target) {
-      if (Array.isArray(v)) return String(v[0] || '').trim();
-      return String(v || '').trim();
-    }
-  }
-  return '';
-}
 
 function constantTimeSecretMatch(provided: string, expected: string): boolean {
   const a = Buffer.from(provided, 'utf8');
@@ -886,7 +799,7 @@ export async function processFacturasDelete(params: {
   const caller = await verifyCallerFirebaseAuth(params.headers);
   if (!caller.authorized) {
     return {
-      status: 401,
+      status: caller.status || 401,
       body: { ok: false, error: caller.error || 'No autorizado.' },
     };
   }

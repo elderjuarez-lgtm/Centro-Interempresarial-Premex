@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp, FirebaseOptions } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
+  reauthenticateWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
@@ -240,16 +241,22 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/tasks',
 ];
 
+type GooglePromptMode = 'select_account' | 'silent_hint' | 'consent';
+
 const buildGoogleProvider = (
-  forceConsent: boolean,
+  mode: GooglePromptMode,
   loginHint?: string | null
 ): GoogleAuthProvider => {
   const nextProvider = new GoogleAuthProvider();
   SCOPES.forEach((scope) => nextProvider.addScope(scope));
   const customParams: Record<string, string> = {
-    prompt: forceConsent && loginHint ? 'consent' : 'select_account consent',
     include_granted_scopes: 'true',
   };
+  if (mode === 'consent') {
+    customParams.prompt = 'consent';
+  } else if (mode === 'select_account') {
+    customParams.prompt = 'select_account';
+  }
   if (loginHint && loginHint.includes('@')) {
     customParams.login_hint = loginHint;
   }
@@ -257,12 +264,35 @@ const buildGoogleProvider = (
   return nextProvider;
 };
 
-// Primary provider requests Google profile + Sheets/Drive + Gmail + Tasks in one step at sign-in
-const provider = buildGoogleProvider(false);
+// Primary provider requests Google profile + Workspace scopes once; Google remembers prior grants without forcing consent again
+const provider = buildGoogleProvider('select_account');
 
 // Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
+const ACCESS_TOKEN_SOFT_TTL_MS = 53 * 60 * 1000;
 let cachedAccessToken: string | null = null;
+let cachedAccessTokenIssuedAtMs = 0;
 let isSigningInFlag = false;
+let inFlightReconnectPromise: Promise<string | null> | null = null;
+const accessTokenListeners = new Set<(token: string | null) => void>();
+
+const notifyAccessTokenListeners = (token: string | null): void => {
+  accessTokenListeners.forEach((listener) => {
+    try {
+      listener(token);
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+};
+
+export const onAccessTokenChange = (
+  listener: (token: string | null) => void
+): (() => void) => {
+  accessTokenListeners.add(listener);
+  return () => {
+    accessTokenListeners.delete(listener);
+  };
+};
 
 export const initAuth = (
   onAuthChange?: (user: User | null, token: string | null) => void
@@ -270,8 +300,11 @@ export const initAuth = (
   return onAuthStateChanged(auth, (user: User | null) => {
     if (!user) {
       cachedAccessToken = null;
+      cachedAccessTokenIssuedAtMs = 0;
+      notifyAccessTokenListeners(null);
     } else if (!cachedAccessToken && !isSigningInFlag) {
       cachedAccessToken = null;
+      cachedAccessTokenIssuedAtMs = 0;
     }
     if (onAuthChange) {
       onAuthChange(user, user ? cachedAccessToken : null);
@@ -285,9 +318,14 @@ export const googleSignIn = async (options?: {
 }): Promise<{ user: User; accessToken: string } | null> => {
   try {
     isSigningInFlag = true;
+    const mode: GooglePromptMode = options?.forceConsent
+      ? 'consent'
+      : options?.loginHint
+      ? 'silent_hint'
+      : 'select_account';
     const activeProvider =
       options?.forceConsent || options?.loginHint
-        ? buildGoogleProvider(Boolean(options?.forceConsent), options?.loginHint)
+        ? buildGoogleProvider(mode, options?.loginHint)
         : provider;
 
     const result = await signInWithPopup(auth, activeProvider);
@@ -295,6 +333,8 @@ export const googleSignIn = async (options?: {
     const token = credential?.accessToken || '';
     if (token) {
       cachedAccessToken = token;
+      cachedAccessTokenIssuedAtMs = Date.now();
+      notifyAccessTokenListeners(token);
     }
     return {
       user: result.user,
@@ -314,10 +354,89 @@ export const googleSignIn = async (options?: {
   }
 };
 
-export const reconnectGoogleWorkspace = async (): Promise<string | null> => {
-  const hint = auth.currentUser?.email || null;
-  const res = await googleSignIn({ forceConsent: true, loginHint: hint });
-  return res?.accessToken || null;
+export const reconnectGoogleWorkspace = async (options?: {
+  forceConsent?: boolean;
+}): Promise<string | null> => {
+  if (inFlightReconnectPromise) {
+    return inFlightReconnectPromise;
+  }
+
+  const runReconnect = async (): Promise<string | null> => {
+    const activeUser = auth.currentUser;
+    const hint = activeUser?.email || null;
+    const mode: GooglePromptMode = options?.forceConsent
+      ? 'consent'
+      : hint
+      ? 'silent_hint'
+      : 'select_account';
+
+    if (activeUser) {
+      try {
+        isSigningInFlag = true;
+        const result = await reauthenticateWithPopup(
+          activeUser,
+          buildGoogleProvider(mode, hint)
+        );
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        const token = credential?.accessToken || '';
+        if (token) {
+          cachedAccessToken = token;
+          cachedAccessTokenIssuedAtMs = Date.now();
+          notifyAccessTokenListeners(token);
+        }
+        return token || null;
+      } catch (error: any) {
+        if (
+          error?.code === 'auth/popup-closed-by-user' ||
+          error?.code === 'auth/cancelled-popup-request'
+        ) {
+          return null;
+        }
+        // Fallback to signInWithPopup only if reauthenticateWithPopup could not reuse the session
+        if (
+          error?.code !== 'auth/user-mismatch' &&
+          error?.code !== 'auth/operation-not-allowed'
+        ) {
+          console.error('Error al renovar autorización de Google Workspace:', error);
+          throw error;
+        }
+      } finally {
+        isSigningInFlag = false;
+      }
+    }
+
+    const res = await googleSignIn({
+      forceConsent: Boolean(options?.forceConsent),
+      loginHint: hint,
+    });
+    return res?.accessToken || null;
+  };
+
+  inFlightReconnectPromise = runReconnect().finally(() => {
+    inFlightReconnectPromise = null;
+  });
+  return inFlightReconnectPromise;
+};
+
+export const ensureGoogleWorkspaceToken = async (options?: {
+  interactive?: boolean;
+  forceRefresh?: boolean;
+  forceConsent?: boolean;
+}): Promise<string | null> => {
+  const tokenAgeMs = cachedAccessTokenIssuedAtMs > 0 ? Date.now() - cachedAccessTokenIssuedAtMs : 0;
+  const isTokenFresh =
+    Boolean(cachedAccessToken) &&
+    (cachedAccessTokenIssuedAtMs === 0 || tokenAgeMs < ACCESS_TOKEN_SOFT_TTL_MS);
+
+  if (!options?.forceRefresh && !options?.forceConsent && isTokenFresh && cachedAccessToken) {
+    return cachedAccessToken;
+  }
+
+  if (!options?.interactive) {
+    return isTokenFresh ? cachedAccessToken : null;
+  }
+
+  return reconnectGoogleWorkspace({ forceConsent: Boolean(options?.forceConsent) });
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
@@ -326,6 +445,8 @@ export const getAccessToken = async (): Promise<string | null> => {
 
 export const setAccessToken = (token: string | null) => {
   cachedAccessToken = token;
+  cachedAccessTokenIssuedAtMs = token ? Date.now() : 0;
+  notifyAccessTokenListeners(token);
 };
 
 export const logout = async () => {
@@ -334,4 +455,6 @@ export const logout = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await signOut(auth);
   cachedAccessToken = null;
+  cachedAccessTokenIssuedAtMs = 0;
+  notifyAccessTokenListeners(null);
 };

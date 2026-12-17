@@ -1,4 +1,5 @@
 import { StoredReceiptMedia } from './viaticosMediaStore';
+import { auth } from './auth';
 import {
   OdooApiExpensePayloadItem,
   OdooExpenseUploadRow,
@@ -109,12 +110,25 @@ export function buildAttachmentBinariesMap(
   return out;
 }
 
+async function getFirebaseBearerHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Inicia sesión con tu cuenta de Google para usar el conector de Odoo.');
+  }
+  const idToken = await user.getIdToken();
+  return { Authorization: `Bearer ${idToken}` };
+}
+
 export async function fetchOdooExpensesStatus(
   probe = false
 ): Promise<OdooConnectorStatusResponse> {
+  const authHeaders = await getFirebaseBearerHeaders();
   const res = await fetch(`/api/odoo/expenses${probe ? '?probe=1' : ''}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: {
+      Accept: 'application/json',
+      ...authHeaders,
+    },
   });
   const data = (await res.json()) as OdooConnectorStatusResponse;
   if (!res.ok) {
@@ -130,6 +144,7 @@ export async function submitOdooExpensesApi(params: {
   createExpenseSheet: boolean;
   mediaMap: Record<string, StoredReceiptMedia>;
 }): Promise<OdooExpensesPostResponse> {
+  const authHeaders = await getFirebaseBearerHeaders();
   const lines: OdooApiExpensePayloadItem[] = buildOdooExpenseApiPayloads(params.rows);
   const attachments = params.attachReceipts
     ? buildAttachmentBinariesMap(params.rows, params.mediaMap)
@@ -140,6 +155,7 @@ export async function submitOdooExpensesApi(params: {
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...authHeaders,
     },
     body: JSON.stringify({
       action: params.action,

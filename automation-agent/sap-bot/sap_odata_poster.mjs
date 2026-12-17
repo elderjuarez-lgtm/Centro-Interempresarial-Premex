@@ -2,7 +2,7 @@
  * Bot Independiente SAP OData / API_JOURNALENTRYPOSTING (Node.js)
  * -----------------------------------------------------------------
  * Alternativa headless sin SAP GUI para SAP S/4HANA o ECC vía Gateway/BAPI REST.
- * Consume el archivo `paquete_sap_bot.json` descargado desde Premex Suite.
+ * Consume el archivo `paquete_sap_bot.json` descargado desde Premex 360.
  *
  * Variables de entorno requeridas:
  *   SAP_ODATA_URL=https://tu-sap.interno/sap/opu/odata/sap/FAC_FINANCIALS_POSTING_SRV/JournalEntrySet

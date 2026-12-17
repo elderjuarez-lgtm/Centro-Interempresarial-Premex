@@ -129,6 +129,7 @@ import {
   auth,
   activeFirebaseInfo,
   initAuth,
+  onAccessTokenChange,
   googleSignIn,
   reconnectGoogleWorkspace,
   logout,
@@ -2252,8 +2253,12 @@ export default function App() {
         void testFirestoreConnection();
       }
     });
+    const unsubscribeToken = onAccessTokenChange((nextToken) => {
+      setAccessToken(nextToken);
+    });
     return () => {
       if (unsubscribe) unsubscribe();
+      unsubscribeToken();
     };
   }, []);
 
@@ -3297,7 +3302,7 @@ export default function App() {
     );
   }
 
-  // 1. Modular Premex Suite Launcher Hub (also immediately catches any unauthorized deep-linked module)
+  // 1. Modular Premex 360 Launcher Hub (also immediately catches any unauthorized deep-linked module)
   if (
     activeModule === 'launcher' ||
     !effectivePermissions.canAccessModule(activeModule)

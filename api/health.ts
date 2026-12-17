@@ -16,7 +16,7 @@ export default function handler(_req: IncomingMessage, res: VercelLikeRes) {
   );
   const payload = {
     ok: true,
-    service: 'premex-suite-api',
+    service: 'premex-360-api',
     geminiConfigured: hasGeminiKey,
   };
   res.setHeader('Content-Type', 'application/json; charset=utf-8');

@@ -49,11 +49,12 @@ function getFirebaseAdminAuth() {
 
 export async function verifyCallerFirebaseAuth(
   headers: Record<string, string | string[] | undefined>
-): Promise<{ authorized: boolean; uid?: string; email?: string; error?: string }> {
+): Promise<{ authorized: boolean; status?: number; uid?: string; email?: string; error?: string }> {
   const rawAuth = getHeaderValue(headers, 'authorization');
   if (!rawAuth.toLowerCase().startsWith('bearer ')) {
     return {
       authorized: false,
+      status: 401,
       error: 'Se requiere sesión autenticada (Authorization: Bearer <token>).',
     };
   }
@@ -61,6 +62,7 @@ export async function verifyCallerFirebaseAuth(
   if (!idToken) {
     return {
       authorized: false,
+      status: 401,
       error: 'Token de autenticación vacío.',
     };
   }
@@ -69,20 +71,30 @@ export async function verifyCallerFirebaseAuth(
   if (!adminAuth) {
     return {
       authorized: false,
+      status: 500,
       error: 'Configuración de autenticación Firebase no disponible en el servidor.',
     };
   }
 
   try {
     const decoded = await adminAuth.verifyIdToken(idToken);
+    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    if (!email || decoded.email_verified !== true) {
+      return {
+        authorized: false,
+        status: 403,
+        error: 'Tu correo de Google debe estar verificado para operar este servicio.',
+      };
+    }
     return {
       authorized: true,
       uid: decoded.uid,
-      email: typeof decoded.email === 'string' ? decoded.email : undefined,
+      email,
     };
   } catch {
     return {
       authorized: false,
+      status: 401,
       error: 'Sesión inválida o expirada. Vuelve a iniciar sesión en la aplicación.',
     };
   }

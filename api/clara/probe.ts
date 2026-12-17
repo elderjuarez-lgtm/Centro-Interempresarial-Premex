@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { verifyCallerFirebaseAuth } from '../_lib/firebaseAuth.ts';
 
 /**
  * Strict SSRF-safe allowlist: ONLY the two corporate target portals
@@ -32,7 +33,7 @@ async function probeSingleTarget(
       redirect: 'manual',
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Premex-Suite-Connectivity-Check/1.0',
+        'User-Agent': 'Premex-360-Connectivity-Check/1.0',
       },
     });
     const latencyMs = Date.now() - startedAt;
@@ -151,6 +152,15 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
   }
   if (req.method !== 'POST' && req.method !== 'GET') {
     sendJson(res, 405, { error: 'Método no permitido.' });
+    return;
+  }
+  const caller = await verifyCallerFirebaseAuth(
+    (req.headers || {}) as Record<string, string | string[] | undefined>
+  );
+  if (!caller.authorized) {
+    sendJson(res, caller.status || 401, {
+      error: caller.error || 'Sesión no autorizada.',
+    });
     return;
   }
   try {

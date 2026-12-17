@@ -1,4 +1,9 @@
-import { getAccessToken, setAccessToken } from './auth';
+import {
+  ensureGoogleWorkspaceToken,
+  getAccessToken,
+  reconnectGoogleWorkspace,
+  setAccessToken,
+} from './auth';
 import {
   MaterializedActivityAssignment,
   formatBusinessDayLabel,
@@ -44,14 +49,47 @@ export const parseEmailAddressList = (raw: string): string[] => {
 };
 
 const requireToken = async (tokenOverride?: string | null): Promise<string> => {
-  const candidate = (tokenOverride || '').trim() || (await getAccessToken()) || '';
-  if (!candidate) {
+  const override = (tokenOverride || '').trim();
+  if (override) return override;
+  const fresh =
+    (await ensureGoogleWorkspaceToken({ interactive: true })) ||
+    (await getAccessToken()) ||
+    '';
+  if (!fresh) {
     throw new GoogleWorkspaceAuthError(
       'Activa tu sesión de Google para habilitar Gmail y Google Tasks.',
       401
     );
   }
-  return candidate;
+  return fresh;
+};
+
+const workspaceFetch = async (
+  url: string,
+  init: RequestInit,
+  serviceName: string,
+  tokenOverride?: string | null
+): Promise<Response> => {
+  const token = await requireToken(tokenOverride);
+  const buildHeaders = (tok: string): Record<string, string> => ({
+    ...(init.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+      ? (init.headers as Record<string, string>)
+      : {}),
+    Authorization: `Bearer ${tok}`,
+  });
+
+  const res = await fetch(url, { ...init, headers: buildHeaders(token) });
+  if (res.status !== 401) {
+    return res;
+  }
+
+  // Transparently renew expired 1-hour OAuth token once without forcing permission consent
+  setAccessToken(null);
+  const renewed = await reconnectGoogleWorkspace({ forceConsent: false });
+  if (!renewed) {
+    return res;
+  }
+  return fetch(url, { ...init, headers: buildHeaders(renewed) });
 };
 
 const parseWorkspaceError = async (res: Response, serviceName: string): Promise<Error> => {
@@ -301,14 +339,18 @@ export const sendGmailHtmlMessage = async (params: {
     const rawMime = `${headers.join('\r\n')}\r\n\r\n${base64Body}`;
     const rawEncoded = encodeBase64UrlUtf8(rawMime);
 
-    const res = await fetch(`${GMAIL_API_BASE}/messages/send`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
+    const res = await workspaceFetch(
+      `${GMAIL_API_BASE}/messages/send`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ raw: rawEncoded }),
       },
-      body: JSON.stringify({ raw: rawEncoded }),
-    });
+      'Gmail',
+      token
+    );
 
     if (!res.ok) {
       throw await parseWorkspaceError(res, 'Gmail');
@@ -361,14 +403,18 @@ export const sendGmailHtmlMessage = async (params: {
   const rawMultipartMime = mimeSections.join('\r\n');
 
   // Use Gmail media upload endpoint (supports up to 35MB raw RFC822 messages cleanly without JSON overhead)
-  const res = await fetch(`${GMAIL_UPLOAD_API_BASE}/messages/send?uploadType=media`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'message/rfc822',
+  const res = await workspaceFetch(
+    `${GMAIL_UPLOAD_API_BASE}/messages/send?uploadType=media`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'message/rfc822',
+      },
+      body: rawMultipartMime,
     },
-    body: rawMultipartMime,
-  });
+    'Gmail',
+    token
+  );
 
   if (!res.ok) {
     throw await parseWorkspaceError(res, 'Gmail');
@@ -653,10 +699,12 @@ export const extractClosureExecutionIdFromTaskNotes = (notes?: string): string |
 export const getDefaultGoogleTaskList = async (
   accessTokenOverride?: string | null
 ): Promise<GoogleTaskList> => {
-  const token = await requireToken(accessTokenOverride);
-  const res = await fetch(`${TASKS_API_BASE}/users/@me/lists/@default`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await workspaceFetch(
+    `${TASKS_API_BASE}/users/@me/lists/@default`,
+    {},
+    'Google Tasks',
+    accessTokenOverride
+  );
   if (!res.ok) {
     throw await parseWorkspaceError(res, 'Google Tasks');
   }
@@ -678,11 +726,11 @@ const fetchTasksFromList = async (
       maxResults: '100',
       ...(pageToken ? { pageToken } : {}),
     });
-    const res = await fetch(
+    const res = await workspaceFetch(
       `${TASKS_API_BASE}/lists/${encodeURIComponent(taskListId)}/tasks?${query.toString()}`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      }
+      {},
+      'Google Tasks',
+      token
     );
     if (!res.ok) {
       throw await parseWorkspaceError(res, 'Google Tasks');
@@ -711,9 +759,12 @@ export const listPremexGoogleTasks = async (
   const token = await requireToken(accessTokenOverride);
 
   // Fetch all user lists to identify both @default and any legacy Premex list
-  const listsRes = await fetch(`${TASKS_API_BASE}/users/@me/lists?maxResults=100`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const listsRes = await workspaceFetch(
+    `${TASKS_API_BASE}/users/@me/lists?maxResults=100`,
+    {},
+    'Google Tasks',
+    token
+  );
   if (!listsRes.ok) {
     throw await parseWorkspaceError(listsRes, 'Google Tasks');
   }
@@ -828,18 +879,19 @@ export const pushActivitiesToGoogleTasks = async (
       existingByExecId.get(item.executionId);
 
     if (existingTask && existingTask.taskListId) {
-      const patchRes = await fetch(
+      const patchRes = await workspaceFetch(
         `${TASKS_API_BASE}/lists/${encodeURIComponent(
           existingTask.taskListId
         )}/tasks/${encodeURIComponent(existingTask.id)}`,
         {
           method: 'PATCH',
           headers: {
-            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(payload),
-        }
+        },
+        'Google Tasks',
+        token
       );
       if (!patchRes.ok) {
         throw await parseWorkspaceError(patchRes, 'Google Tasks');
@@ -851,16 +903,17 @@ export const pushActivitiesToGoogleTasks = async (
       };
       updatedCount++;
     } else {
-      const createRes = await fetch(
+      const createRes = await workspaceFetch(
         `${TASKS_API_BASE}/lists/${encodeURIComponent(defaultList.id)}/tasks`,
         {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(payload),
-        }
+        },
+        'Google Tasks',
+        token
       );
       if (!createRes.ok) {
         throw await parseWorkspaceError(createRes, 'Google Tasks');
@@ -899,18 +952,19 @@ export const updateSingleGoogleTaskStatus = async (params: {
       ? { status: 'completed', completed: new Date().toISOString() }
       : { status: 'needsAction', completed: null };
 
-  const res = await fetch(
+  const res = await workspaceFetch(
     `${TASKS_API_BASE}/lists/${encodeURIComponent(params.taskListId)}/tasks/${encodeURIComponent(
       params.taskId
     )}`,
     {
       method: 'PATCH',
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
-    }
+    },
+    'Google Tasks',
+    token
   );
 
   if (!res.ok) {
@@ -975,16 +1029,17 @@ export const syncSingleActivityToGoogleTasks = async (params: {
       ? { ...basePayload, status: 'completed', completed: new Date().toISOString() }
       : { ...basePayload, status: 'needsAction' };
 
-  const createRes = await fetch(
+  const createRes = await workspaceFetch(
     `${TASKS_API_BASE}/lists/${encodeURIComponent(defaultList.id)}/tasks`,
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(createPayload),
-    }
+    },
+    'Google Tasks',
+    token
   );
   if (!createRes.ok) {
     throw await parseWorkspaceError(createRes, 'Google Tasks');
@@ -1056,18 +1111,19 @@ export const syncClosureConfirmationTaskToGoogleTasks = async (params: {
   // 1. Update via saved link if present
   if (params.existingLink?.taskId && params.existingLink?.taskListId) {
     try {
-      const res = await fetch(
+      const res = await workspaceFetch(
         `${TASKS_API_BASE}/lists/${encodeURIComponent(
           params.existingLink.taskListId
         )}/tasks/${encodeURIComponent(params.existingLink.taskId)}`,
         {
           method: 'PATCH',
           headers: {
-            Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(payload),
-        }
+        },
+        'Google Tasks',
+        token
       );
       if (res.ok) {
         const updated = (await res.json()) as GoogleTaskItem;
@@ -1092,18 +1148,19 @@ export const syncClosureConfirmationTaskToGoogleTasks = async (params: {
   );
 
   if (matched && matched.taskListId) {
-    const patchRes = await fetch(
+    const patchRes = await workspaceFetch(
       `${TASKS_API_BASE}/lists/${encodeURIComponent(
         matched.taskListId
       )}/tasks/${encodeURIComponent(matched.id)}`,
       {
         method: 'PATCH',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
-      }
+      },
+      'Google Tasks',
+      token
     );
     if (!patchRes.ok) {
       throw await parseWorkspaceError(patchRes, 'Google Tasks');
@@ -1122,16 +1179,17 @@ export const syncClosureConfirmationTaskToGoogleTasks = async (params: {
       ? { title, notes, due, status: 'completed', completed: params.completedAtIso || new Date().toISOString() }
       : { title, notes, due, status: 'needsAction' };
 
-  const createRes = await fetch(
+  const createRes = await workspaceFetch(
     `${TASKS_API_BASE}/lists/${encodeURIComponent(defaultList.id)}/tasks`,
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(createPayload),
-    }
+    },
+    'Google Tasks',
+    token
   );
   if (!createRes.ok) {
     throw await parseWorkspaceError(createRes, 'Google Tasks');
@@ -1167,18 +1225,19 @@ export const completeMultipleGoogleTasksForUser = async (params: {
       completed: entry.completedAtIso || new Date().toISOString(),
       ...(entry.notes ? { notes: entry.notes } : {}),
     };
-    const res = await fetch(
+    const res = await workspaceFetch(
       `${TASKS_API_BASE}/lists/${encodeURIComponent(
         entry.taskListId
       )}/tasks/${encodeURIComponent(entry.taskId)}`,
       {
         method: 'PATCH',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
-      }
+      },
+      'Google Tasks',
+      token
     );
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) {

@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { safeReadXlsxWorkbook, safeSheetToJsonRows } from './safeXlsx';
 import {
   BankAccount,
   BankAccountType,
@@ -225,7 +226,7 @@ export const parseSapCatalogFile = async (
   existingAccounts: BankAccount[]
 ): Promise<ParsedSapCatalogResult> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const warnings: string[] = [];
   const socMap = new Map<string, ParsedSapCatalogSociety>();
   const accounts: ParsedSapCatalogAccount[] = [];
@@ -452,7 +453,7 @@ export const parseSapBalance000102File = async (
   existingAccounts: BankAccount[]
 ): Promise<ParsedSapBalanceResult> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const warnings: string[] = [];
 
   let chosenSheet = workbook.SheetNames[0] || '';
@@ -466,7 +467,7 @@ export const parseSapBalance000102File = async (
 
   const sheet = workbook.Sheets[chosenSheet];
   const rows = sheet
-    ? XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
+    ? safeSheetToJsonRows<Record<string, unknown>>(sheet, { defval: '' })
     : [];
 
   const socByCode = new Map<string, BankSociety>();
@@ -683,7 +684,7 @@ export const parseSapFbl3nOpenItemsFile = async (
   fallbackAccount?: BankAccount | null
 ): Promise<ParsedSapFbl3nResult> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const warnings: string[] = [];
 
   let chosenSheet = workbook.SheetNames[0] || '';
@@ -697,7 +698,7 @@ export const parseSapFbl3nOpenItemsFile = async (
 
   const sheet = workbook.Sheets[chosenSheet];
   const rows = sheet
-    ? XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
+    ? safeSheetToJsonRows<Record<string, unknown>>(sheet, { defval: '' })
     : [];
 
   const socByCode = new Map<string, BankSociety>();
@@ -1116,7 +1117,7 @@ export const parseBankExcelFile = async (
   forcedSide?: 'extracto' | 'libros' | 'auto'
 ): Promise<ParsedBankImportResult> => {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = safeReadXlsxWorkbook(buffer, { type: 'array' });
   const warnings: string[] = [];
   const statementItems: BankStatementItem[] = [];
   const ledgerItems: BookLedgerItem[] = [];
@@ -1125,7 +1126,7 @@ export const parseBankExcelFile = async (
   const parseSheetRows = (sheetName: string, side: 'extracto' | 'libros') => {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) return;
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+    const rows = safeSheetToJsonRows<Record<string, unknown>>(sheet, { defval: '' });
     if (rows.length === 0) return;
 
     rows.forEach((row, idx) => {

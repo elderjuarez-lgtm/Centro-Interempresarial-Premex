@@ -79,6 +79,12 @@ export async function extractClaraInvoiceFile(params: {
   }
 
   const postClaraRequest = async (dataUrlToSend: string, nameToSend: string) => {
+    const authHeaders = await getBearerAuthHeaders();
+    if (!authHeaders.Authorization) {
+      throw new Error(
+        'Inicia sesión con tu cuenta de Google para usar la lectura automática de facturas Clara.'
+      );
+    }
     const maxAttempts = 3;
     let lastRes: Response | null = null;
     let lastPayload: any = {};
@@ -92,7 +98,10 @@ export async function extractClaraInvoiceFile(params: {
       try {
         const res = await fetch('/api/clara/extract-invoice', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+          },
           signal: controller?.signal,
           body: JSON.stringify({
             base64Data: dataUrlToSend,
@@ -197,9 +206,16 @@ export async function extractClaraInvoiceFile(params: {
 export async function probeCorporatePortalsFromServer(
   target: 'all' | 'clara' | 'workmanager' = 'all'
 ): Promise<{ checkedAtIso: string; results: ServerConnectivityProbeResult[] }> {
+  const authHeaders = await getBearerAuthHeaders();
+  if (!authHeaders.Authorization) {
+    throw new Error('Inicia sesión con tu cuenta de Google para probar conectividad de portales.');
+  }
   const res = await fetch('/api/clara/probe', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+    },
     body: JSON.stringify({ target }),
   });
   const payload = await res.json().catch(() => ({}));

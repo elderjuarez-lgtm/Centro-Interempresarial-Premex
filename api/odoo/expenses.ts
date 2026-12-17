@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { verifyCallerFirebaseAuth } from '../_lib/firebaseAuth.ts';
 
 export interface OdooExpenseLineInput {
   rowKey: string;
@@ -137,7 +138,7 @@ function buildRestHeaders(cfg: OdooEnvConfig): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
-    'User-Agent': 'Premex-Suite-Odoo-REST/1.0',
+    'User-Agent': 'Premex-360-Odoo-REST/1.0',
   };
 
   if (cfg.apiKey && cfg.authHeader) {
@@ -232,7 +233,7 @@ async function callOdooJsonRpc<T = unknown>(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'User-Agent': 'Premex-Suite-Odoo-Expenses/1.0',
+        'User-Agent': 'Premex-360-Odoo-Expenses/1.0',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -1380,6 +1381,20 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
     res.end();
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, error: 'Método no permitido.' });
+    return;
+  }
+  const caller = await verifyCallerFirebaseAuth(
+    (req.headers || {}) as Record<string, string | string[] | undefined>
+  );
+  if (!caller.authorized) {
+    sendJson(res, caller.status || 401, {
+      ok: false,
+      error: caller.error || 'Se requiere sesión autenticada para consultar o contabilizar en Odoo.',
+    });
     return;
   }
   if (req.method === 'GET') {

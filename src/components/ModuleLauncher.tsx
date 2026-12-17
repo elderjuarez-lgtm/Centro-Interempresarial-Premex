@@ -213,7 +213,7 @@ const SUITE_MODULES: SuiteModuleDefinition[] = [
   },
 ];
 
-const ROADMAP_NOTES_STORAGE_KEY = 'premex_suite_roadmap_notes_v1';
+const ROADMAP_NOTES_STORAGE_KEY = 'premex360_roadmap_notes_v1';
 
 export const ModuleLauncher: React.FC<ModuleLauncherProps> = ({
   onOpenModule,

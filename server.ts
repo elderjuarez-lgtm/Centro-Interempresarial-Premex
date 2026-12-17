@@ -25,6 +25,7 @@ import {
   processFacturasGet,
   processFacturasPost,
 } from './api/facturas.ts';
+import { verifyCallerFirebaseAuth } from './api/_lib/firebaseAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,35 +33,79 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const requireVerifiedCaller: express.RequestHandler = async (req, res, next) => {
+  const caller = await verifyCallerFirebaseAuth(
+    req.headers as Record<string, string | string[] | undefined>
+  );
+  if (!caller.authorized) {
+    res.status(caller.status || 401).json({
+      ok: false,
+      error: caller.error || 'Se requiere sesión de Google verificada para acceder a este endpoint.',
+    });
+    return;
+  }
+  next();
+};
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader('X-XSS-Protection', '0');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
 
   // Support invoice images & PDFs encoded in base64 (up to ~18 MB binary / 35 MB JSON)
   app.use(express.json({ limit: '35mb' }));
+
+  // Handle malformed JSON cleanly without leaking Express stack traces
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (err && typeof err === 'object' && 'type' in err && (err as any).type === 'entity.too.large') {
+        res.status(413).json({ ok: false, error: 'El archivo excede el límite máximo permitido por el servidor.' });
+        return;
+      }
+      if (err instanceof SyntaxError) {
+        res.status(400).json({ ok: false, error: 'Cuerpo JSON inválido.' });
+        return;
+      }
+      next(err);
+    }
+  );
 
   // Health check
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      service: 'premex-suite-server',
+      service: 'premex-360-server',
       geminiConfigured: Boolean(resolveServerGeminiApiKey()),
     });
   });
 
-  // Server-side Gemini multimodal invoice extraction for Viáticos
-  app.post('/api/viaticos/extract-invoice', async (req, res) => {
+  // Server-side Gemini multimodal invoice extraction for Viáticos (Firebase Auth required)
+  app.post('/api/viaticos/extract-invoice', requireVerifiedCaller, async (req, res) => {
     const result = await processExtractInvoiceBody(req.body ?? {});
     res.status(result.status).json(result.body);
   });
 
-  // Server-side Gemini multimodal invoice extraction for Clara -> WM -> SAP
-  app.post('/api/clara/extract-invoice', async (req, res) => {
+  // Server-side Gemini multimodal invoice extraction for Clara -> WM -> SAP (Firebase Auth required)
+  app.post('/api/clara/extract-invoice', requireVerifiedCaller, async (req, res) => {
     const result = await processClaraExtractInvoiceBody(req.body ?? {});
     res.status(result.status).json(result.body);
   });
 
-  // SSRF-safe connectivity diagnostic probe for Clara and Work Manager (:8037)
-  app.post('/api/clara/probe', async (req, res) => {
+  // SSRF-safe connectivity diagnostic probe for Clara and Work Manager (:8037) (Firebase Auth required)
+  app.post('/api/clara/probe', requireVerifiedCaller, async (req, res) => {
     const result = await processProbeRequest(req.body?.target);
     res.status(result.status).json(result.body);
   });
@@ -103,14 +148,14 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  // Server-side Odoo Expenses (hr.expense) JSON-RPC connector & preflight validator
-  app.get('/api/odoo/expenses', async (req, res) => {
+  // Server-side Odoo Expenses (hr.expense) JSON-RPC connector & preflight validator (Firebase Auth required)
+  app.get('/api/odoo/expenses', requireVerifiedCaller, async (req, res) => {
     const probe = req.query?.probe === '1' || req.query?.probe === 'true';
     const result = await processOdooStatusRequest(probe);
     res.status(result.status).json(result.body);
   });
 
-  app.post('/api/odoo/expenses', async (req, res) => {
+  app.post('/api/odoo/expenses', requireVerifiedCaller, async (req, res) => {
     const result = await processOdooExpensesRequest(req.body ?? {});
     res.status(result.status).json(result.body);
   });
@@ -165,7 +210,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Premex Suite server running on http://0.0.0.0:${PORT}`);
+    console.log(`Premex 360 server running on http://0.0.0.0:${PORT}`);
   });
 }
 

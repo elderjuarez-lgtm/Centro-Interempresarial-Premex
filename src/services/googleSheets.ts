@@ -1,4 +1,9 @@
-import { getAccessToken, setAccessToken } from './auth';
+import {
+  ensureGoogleWorkspaceToken,
+  getAccessToken,
+  reconnectGoogleWorkspace,
+  setAccessToken,
+} from './auth';
 import { GoogleWorkspaceAuthError } from './googleWorkspaceActivities';
 import { Movement, DifferenceRow, MatrixResult } from '../types';
 import { ORDERED_ENTITIES } from '../utils/demoData';
@@ -63,6 +68,48 @@ const parseSheetsApiError = async (res: Response): Promise<Error> => {
   return new Error(`Google Sheets (HTTP ${res.status}): ${msg}`);
 };
 
+const requireSheetsToken = async (tokenOverride?: string | null): Promise<string> => {
+  const override = (tokenOverride || '').trim();
+  if (override) return override;
+  const fresh =
+    (await ensureGoogleWorkspaceToken({ interactive: true })) ||
+    (await getAccessToken()) ||
+    '';
+  if (!fresh) {
+    throw new GoogleWorkspaceAuthError(
+      'Activa tu sesión de Google para leer o exportar archivos de Google Sheets.',
+      401
+    );
+  }
+  return fresh;
+};
+
+const sheetsFetch = async (
+  url: string,
+  init: RequestInit,
+  tokenOverride?: string | null
+): Promise<Response> => {
+  const token = await requireSheetsToken(tokenOverride);
+  const buildHeaders = (tok: string): Record<string, string> => ({
+    ...(init.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+      ? (init.headers as Record<string, string>)
+      : {}),
+    Authorization: `Bearer ${tok}`,
+  });
+
+  const res = await fetch(url, { ...init, headers: buildHeaders(token) });
+  if (res.status !== 401) {
+    return res;
+  }
+
+  setAccessToken(null);
+  const renewed = await reconnectGoogleWorkspace({ forceConsent: false });
+  if (!renewed) {
+    return res;
+  }
+  return fetch(url, { ...init, headers: buildHeaders(renewed) });
+};
+
 export const fetchGoogleSpreadsheetForImport = async (
   urlOrId: string,
   accessTokenOverride?: string | null
@@ -74,21 +121,14 @@ export const fetchGoogleSpreadsheetForImport = async (
     );
   }
 
-  const token = (accessTokenOverride || '').trim() || (await getAccessToken()) || '';
-  if (!token) {
-    throw new GoogleWorkspaceAuthError(
-      'Activa tu sesión de Google para leer el archivo directamente desde Google Sheets.',
-      401
-    );
-  }
+  const token = await requireSheetsToken(accessTokenOverride);
 
-  const metaRes = await fetch(
+  const metaRes = await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
     )}?fields=properties.title,sheets(properties(sheetId,title))`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    }
+    {},
+    token
   );
 
   if (!metaRes.ok) {
@@ -121,13 +161,12 @@ export const fetchGoogleSpreadsheetForImport = async (
     })
     .join('&');
 
-  const valuesRes = await fetch(
+  const valuesRes = await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
     )}/values:batchGet?majorDimension=ROWS&${rangeParams}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    }
+    {},
+    token
   );
 
   if (!valuesRes.ok) {
@@ -166,10 +205,7 @@ export interface ExportToSheetsOptions {
 }
 
 export const createGoogleSpreadsheet = async (title: string): Promise<{ id: string; url: string }> => {
-  const token = await getAccessToken();
-  if (!token) {
-    throw new Error('No hay sesión activa de Google. Por favor inicia sesión con Google.');
-  }
+  const token = await requireSheetsToken();
 
   const payload = {
     properties: {
@@ -184,18 +220,20 @@ export const createGoogleSpreadsheet = async (title: string): Promise<{ id: stri
     ],
   };
 
-  const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
+  const res = await sheetsFetch(
+    'https://sheets.googleapis.com/v4/spreadsheets',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    token
+  );
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData?.error?.message || `Error al crear hoja de cálculo: ${res.statusText}`);
+    throw await parseSheetsApiError(res);
   }
 
   const data = await res.json();
@@ -206,10 +244,7 @@ export const createGoogleSpreadsheet = async (title: string): Promise<{ id: stri
 };
 
 export const exportDataToSheets = async (options: ExportToSheetsOptions): Promise<{ id: string; spreadsheetId: string; url: string }> => {
-  const token = await getAccessToken();
-  if (!token) {
-    throw new Error('No hay sesión de Google activa. Por favor inicia sesión con Google.');
-  }
+  const token = await requireSheetsToken();
 
   let spreadsheetId = options.existingSpreadsheetId?.trim();
   let spreadsheetUrl = '';
@@ -422,21 +457,23 @@ export const exportDataToSheets = async (options: ExportToSheetsOptions): Promis
     },
   ];
 
-  const updateRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
+  const updateRes = await sheetsFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        valueInputOption: 'USER_ENTERED',
+        data: batchData,
+      }),
     },
-    body: JSON.stringify({
-      valueInputOption: 'USER_ENTERED',
-      data: batchData,
-    }),
-  });
+    token
+  );
 
   if (!updateRes.ok) {
-    const err = await updateRes.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Error al guardar los datos en Google Sheets: ${updateRes.statusText}`);
+    throw await parseSheetsApiError(updateRes);
   }
 
   return {

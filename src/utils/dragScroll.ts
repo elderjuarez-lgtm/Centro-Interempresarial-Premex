@@ -1,6 +1,6 @@
 /**
  * Natural, momentum-enabled Mouse Drag-to-Scroll & Dynamic Viewport-Synced Floating Scrollbars
- * for all scrollable containers across the entire Premex Suite.
+ * for all scrollable containers across Premex 360.
  *
  * Features:
  * - Floating horizontal scrollbar docked dynamically inside the visible viewport bottom of tall

@@ -405,7 +405,7 @@ export const INITIAL_USER_PERMISSIONS: UserPermissionRecord[] = [
     allowedCompanies: [],
     moduleCompanyAccess: {},
     active: true,
-    notes: 'Administrador principal de la suite corporativa Premex.',
+    notes: 'Administrador principal de Premex 360.',
   },
   {
     id: emailToPermissionDocId('operaciones.bancos@premexcorp.com'),

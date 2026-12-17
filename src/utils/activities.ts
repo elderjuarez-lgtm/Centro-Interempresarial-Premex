@@ -1052,7 +1052,7 @@ export const isEmailActiveInActivitiesCatalog = (
 
 /**
  * Enforces double-control visibility for Panel de Actividades:
- * - Suite Administrators and Panel de Actividades Admins (`isActividadesAdmin`) see the complete
+ * - Premex 360 Administrators and Panel de Actividades Admins (`isActividadesAdmin`) see the complete
  *   workspace (all societies, activities, responsibles) and can edit catalogs.
  * - Non-admin users MUST have BOTH:
  *     1. `actividades` permission enabled in Ajustes, AND

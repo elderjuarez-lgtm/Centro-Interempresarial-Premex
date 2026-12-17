@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { User } from 'firebase/auth';
 import * as XLSX from 'xlsx';
 import {
@@ -31,6 +31,11 @@ import {
   Server,
   PanelLeftClose,
   PanelLeftOpen,
+  HardDrive,
+  RefreshCw,
+  ExternalLink,
+  FolderOpen,
+  Shield,
 } from 'lucide-react';
 import {
   AccessControlPolicy,
@@ -83,6 +88,17 @@ import {
   mergeOdooCatalogsWithDefaults,
 } from '../../utils/viaticosOdooCatalogs';
 import { activeFirebaseInfo } from '../../services/auth';
+import { safeReadXlsxWorkbook, safeSheetToJsonRows } from '../../utils/safeXlsx';
+import {
+  SuiteStorageInventory,
+  VAULT_ROOT_FOLDER_NAME,
+  buildFullSuiteJsonArchive,
+  buildStorageArchitectureMap,
+  computeSuiteStorageInventory,
+  downloadJsonBackupFile,
+  formatStorageBytes,
+  uploadSuiteBackupToGoogleDrive,
+} from '../../services/googleDriveVault';
 import { AjustesModuleLogo, ModuleEmblem, PremexBrandLogo } from '../ModuleIcons';
 import { AppSwitcherMenu } from '../AppSwitcherMenu';
 import { DesktopSidebarEdgeHandle } from '../DesktopSidebarEdgeHandle';
@@ -124,7 +140,12 @@ interface SettingsModuleWorkspaceProps {
   odooCatalogs?: ViaticoOdooCatalogs;
 }
 
-type SettingsTab = 'usuarios' | 'empresas_modulos' | 'roles' | 'politica';
+type SettingsTab =
+  | 'usuarios'
+  | 'empresas_modulos'
+  | 'roles'
+  | 'politica'
+  | 'almacenamiento';
 
 const ROLE_CAPABILITY_ROWS: {
   capability: string;
@@ -335,6 +356,115 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
   const [confirmDeleteCompId, setConfirmDeleteCompId] = useState<string | null>(null);
   const [copySourceModule, setCopySourceModule] = useState<string>('');
   const excelInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Storage Inventory & Google Drive Vault State
+  const storageArchitectureMap = useMemo(() => buildStorageArchitectureMap(), []);
+  const [storageInventory, setStorageInventory] = useState<SuiteStorageInventory | null>(null);
+  const [isRefreshingInventory, setIsRefreshingInventory] = useState(false);
+  const [confirmDriveVaultUpload, setConfirmDriveVaultUpload] = useState(false);
+  const [isUploadingDriveVault, setIsUploadingDriveVault] = useState(false);
+  const [isDownloadingJsonBackup, setIsDownloadingJsonBackup] = useState(false);
+  const [driveVaultResult, setDriveVaultResult] = useState<{
+    fileName: string;
+    fileLink: string;
+    folderName: string;
+    folderLink: string;
+    bytesCount: number;
+    keysCount: number;
+    uploadedAtIso: string;
+  } | null>(null);
+
+  const loadStorageInventory = async () => {
+    setIsRefreshingInventory(true);
+    try {
+      const inv = await computeSuiteStorageInventory();
+      setStorageInventory(inv);
+    } catch {
+      // Non-fatal browser telemetry error
+    } finally {
+      setIsRefreshingInventory(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'almacenamiento') {
+      void loadStorageInventory();
+    }
+  }, [activeTab]);
+
+  const handleConfirmDriveVaultUpload = async () => {
+    if (!currentUser) {
+      setFeedback({
+        type: 'info',
+        message:
+          'Inicia sesión con tu cuenta de Google para autorizar la Bóveda en Google Drive.',
+      });
+      onSignInWithGoogle();
+      return;
+    }
+
+    setConfirmDriveVaultUpload(false);
+    setIsUploadingDriveVault(true);
+    setFeedback(null);
+    try {
+      const res = await uploadSuiteBackupToGoogleDrive({
+        exportedByEmail: currentUser.email || '',
+        exportedByName: currentUser.displayName || currentUser.email || 'Administrador',
+        permissionRecords: records,
+        accessPolicy: policy,
+        moduleCompanyDatabases,
+      });
+      setDriveVaultResult({
+        fileName: res.file.name,
+        fileLink: res.file.webViewLink,
+        folderName: res.folderName,
+        folderLink: res.folderWebViewLink,
+        bytesCount: res.bytesCount,
+        keysCount: res.keysCount,
+        uploadedAtIso: new Date().toISOString(),
+      });
+      setFeedback({
+        type: 'success',
+        message: `Respaldo completo (${formatStorageBytes(res.bytesCount)}) guardado en Google Drive dentro de "${res.folderName}".`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        message: formatCloudError(
+          err,
+          'No se pudo subir el respaldo completo a Google Drive. Verifica tu sesión e inténtalo de nuevo.'
+        ),
+      });
+    } finally {
+      setIsUploadingDriveVault(false);
+    }
+  };
+
+  const handleDownloadSuiteJsonBackup = async () => {
+    setIsDownloadingJsonBackup(true);
+    setFeedback(null);
+    try {
+      const archive = await buildFullSuiteJsonArchive({
+        exportedByEmail: currentUser?.email || 'local',
+        exportedByName: currentUser?.displayName || currentUser?.email || 'Usuario local',
+        permissionRecords: records,
+        accessPolicy: policy,
+        moduleCompanyDatabases,
+      });
+      downloadJsonBackupFile(archive.fileName, archive.jsonString);
+      setFeedback({
+        type: 'success',
+        message: `Respaldo JSON descargado (${archive.fileName} · ${formatStorageBytes(archive.bytesCount)}).`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        message: formatCloudError(err, 'No se pudo generar el archivo de respaldo JSON.'),
+      });
+    } finally {
+      setIsDownloadingJsonBackup(false);
+    }
+  };
 
   const isEditingSuperAdmin = normalizeEmail(formEmail) === SUPER_ADMIN_EMAIL;
 
@@ -1210,10 +1340,10 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
 
     try {
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
+      const wb = safeReadXlsxWorkbook(buf);
       const firstSheet = wb.SheetNames[0];
       if (!firstSheet) throw new Error('El archivo Excel no contiene hojas.');
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      const rawRows = safeSheetToJsonRows<Record<string, unknown>>(
         wb.Sheets[firstSheet],
         { defval: '' }
       );
@@ -1374,6 +1504,12 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
       label: 'Política y Firebase Cloud',
       description: 'Seguridad y enlace compartido',
       icon: SlidersHorizontal,
+    },
+    {
+      id: 'almacenamiento',
+      label: 'Almacenamiento y Bóveda',
+      description: 'Dónde se guarda y respaldo Drive',
+      icon: HardDrive,
     },
   ];
 
@@ -2918,6 +3054,275 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
               </section>
             </div>
           )}
+
+          {/* TAB 5: STORAGE MAP, METRICS & GOOGLE DRIVE VAULT */}
+          {activeTab === 'almacenamiento' && (
+            <div className="space-y-5">
+              {/* Banner: Truthful Architecture Summary */}
+              <section className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <HardDrive className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h3 className="text-sm font-bold text-zinc-900">
+                        ¿Dónde se guarda toda tu información?
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Mapa exacto de almacenamiento en Google Cloud Firestore, tu navegador, colas temporales de webhooks y Google Drive.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadStorageInventory()}
+                    disabled={isRefreshingInventory}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-800 bg-stone-100 hover:bg-stone-200/80 rounded-xl transition-colors shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isRefreshingInventory ? 'animate-spin' : ''}`}
+                    />
+                    <span>Refrescar Métricas</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {storageArchitectureMap.map((loc) => (
+                    <div
+                      key={loc.id}
+                      className="p-4 rounded-xl border border-stone-200/90 bg-stone-50/50 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                          {loc.layer}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-zinc-900">{loc.title}</div>
+                      <div className="font-mono text-[11px] text-zinc-700 bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 break-all">
+                        {loc.destination}
+                      </div>
+                      <p className="text-[11px] text-zinc-600 leading-relaxed">
+                        {loc.details}
+                      </p>
+                      <div className="text-[11px] font-medium text-zinc-700 bg-amber-50/70 border border-amber-200/60 rounded-lg px-2.5 py-1.5">
+                        {loc.capacityNote}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Section 2: Live Per-Module Storage vs Firestore 1 MiB Document Limit */}
+              <section className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Database className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h3 className="text-sm font-bold text-zinc-900">
+                        Consumo por Módulo vs Límite de Firestore (1 MiB / Documento)
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Los comprobantes PDF/foto pesados se guardan fragmentados en colecciones separadas (hasta 36 bloques ≈ 18 MB por archivo) para no saturar los documentos principales.
+                      </p>
+                    </div>
+                  </div>
+                  {storageInventory?.browserQuotaBytes && (
+                    <div className="text-right text-[11px] text-zinc-600 shrink-0">
+                      <span className="font-semibold text-zinc-800">
+                        Cuota navegador:
+                      </span>{' '}
+                      {formatStorageBytes(storageInventory.browserUsageBytes || 0)} de{' '}
+                      {formatStorageBytes(storageInventory.browserQuotaBytes)}
+                    </div>
+                  )}
+                </div>
+
+                {storageInventory ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {storageInventory.moduleRows.map((row) => {
+                        const barTone =
+                          row.usagePercent >= 80
+                            ? 'bg-red-500'
+                            : row.usagePercent >= 55
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-600';
+                        return (
+                          <div
+                            key={row.moduleId}
+                            className="p-3.5 rounded-xl border border-stone-200/90 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-xs font-bold text-zinc-900">
+                                {row.label}
+                              </div>
+                              <div className="text-[11px] font-semibold tabular-nums text-zinc-700">
+                                {formatStorageBytes(row.bytesUsed)} / 1.00 MB ({row.usagePercent}%)
+                              </div>
+                            </div>
+                            <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${barTone}`}
+                                style={{ width: `${Math.max(2, row.usagePercent)}%` }}
+                              />
+                            </div>
+                            <div className="text-[10px] font-mono text-zinc-500 truncate">
+                              Colecciones: {row.firestoreCollections.join(', ')}
+                            </div>
+                            <p className="text-[11px] text-zinc-500">{row.note}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* IndexedDB Media Vault Summary */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {storageInventory.indexedDbStores.map((idb) => (
+                        <div
+                          key={idb.dbName}
+                          className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-900">
+                              {idb.label}
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-500 truncate">
+                              IndexedDB: {idb.dbName}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-bold text-slate-900 tabular-nums">
+                              {idb.recordsCount} archivo(s)
+                            </div>
+                            <div className="text-[11px] text-slate-600 tabular-nums">
+                              {formatStorageBytes(idb.approxBinaryBytes)}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-6 text-center text-xs text-zinc-500">
+                    Calculando consumo de almacenamiento...
+                  </div>
+                )}
+              </section>
+
+              {/* Section 3: Unlimited Google Drive Vault & JSON Backup */}
+              <section className="bg-white rounded-2xl border border-stone-200/80 shadow-xs p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <FolderOpen className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h3 className="text-sm font-bold text-zinc-900">
+                        Bóveda Ilimitada en Google Drive ({VAULT_ROOT_FOLDER_NAME})
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5 max-w-2xl">
+                        Guarda respaldos históricos completos de todos los módulos en tu Google Drive corporativo usando tu almacenamiento de Google Workspace sin la restricción de 1 MiB por documento de Firestore. Los tokens de acceso de Google permanecen únicamente en memoria segura mientras la sesión está abierta.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadSuiteJsonBackup()}
+                      disabled={isDownloadingJsonBackup}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-800 bg-stone-100 hover:bg-stone-200/80 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+                    >
+                      {isDownloadingJsonBackup ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>Descargar Respaldo JSON</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDriveVaultUpload(true)}
+                      disabled={isUploadingDriveVault}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+                    >
+                      {isUploadingDriveVault ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>Respaldar Todo en Google Drive</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Explicit Confirmation Box before mutating Google Drive */}
+                {confirmDriveVaultUpload && (
+                  <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs text-amber-950">
+                      <Shield className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold">
+                          Confirmar respaldo en Google Drive
+                        </div>
+                        <div className="text-amber-900/90 mt-0.5">
+                          Se creará o reutilizará la carpeta <span className="font-semibold">"{VAULT_ROOT_FOLDER_NAME}"</span> en tu Google Drive y se subirá un archivo JSON con las conciliaciones, catálogos, actividades y reglas actuales (sin incluir credenciales ni tokens).
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDriveVaultUpload(false)}
+                        className="px-3 py-1.5 text-xs font-semibold text-zinc-700 bg-white border border-stone-300 hover:bg-stone-50 rounded-lg cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleConfirmDriveVaultUpload()}
+                        className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg cursor-pointer"
+                      >
+                        Confirmar y Subir a Drive
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {driveVaultResult && (
+                  <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-emerald-950 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Último respaldo subido a Google Drive</span>
+                      </div>
+                      <div className="text-emerald-900">
+                        Archivo: <span className="font-mono font-semibold">{driveVaultResult.fileName}</span> ({formatStorageBytes(driveVaultResult.bytesCount)} · {driveVaultResult.keysCount} bloques)
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={driveVaultResult.folderLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-50 rounded-lg"
+                      >
+                        <span>Abrir Carpeta</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href={driveVaultResult.fileLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
+                      >
+                        <span>Ver Archivo</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
         </main>
       </div>
 
@@ -3491,7 +3896,7 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                 Administrador de la app Panel de Actividades
                               </div>
                               <div className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                                Permite ver todas las sociedades y actividades en Matriz, Seguimiento y Gmail/Tasks, y editar los catálogos (Actividades, Sociedades, Responsables y Destinatarios) sin otorgar permiso de Administrador global en toda la Suite.
+                                Permite ver todas las sociedades y actividades en Matriz, Seguimiento y Gmail/Tasks, y editar los catálogos (Actividades, Sociedades, Responsables y Destinatarios) sin otorgar permiso de Administrador global en Premex 360.
                               </div>
                             </div>
                           </label>

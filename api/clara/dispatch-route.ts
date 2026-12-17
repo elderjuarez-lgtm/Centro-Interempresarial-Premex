@@ -165,7 +165,7 @@ export async function processDispatchRoutePost(params: {
 
   const headersOut: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
-    'User-Agent': 'Premex-Suite-Clara-Dispatcher/1.0',
+    'User-Agent': 'Premex-360-Clara-Dispatcher/1.0',
   };
   if (token) {
     headersOut['Authorization'] = `Bearer ${token}`;

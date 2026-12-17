@@ -275,7 +275,7 @@ app.post('/wm/check-radicacion', requireBearerAuth, async (req, res) => {
 });
 
 /**
- * Recibe el paquete estructurado SAP generado desde Premex Suite y lo guarda en
+ * Recibe el paquete estructurado SAP generado desde Premex 360 y lo guarda en
  * disco para ser consumido por el Bot independiente de SAP (Python GUI o OData).
  */
 app.post('/sap/dispatch', requireBearerAuth, async (req, res) => {

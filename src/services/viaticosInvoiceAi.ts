@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { ViaticoCategory, ViaticoCurrency } from '../types';
+import { auth } from './auth';
 import {
   normalizeExtractedCategory,
   normalizeExtractedCurrency,
@@ -502,6 +503,14 @@ async function postSingleInvoiceExtractionRequest(params: {
       : {}),
   });
 
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error(
+      'Inicia sesión con tu cuenta de Google para usar la lectura automática de facturas.'
+    );
+  }
+  const idToken = await user.getIdToken();
+
   const maxClientAttempts = 3;
   let response: Response | null = null;
   let payload: any = {};
@@ -520,7 +529,10 @@ async function postSingleInvoiceExtractionRequest(params: {
     try {
       response = await fetch('/api/viaticos/extract-invoice', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: requestBody,
         signal: controller?.signal,
       });
@@ -749,6 +761,14 @@ async function postMultiInvoicePdfChunk(params: {
       : {}),
   });
 
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error(
+      'Inicia sesión con tu cuenta de Google para usar la lectura automática de facturas.'
+    );
+  }
+  const idToken = await user.getIdToken();
+
   const maxClientAttempts = 2;
   let response: Response | null = null;
   let payload: any = {};
@@ -767,7 +787,10 @@ async function postMultiInvoicePdfChunk(params: {
     try {
       response = await fetch('/api/viaticos/extract-invoice', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: requestBody,
         signal: controller?.signal,
       });

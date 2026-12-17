@@ -1,4 +1,9 @@
-import { getAccessToken, reconnectGoogleWorkspace, setAccessToken } from './auth';
+import {
+  ensureGoogleWorkspaceToken,
+  getAccessToken,
+  reconnectGoogleWorkspace,
+  setAccessToken,
+} from './auth';
 
 export interface DriveFolderItem {
   id: string;
@@ -38,7 +43,10 @@ export const extractDriveFolderIdFromInput = (raw: string): string => {
 };
 
 const requireToken = async (): Promise<string> => {
-  const token = await getAccessToken();
+  const token =
+    (await ensureGoogleWorkspaceToken({ interactive: true })) ||
+    (await getAccessToken()) ||
+    '';
   if (!token) {
     throw new DriveAuthError(
       'Conecta tu cuenta de Google Drive para consultar carpetas y cargar el archivo Excel.',
@@ -49,9 +57,7 @@ const requireToken = async (): Promise<string> => {
 };
 
 export const ensureGoogleDriveAccessToken = async (): Promise<string> => {
-  const existing = await getAccessToken();
-  if (existing) return existing;
-  const fresh = await reconnectGoogleWorkspace();
+  const fresh = await ensureGoogleWorkspaceToken({ interactive: true });
   if (!fresh) {
     throw new DriveAuthError(
       'No se completó la conexión con Google Drive. Inténtalo nuevamente.',
@@ -59,6 +65,28 @@ export const ensureGoogleDriveAccessToken = async (): Promise<string> => {
     );
   }
   return fresh;
+};
+
+const driveFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
+  const token = await requireToken();
+  const buildHeaders = (tok: string): Record<string, string> => ({
+    ...(init.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+      ? (init.headers as Record<string, string>)
+      : {}),
+    Authorization: `Bearer ${tok}`,
+  });
+
+  const res = await fetch(url, { ...init, headers: buildHeaders(token) });
+  if (res.status !== 401) {
+    return res;
+  }
+
+  setAccessToken(null);
+  const renewed = await reconnectGoogleWorkspace({ forceConsent: false });
+  if (!renewed) {
+    return res;
+  }
+  return fetch(url, { ...init, headers: buildHeaders(renewed) });
 };
 
 const handleDriveResponseError = async (res: Response, fallbackMsg: string): Promise<never> => {
@@ -84,7 +112,6 @@ export const listDriveFolders = async (options?: {
   searchQuery?: string;
   pageSize?: number;
 }): Promise<DriveFolderItem[]> => {
-  const token = await requireToken();
   const safeQuery = String(options?.searchQuery || '')
     .replace(/['\\]/g, '')
     .trim();
@@ -104,9 +131,7 @@ export const listDriveFolders = async (options?: {
     includeItemsFromAllDrives: 'true',
   });
 
-  const res = await fetch(`${DRIVE_API_BASE}?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await driveFetch(`${DRIVE_API_BASE}?${params.toString()}`);
   if (!res.ok) {
     await handleDriveResponseError(res, 'No se pudieron listar las carpetas de Google Drive.');
   }
@@ -128,16 +153,12 @@ export const getDriveFolderMetadata = async (
   if (!folderId) {
     throw new Error('Ingresa un enlace válido de carpeta de Google Drive o su ID.');
   }
-  const token = await requireToken();
   const params = new URLSearchParams({
     fields: 'id,name,mimeType,webViewLink,trashed',
     supportsAllDrives: 'true',
   });
-  const res = await fetch(
-    `${DRIVE_API_BASE}/${encodeURIComponent(folderId)}?${params.toString()}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    }
+  const res = await driveFetch(
+    `${DRIVE_API_BASE}/${encodeURIComponent(folderId)}?${params.toString()}`
   );
   if (!res.ok) {
     await handleDriveResponseError(res, 'No se encontró la carpeta indicada en Google Drive.');
@@ -166,7 +187,6 @@ export const createDriveFolder = async (
   if (!cleanName) {
     throw new Error('Ingresa un nombre válido para la nueva carpeta en Google Drive.');
   }
-  const token = await requireToken();
   const metadata: Record<string, unknown> = {
     name: cleanName,
     mimeType: 'application/vnd.google-apps.folder',
@@ -179,10 +199,9 @@ export const createDriveFolder = async (
     fields: 'id,name,webViewLink',
     supportsAllDrives: 'true',
   });
-  const res = await fetch(`${DRIVE_API_BASE}?${params.toString()}`, {
+  const res = await driveFetch(`${DRIVE_API_BASE}?${params.toString()}`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(metadata),
@@ -204,7 +223,6 @@ export const findExistingDriveFilesByName = async (
   folderId: string,
   fileName: string
 ): Promise<DriveUploadedFileItem[]> => {
-  const token = await requireToken();
   const safeName = fileName.replace(/['\\]/g, '').trim();
   const safeFolder = folderId.replace(/['\\]/g, '').trim();
   const q = `name = '${safeName}' and '${safeFolder}' in parents and trashed = false`;
@@ -215,9 +233,7 @@ export const findExistingDriveFilesByName = async (
     supportsAllDrives: 'true',
     includeItemsFromAllDrives: 'true',
   });
-  const res = await fetch(`${DRIVE_API_BASE}?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await driveFetch(`${DRIVE_API_BASE}?${params.toString()}`);
   if (!res.ok) {
     await handleDriveResponseError(res, 'No se pudo validar archivos existentes en la carpeta.');
   }
@@ -238,7 +254,6 @@ export const findOrCreateChildFolder = async (
   parentFolderId: string,
   childName: string
 ): Promise<DriveFolderItem> => {
-  const token = await requireToken();
   const safeName = childName.replace(/['\\]/g, '').trim();
   const safeParent = parentFolderId.replace(/['\\]/g, '').trim();
   const q = `name = '${safeName}' and '${safeParent}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
@@ -249,9 +264,7 @@ export const findOrCreateChildFolder = async (
     supportsAllDrives: 'true',
     includeItemsFromAllDrives: 'true',
   });
-  const res = await fetch(`${DRIVE_API_BASE}?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await driveFetch(`${DRIVE_API_BASE}?${params.toString()}`);
   if (res.ok) {
     const data = await res.json();
     if (Array.isArray(data.files) && data.files.length > 0) {
@@ -275,7 +288,6 @@ export const uploadBinaryToDriveFolder = async (params: {
   folderId: string;
   existingFileIdToOverwrite?: string;
 }): Promise<DriveUploadedFileItem> => {
-  const token = await requireToken();
   const isOverwrite = Boolean(params.existingFileIdToOverwrite);
 
   const metadata: Record<string, unknown> = isOverwrite
@@ -307,11 +319,8 @@ export const uploadBinaryToDriveFolder = async (params: {
       )}?${queryParams.toString()}`
     : `${DRIVE_UPLOAD_BASE}?${queryParams.toString()}`;
 
-  const res = await fetch(targetUrl, {
+  const res = await driveFetch(targetUrl, {
     method: isOverwrite ? 'PATCH' : 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
     body: form,
   });
 

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import dns from 'dns';
 try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { verifyCallerFirebaseAuth } from '../_lib/firebaseAuth.ts';
 import { resolveServerGeminiApiKeys } from '../viaticos/extract-invoice.ts';
 
 const ALLOWED_INVOICE_MIMES = new Set([
@@ -515,6 +516,15 @@ export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
   }
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Método no permitido. Usa POST.' });
+    return;
+  }
+  const caller = await verifyCallerFirebaseAuth(
+    (req.headers || {}) as Record<string, string | string[] | undefined>
+  );
+  if (!caller.authorized) {
+    sendJson(res, caller.status || 401, {
+      error: caller.error || 'Sesión no autorizada para lectura de facturas Clara.',
+    });
     return;
   }
   try {
