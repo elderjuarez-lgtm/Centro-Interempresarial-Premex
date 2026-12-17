@@ -18,6 +18,9 @@ import {
   User as UserIcon,
   Layers,
   Send,
+  RotateCcw,
+  ArrowRight,
+  X,
 } from 'lucide-react';
 import { BankAccount, BankClosedReconciliation } from '../../types';
 import {
@@ -146,7 +149,9 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
   const [selectedClosedId, setSelectedClosedId] = useState<string | null>(null);
   const [checkedClosedIds, setCheckedClosedIds] = useState<Set<string>>(new Set());
   const [detailSocietyKey, setDetailSocietyKey] = useState<string>('ALL');
+  const [detailBankSearch, setDetailBankSearch] = useState<string>('');
   const [detailAccountId, setDetailAccountId] = useState<string>('');
+  const [isDetailAccountFocused, setIsDetailAccountFocused] = useState<boolean>(false);
   const [exportContext, setExportContext] = useState<HistorialExportContext | null>(null);
   const [emailContext, setEmailContext] = useState<HistorialEmailContext | null>(null);
   const [printPreview, setPrintPreview] = useState<HistorialPrintPreviewState | null>(null);
@@ -160,11 +165,15 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
   useEffect(() => {
     if (!selectedClosed) {
       setDetailSocietyKey('ALL');
+      setDetailBankSearch('');
       setDetailAccountId('');
+      setIsDetailAccountFocused(false);
       return;
     }
     setDetailSocietyKey('ALL');
+    setDetailBankSearch('');
     setDetailAccountId(selectedClosed.accounts[0]?.id || '');
+    setIsDetailAccountFocused(selectedClosed.accounts.length === 1);
   }, [selectedClosed?.id]);
 
   // Prune stale checked IDs if closedReconciliations changes
@@ -269,6 +278,24 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
       ({ account }) => getAccountSocietyKey(account) === detailSocietyKey
     );
   }, [closedSummaries, detailSocietyKey]);
+
+  const visibleClosedSummaries = useMemo(() => {
+    const q = detailBankSearch.trim().toLowerCase();
+    if (!q) return scopedClosedSummaries;
+    return scopedClosedSummaries.filter(
+      ({ account }) =>
+        account.banco.toLowerCase().includes(q) ||
+        account.numeroCuenta.toLowerCase().includes(q) ||
+        account.sociedad.toLowerCase().includes(q) ||
+        (account.codigoSociedad || '').toLowerCase().includes(q) ||
+        (account.cuentaMayor00 || '').toLowerCase().includes(q)
+    );
+  }, [scopedClosedSummaries, detailBankSearch]);
+
+  const selectedClosedSocietyMeta = useMemo(
+    () => closedSocietyButtons.find((s) => s.key === detailSocietyKey) || null,
+    [closedSocietyButtons, detailSocietyKey]
+  );
 
   useEffect(() => {
     if (!selectedClosed) return;
@@ -674,125 +701,270 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
           </div>
         </section>
 
-        {/* Frozen Society Filter Buttons */}
-        {closedSocietyButtons.length > 0 && (
-          <section className="bg-white rounded-2xl border border-stone-200/90 p-4 space-y-3 print:hidden">
-            <div className="flex items-center justify-between gap-2">
+        {/* Frozen Society & Account Selector (Exploración vs Enfoque) */}
+        {closedSocietyButtons.length > 0 && !isDetailAccountFocused && (
+          <section className="bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 space-y-4 print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
                 <Building2 className="w-4 h-4 text-teal-700" />
-                <span>Sociedades archivadas en {selectedClosed.period}</span>
+                <span>
+                  {detailSocietyKey === 'ALL'
+                    ? `1. Selecciona sociedad y cuenta archivada en ${selectedClosed.period}`
+                    : `Sociedad seleccionada · ${selectedClosed.period}`}
+                </span>
               </div>
               <span className="text-xs text-slate-500 font-mono tabular-nums">
-                {selectedClosed.accountsCount} cuenta(s) · {selectedClosed.openItemsCount}{' '}
+                {scopedClosedSummaries.length} cuenta(s) · {selectedClosed.openItemsCount}{' '}
                 partida(s) SAP
               </span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setDetailSocietyKey('ALL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  detailSocietyKey === 'ALL'
-                    ? 'bg-[#141820] text-white'
-                    : 'bg-stone-100 text-slate-700 hover:bg-stone-200/80'
-                }`}
-              >
-                Todas ({closedSummaries.length})
-              </button>
-              {closedSocietyButtons.map((soc) => {
-                const active = detailSocietyKey === soc.key;
-                return (
+            {detailSocietyKey !== 'ALL' && selectedClosedSocietyMeta ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200">
+                <div className="text-xs font-semibold text-slate-900">
+                  {selectedClosedSocietyMeta.codigoSociedad
+                    ? `${selectedClosedSocietyMeta.codigoSociedad} · `
+                    : ''}
+                  {selectedClosedSocietyMeta.nombre}{' '}
+                  <span className="font-mono tabular-nums text-slate-500 font-normal">
+                    ({selectedClosedSocietyMeta.squared}/{selectedClosedSocietyMeta.total} cuadradas)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailSocietyKey('ALL');
+                    setDetailBankSearch('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg cursor-pointer self-start sm:self-auto"
+                >
+                  <RotateCcw className="w-3 h-3 text-teal-700" />
+                  <span>Cambiar sociedad</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailSocietyKey('ALL')}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer bg-[#141820] text-white"
+                >
+                  Todas ({closedSummaries.length})
+                </button>
+                {closedSocietyButtons.map((soc) => (
                   <button
                     key={soc.key}
                     type="button"
-                    onClick={() => setDetailSocietyKey(soc.key)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-teal-700 text-white'
-                        : 'bg-stone-100 text-slate-700 hover:bg-stone-200/80'
-                    }`}
+                    onClick={() => {
+                      setDetailSocietyKey(soc.key);
+                      setDetailBankSearch('');
+                      const matching = closedSummaries.filter(
+                        ({ account }) => getAccountSocietyKey(account) === soc.key
+                      );
+                      if (matching.length === 1) {
+                        setDetailAccountId(matching[0].account.id);
+                        setIsDetailAccountFocused(true);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer bg-stone-100 text-slate-700 hover:bg-stone-200/80"
                   >
                     {soc.codigoSociedad ? `${soc.codigoSociedad} · ` : ''}
                     {soc.nombre} ({soc.squared}/{soc.total})
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            )}
+
+            {/* Search & Quick Open */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={detailBankSearch}
+                  onChange={(e) => setDetailBankSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && visibleClosedSummaries.length === 1) {
+                      e.preventDefault();
+                      const only = visibleClosedSummaries[0].account;
+                      setDetailAccountId(only.id);
+                      setDetailSocietyKey(getAccountSocietyKey(only) || 'ALL');
+                      setDetailBankSearch('');
+                      setIsDetailAccountFocused(true);
+                    }
+                  }}
+                  placeholder="Buscar banco, cuenta o código SAP..."
+                  className="w-full pl-9 pr-8 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-hidden focus:bg-white focus:border-teal-700"
+                />
+                {detailBankSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setDetailBankSearch('')}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                aria-label="Abrir cuenta archivada directamente"
+                value=""
+                onChange={(e) => {
+                  const found = scopedClosedSummaries.find(
+                    ({ account }) => account.id === e.target.value
+                  );
+                  if (found) {
+                    setDetailAccountId(found.account.id);
+                    setDetailSocietyKey(getAccountSocietyKey(found.account) || 'ALL');
+                    setDetailBankSearch('');
+                    setIsDetailAccountFocused(true);
+                  }
+                }}
+                className="w-full px-3 py-2 text-xs font-medium text-slate-800 bg-stone-50 border border-stone-200 rounded-xl focus:outline-hidden focus:bg-white focus:border-teal-700 cursor-pointer"
+              >
+                <option value="">
+                  Abrir cuenta archivada ({visibleClosedSummaries.length} disponibles)...
+                </option>
+                {visibleClosedSummaries.map(({ account }) => (
+                  <option key={account.id} value={account.id}>
+                    {account.codigoSociedad ? `${account.codigoSociedad} · ` : ''}
+                    {account.banco} · {account.numeroCuenta} ({account.moneda})
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Frozen Bank Cards Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 pt-1">
-              {scopedClosedSummaries.map(({ account, summary }) => {
-                const isSelected = activeClosedEntry?.account.id === account.id;
-                const isOk = Math.abs(summary.diferenciaNeta) <= 1;
-                const brand = getBankBrandMeta(account.banco);
-                return (
-                  <button
-                    key={account.id}
-                    type="button"
-                    onClick={() => setDetailAccountId(account.id)}
-                    className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-gradient-to-br from-[#141820] via-zinc-900 to-teal-900 text-white border-[#141820] shadow-sm'
-                        : 'bg-white text-slate-800 border-stone-200 hover:border-teal-600/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                            isSelected
-                              ? 'bg-white/20 text-white'
-                              : `${brand.badgeBg} ${brand.badgeText}`
-                          }`}
-                        >
-                          {brand.monogram}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">{account.banco}</div>
+            {visibleClosedSummaries.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500">
+                No se encontraron cuentas archivadas con ese criterio.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 pt-1">
+                {visibleClosedSummaries.map(({ account, summary }) => {
+                  const isOk = Math.abs(summary.diferenciaNeta) <= 1;
+                  const brand = getBankBrandMeta(account.banco);
+                  return (
+                    <button
+                      key={account.id}
+                      type="button"
+                      onClick={() => {
+                        setDetailAccountId(account.id);
+                        setDetailSocietyKey(getAccountSocietyKey(account) || 'ALL');
+                        setDetailBankSearch('');
+                        setIsDetailAccountFocused(true);
+                      }}
+                      className="group text-left rounded-xl border border-stone-200 bg-white hover:border-teal-700 hover:bg-teal-50/25 p-3.5 transition-all cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className={`text-[11px] truncate ${
-                              isSelected ? 'text-teal-200' : 'text-slate-500'
-                            }`}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${brand.badgeBg} ${brand.badgeText}`}
                           >
-                            {account.sociedad} · {account.numeroCuenta}
+                            {brand.monogram}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold truncate text-slate-900 group-hover:text-teal-800">
+                              {account.banco}
+                            </div>
+                            <div className="text-[11px] truncate text-slate-500">
+                              {account.sociedad} · {account.numeroCuenta}
+                            </div>
                           </div>
                         </div>
+                        <span
+                          className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                            isOk ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {isOk ? 'Cuadrado' : 'Con dif.'}
+                        </span>
                       </div>
-                      <span
-                        className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                          isSelected
-                            ? isOk
-                              ? 'text-emerald-300'
-                              : 'text-amber-300'
-                            : isOk
-                            ? 'text-emerald-700'
-                            : 'text-amber-700'
-                        }`}
-                      >
-                        {isOk ? 'Cuadrado' : 'Con dif.'}
-                      </span>
-                    </div>
-                    <div
-                      className={`mt-2.5 pt-2 border-t flex items-center justify-between text-[11px] font-mono tabular-nums ${
-                        isSelected
-                          ? 'border-white/15 text-teal-100'
-                          : 'border-stone-100 text-slate-600'
-                      }`}
-                    >
-                      <span>Libros: {formatBankMoney(summary.saldoLibros, account.moneda)}</span>
-                      <span>Extracto: {formatBankMoney(summary.saldoExtracto, account.moneda)}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-600">
+                        <span>Libros: {formatBankMoney(summary.saldoLibros, account.moneda)}</span>
+                        <span className="font-sans font-semibold text-teal-700 inline-flex items-center gap-1">
+                          <span>Ver resultado</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
-        {/* Frozen Corporate Deliverable Sheet (Strictly Read-Only) */}
-        {activeClosedEntry ? (
+        {/* Frozen Corporate Deliverable Sheet (Strictly Read-Only when Focused) */}
+        {isDetailAccountFocused && activeClosedEntry ? (
           <>
+            {/* Compact Active Closed Context Bar */}
+            <section className="bg-white rounded-2xl border border-stone-200/90 px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 print:hidden">
+              <div className="min-w-0">
+                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2">
+                  <span className="font-semibold text-slate-800">
+                    {activeClosedEntry.account.codigoSociedad
+                      ? `${activeClosedEntry.account.codigoSociedad} · ${activeClosedEntry.account.sociedad}`
+                      : activeClosedEntry.account.sociedad}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono">
+                    Cta {activeClosedEntry.account.numeroCuenta} ·{' '}
+                    {activeClosedEntry.account.moneda}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-slate-900 mt-0.5 truncate">
+                  {activeClosedEntry.account.banco}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {scopedClosedSummaries.length > 1 && (
+                  <select
+                    aria-label="Cambiar cuenta en esta sociedad archivada"
+                    value={activeClosedEntry.account.id}
+                    onChange={(e) => setDetailAccountId(e.target.value)}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-800 bg-stone-50 border border-stone-200 rounded-xl focus:outline-hidden focus:border-teal-700 max-w-[220px] truncate cursor-pointer"
+                  >
+                    {scopedClosedSummaries.map(({ account }) => (
+                      <option key={account.id} value={account.id}>
+                        {account.banco} · {account.numeroCuenta}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {selectedClosed.accounts.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsDetailAccountFocused(false)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 text-teal-700" />
+                      <span>Cambiar cuenta</span>
+                    </button>
+                    {closedSocietyButtons.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailSocietyKey('ALL');
+                          setDetailBankSearch('');
+                          setIsDetailAccountFocused(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Building2 className="w-3.5 h-3.5 text-teal-700" />
+                        <span>Otra sociedad</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+
             <BankOfficialSheet
               summary={activeClosedEntry.summary}
               selectedMonth={selectedClosed.period}
@@ -923,11 +1095,11 @@ export const BankHistorialView: React.FC<BankHistorialViewProps> = ({
               )}
             </section>
           </>
-        ) : (
+        ) : isDetailAccountFocused ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
             No hay cuentas visibles en esta conciliación cerrada para el filtro seleccionado.
           </div>
-        )}
+        ) : null}
 
         {renderSharedModals()}
       </div>

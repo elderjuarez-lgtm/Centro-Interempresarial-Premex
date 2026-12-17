@@ -608,9 +608,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
         needsViaticos && !base.includes('viaticos')
           ? ([...base, 'viaticos'] as SuiteModuleId[])
           : base;
-      setFormModuleCompanyAccess((prevMap) =>
-        sanitizeModuleCompanyAccess(prevMap, nextMods, 'all', [])
-      );
+      setFormModuleCompanyAccess((prevMap) => {
+        const sanitized = sanitizeModuleCompanyAccess(prevMap, nextMods, 'all', []);
+        if (meta.recommendedRole === 'consulta' && sanitized.actividades?.isModuleAdmin) {
+          sanitized.actividades = {
+            scope: sanitized.actividades.scope,
+            companies: sanitized.actividades.companies,
+          };
+        }
+        return sanitized;
+      });
       return nextMods;
     });
     setFormViaticosPanels([...meta.defaultViaticosPanels]);
@@ -652,13 +659,19 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
     modId: FunctionalModuleId,
     scope: CompanyAccessScope
   ) => {
-    setFormModuleCompanyAccess((prev) => ({
-      ...prev,
-      [modId]: {
-        scope,
-        companies: prev[modId]?.companies || [],
-      },
-    }));
+    setFormModuleCompanyAccess((prev) => {
+      const current = prev[modId];
+      return {
+        ...prev,
+        [modId]: {
+          scope,
+          companies: current?.companies || [],
+          ...(modId === 'actividades' && scope === 'all' && current?.isModuleAdmin
+            ? { isModuleAdmin: true }
+            : {}),
+        },
+      };
+    });
   };
 
   const handleToggleCompanyForActiveModule = (companyName: string) => {
@@ -1895,6 +1908,13 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                             {rule.scope === 'all' ? (
                                               <span className="text-slate-600">
                                                 Todas las sociedades ({moduleCompanyDatabases[modId].filter((c) => c.activo !== false).length})
+                                                {modId === 'actividades' &&
+                                                  rec.role !== 'consulta' &&
+                                                  rule.isModuleAdmin && (
+                                                    <span className="ml-1.5 font-bold text-emerald-700">
+                                                      (Admin de app)
+                                                    </span>
+                                                  )}
                                               </span>
                                             ) : (
                                               <span className="text-amber-800">
@@ -3046,9 +3066,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                                 cleaned.length > 0
                                   ? cleaned
                                   : (['intercompany', 'bancos'] as SuiteModuleId[]);
-                              setFormModuleCompanyAccess((prevMap) =>
-                                sanitizeModuleCompanyAccess(prevMap, next, 'all', [])
-                              );
+                              setFormModuleCompanyAccess((prevMap) => {
+                                const sanitized = sanitizeModuleCompanyAccess(prevMap, next, 'all', []);
+                                if (role === 'consulta' && sanitized.actividades?.isModuleAdmin) {
+                                  sanitized.actividades = {
+                                    scope: sanitized.actividades.scope,
+                                    companies: sanitized.actividades.companies,
+                                  };
+                                }
+                                return sanitized;
+                              });
                               return next;
                             });
                           }
@@ -3398,12 +3425,16 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                               className={`text-[10px] font-mono tabular-nums ${
                                 missingCompanies
                                   ? 'text-rose-600 font-bold'
+                                  : modId === 'actividades' && rule.isModuleAdmin
+                                  ? 'text-emerald-700 font-bold'
                                   : rule.scope === 'selected'
                                   ? 'text-amber-700'
                                   : 'text-zinc-400'
                               }`}
                             >
-                              {rule.scope === 'all'
+                              {modId === 'actividades' && rule.isModuleAdmin
+                                ? '(Admin)'
+                                : rule.scope === 'all'
                                 ? '(Todas)'
                                 : `(${rule.companies.length})`}
                             </span>
@@ -3427,59 +3458,111 @@ export const SettingsModuleWorkspace: React.FC<SettingsModuleWorkspaceProps> = (
                       </div>
 
                       {effectiveActiveConfigModule === 'actividades' && (
-                        <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-zinc-700 leading-snug">
-                          {formUserType === 'autorizador' ? (
-                            <>
-                              <strong>Encargado de área o empresa (Doble control):</strong> requiere este permiso en Ajustes y su correo activo en <strong>Catálogo &gt; Responsables</strong> para supervisar las sociedades elegidas abajo.{' '}
-                              {formRole !== 'operador'
-                                ? 'Cambia el Rol Base arriba a "Operador" para que también pueda enviar correos y guardar seguimientos.'
-                                : 'Con Rol Operador puede enviar correos, recordatorios y consultar el reporte de Google Tasks.'}
-                            </>
-                          ) : (
-                            <>
-                              <strong>Doble control:</strong> además de habilitar este permiso en Ajustes, su correo debe estar creado y activo en <strong>Catálogo &gt; Responsables</strong> dentro de Panel de Actividades (salvo Administradores). Observará únicamente sus actividades asignadas.
-                            </>
+                        <div className="space-y-2.5">
+                          <label
+                            className={`flex items-start gap-2.5 p-3 rounded-xl border transition-colors cursor-pointer ${
+                              formModuleCompanyAccess.actividades?.isModuleAdmin
+                                ? 'bg-emerald-50/70 border-emerald-500/50 text-emerald-950'
+                                : 'bg-white border-stone-200 text-zinc-800 hover:bg-stone-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(formModuleCompanyAccess.actividades?.isModuleAdmin)}
+                              onChange={(e) => {
+                                const enabled = e.target.checked;
+                                if (enabled && formRole === 'consulta') {
+                                  setFormRole('operador');
+                                }
+                                setFormModuleCompanyAccess((prev) => {
+                                  const cur = prev.actividades || { scope: 'all', companies: [] };
+                                  return {
+                                    ...prev,
+                                    actividades: enabled
+                                      ? { scope: 'all', companies: [], isModuleAdmin: true }
+                                      : { scope: cur.scope, companies: cur.companies },
+                                  };
+                                });
+                              }}
+                              className="mt-0.5 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-zinc-900">
+                                Administrador de la app Panel de Actividades
+                              </div>
+                              <div className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
+                                Permite ver todas las sociedades y actividades en Matriz, Seguimiento y Gmail/Tasks, y editar los catálogos (Actividades, Sociedades, Responsables y Destinatarios) sin otorgar permiso de Administrador global en toda la Suite.
+                              </div>
+                            </div>
+                          </label>
+
+                          {!formModuleCompanyAccess.actividades?.isModuleAdmin && (
+                            <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-zinc-700 leading-snug">
+                              {formUserType === 'autorizador' ? (
+                                <>
+                                  <strong>Encargado de área o empresa (Doble control):</strong> requiere este permiso en Ajustes y su correo activo en <strong>Catálogo &gt; Responsables</strong> para supervisar únicamente las sociedades y actividades que le fueron asignadas.{' '}
+                                  {formRole !== 'operador'
+                                    ? 'Cambia el Rol Base arriba a "Operador" para que también pueda enviar correos y guardar seguimientos.'
+                                    : 'Con Rol Operador puede enviar correos, recordatorios y consultar el reporte de Google Tasks.'}
+                                </>
+                              ) : (
+                                <>
+                                  <strong>Doble control:</strong> además de habilitar este permiso en Ajustes, su correo debe estar creado y activo en <strong>Catálogo &gt; Responsables</strong> dentro de Panel de Actividades. Visualizará únicamente sus sociedades y actividades asignadas.
+                                </>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
 
-                      <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setModuleScopeInForm(effectiveActiveConfigModule, 'all')
-                          }
-                          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                            activeModuleRule.scope === 'all'
-                              ? 'bg-white text-zinc-900 shadow-2xs'
-                              : 'text-zinc-600 hover:text-zinc-900'
-                          }`}
-                        >
-                          Todas las de{' '}
-                          {MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName} (
-                          {
-                            moduleCompanyDatabases[effectiveActiveConfigModule].filter(
-                              (c) => c.activo !== false
-                            ).length
-                          }
-                          )
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setModuleScopeInForm(effectiveActiveConfigModule, 'selected')
-                          }
-                          className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                            activeModuleRule.scope === 'selected'
-                              ? 'bg-white text-zinc-900 shadow-2xs'
-                              : 'text-zinc-600 hover:text-zinc-900'
-                          }`}
-                        >
-                          Solo sociedades seleccionadas ({activeModuleRule.companies.length})
-                        </button>
-                      </div>
+                      {effectiveActiveConfigModule === 'actividades' &&
+                      formModuleCompanyAccess.actividades?.isModuleAdmin ? (
+                        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900 leading-snug">
+                          Con permiso de <strong>Administrador de Panel de Actividades</strong> tiene alcance total en esta app y acceso completo al Catálogo.
+                        </div>
+                      ) : (
+                        <div className="inline-flex bg-stone-100 p-1 rounded-xl border border-stone-200/70 w-full">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModuleScopeInForm(effectiveActiveConfigModule, 'all')
+                            }
+                            className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                              activeModuleRule.scope === 'all'
+                                ? 'bg-white text-zinc-900 shadow-2xs'
+                                : 'text-zinc-600 hover:text-zinc-900'
+                            }`}
+                          >
+                            Todas las de{' '}
+                            {MODULE_COMPANY_DB_META[effectiveActiveConfigModule].shortName} (
+                            {
+                              moduleCompanyDatabases[effectiveActiveConfigModule].filter(
+                                (c) => c.activo !== false
+                              ).length
+                            }
+                            )
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModuleScopeInForm(effectiveActiveConfigModule, 'selected')
+                            }
+                            className={`flex-1 py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                              activeModuleRule.scope === 'selected'
+                                ? 'bg-white text-zinc-900 shadow-2xs'
+                                : 'text-zinc-600 hover:text-zinc-900'
+                            }`}
+                          >
+                            Solo sociedades seleccionadas ({activeModuleRule.companies.length})
+                          </button>
+                        </div>
+                      )}
 
-                      {activeModuleRule.scope === 'selected' && (
+                      {!(
+                        effectiveActiveConfigModule === 'actividades' &&
+                        formModuleCompanyAccess.actividades?.isModuleAdmin
+                      ) &&
+                        activeModuleRule.scope === 'selected' && (
                         <div className="space-y-3 pt-1">
                           <div className="flex flex-col sm:flex-row gap-2">
                             <div className="relative flex-1">

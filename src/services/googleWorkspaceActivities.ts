@@ -409,13 +409,18 @@ export const buildSubtleReminderEmail = (params: {
           ? 'Pronto a cumplir'
           : 'Programada';
 
+      const societyLabel =
+        item.isGroupedProcess && item.groupedSocieties?.length
+          ? `Agrupado (${item.groupedSocieties.map((s) => s.codigo).join(', ')})`
+          : item.society.codigo;
+
       return `
         <tr>
           <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;color:#0F172A;font-weight:600;">
             ${escapeHtml(item.activity.nombre)}
           </td>
           <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;">
-            ${escapeHtml(item.society.codigo)}
+            ${escapeHtml(societyLabel)}
           </td>
           <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#475569;">
             ${escapeHtml(item.activity.periodicidad)}
@@ -749,8 +754,12 @@ const formatGoogleTaskPayload = (item: MaterializedActivityAssignment) => {
         item.execution.completadaPorNombre || item.execution.completadaPorEmail || 'Responsable'
       } (${formatDateTimeEs(item.execution.completadaAtIso)})`
     : '';
+  const societyText =
+    item.isGroupedProcess && item.groupedSocieties?.length
+      ? `Agrupado (${item.groupedSocieties.map((s) => s.codigo).join(', ')})`
+      : item.society.codigo;
   const notes = [
-    `Sociedad: ${item.society.codigo}`,
+    `Sociedad: ${societyText}`,
     `Periodo: ${periodLabel} (${item.activity.periodicidad})`,
     `Responsable(s): ${respSummary}`,
     `Fecha sugerida: ${formatShortDateEs(item.execution.fechaSugerida)}`,
@@ -1318,8 +1327,8 @@ export const buildPeriodClosureNotificationEmail = (params: {
 
 /**
  * Builds the automatic Period Activation email sent to all active database emails
- * when a period opens (day 20 of previous month, ~15 days before month end), detailing
- * Mensual + applicable Trimestral/Semestral/Anual activities and a 1-click Google Tasks sync link.
+ * when a period opens (day 20 of that same month), detailing Mensual + applicable
+ * Trimestral/Semestral/Anual activities and a 1-click Google Tasks sync link.
  */
 export const buildPeriodActivationNotificationEmail = (params: {
   recipientName: string;
@@ -1352,7 +1361,11 @@ export const buildPeriodActivationNotificationEmail = (params: {
           ${escapeHtml(item.activity.nombre)}
         </td>
         <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;">
-          ${escapeHtml(item.society.codigo)}
+          ${escapeHtml(
+            item.isGroupedProcess && item.groupedSocieties?.length
+              ? `Agrupado (${item.groupedSocieties.map((s) => s.codigo).join(', ')})`
+              : item.society.codigo
+          )}
         </td>
         <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#0F766E;font-weight:700;">
           ${escapeHtml(item.activity.periodicidad)}
@@ -1488,7 +1501,11 @@ export const buildTasksAdoptionReminderEmail = (params: {
           ${escapeHtml(item.activity.nombre)}
         </td>
         <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;">
-          ${escapeHtml(item.society.codigo)}
+          ${escapeHtml(
+            item.isGroupedProcess && item.groupedSocieties?.length
+              ? `Agrupado (${item.groupedSocieties.map((s) => s.codigo).join(', ')})`
+              : item.society.codigo
+          )}
         </td>
         <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-size:12px;color:#334155;font-weight:600;white-space:nowrap;">
           ${escapeHtml(formatShortDateEs(item.execution.fechaSugerida))}

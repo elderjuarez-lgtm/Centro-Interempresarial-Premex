@@ -12,7 +12,9 @@ import {
   ActivitiesWorkspaceData,
 } from '../../types';
 import {
+  GROUPED_SOCIETY_CODE,
   MaterializedActivityAssignment,
+  assignmentIncludesResponsibleId,
   computeSuggestedDateForPeriod,
   doesActivityApplyToPeriod,
   exportActivitiesMatrixToExcel,
@@ -53,6 +55,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
   const showTeamView = canManageTeam ?? isAdmin;
   const [searchQuery, setSearchQuery] = useState('');
   const [periodicityFilter, setPeriodicityFilter] = useState<'ALL' | ActivityPeriodicity>('ALL');
+  const [societyFilter, setSocietyFilter] = useState<string>('ALL');
   const [responsibleFilter, setResponsibleFilter] = useState<string>('ALL');
   const [onlyPeriodApplicable, setOnlyPeriodApplicable] = useState(true);
 
@@ -79,6 +82,14 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
     [data.activities, data.selectedPeriod]
   );
 
+  const targetSocieties = useMemo(
+    () =>
+      societyFilter === 'ALL'
+        ? activeSocieties
+        : activeSocieties.filter((s) => s.codigo === societyFilter),
+    [activeSocieties, societyFilter]
+  );
+
   const filteredActivities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return data.activities.filter((act) => {
@@ -88,11 +99,17 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
       }
       if (periodicityFilter !== 'ALL' && act.periodicidad !== periodicityFilter) return false;
       if (showTeamView && responsibleFilter !== 'ALL') {
-        const hasResp = activeSocieties.some((soc) => {
+        const hasResp = targetSocieties.some((soc) => {
           const { ids } = getEffectiveResponsibleIdsForCell(act, soc, allActiveResponsibleIds);
           return ids.includes(responsibleFilter);
         });
         if (!hasResp) return false;
+      } else if (societyFilter !== 'ALL') {
+        const hasSocAssignment = targetSocieties.some((soc) => {
+          const { ids } = getEffectiveResponsibleIdsForCell(act, soc, allActiveResponsibleIds);
+          return ids.length > 0;
+        });
+        if (!hasSocAssignment) return false;
       }
       if (q) {
         const matchesName = act.nombre.toLowerCase().includes(q);
@@ -107,25 +124,84 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
     onlyPeriodApplicable,
     searchQuery,
     periodicityFilter,
+    societyFilter,
     responsibleFilter,
     showTeamView,
-    activeSocieties,
+    targetSocieties,
     allActiveResponsibleIds,
   ]);
 
+  const displayedSocieties = useMemo(() => {
+    if (societyFilter !== 'ALL') {
+      return targetSocieties;
+    }
+    if (showTeamView && responsibleFilter !== 'ALL') {
+      const relevant = targetSocieties.filter((soc) =>
+        filteredActivities.some((act) => {
+          const { ids } = getEffectiveResponsibleIdsForCell(act, soc, allActiveResponsibleIds);
+          return ids.includes(responsibleFilter);
+        })
+      );
+      return relevant;
+    }
+    return targetSocieties;
+  }, [
+    societyFilter,
+    targetSocieties,
+    showTeamView,
+    responsibleFilter,
+    filteredActivities,
+    allActiveResponsibleIds,
+  ]);
+
+  const visibleAssignments = useMemo(() => {
+    return assignments.filter((a) => {
+      if (periodicityFilter !== 'ALL' && a.activity.periodicidad !== periodicityFilter) {
+        return false;
+      }
+      if (societyFilter !== 'ALL') {
+        const matchesSoc =
+          a.society.codigo === societyFilter ||
+          Boolean(a.groupedSocieties?.some((s) => s.codigo === societyFilter));
+        if (!matchesSoc) return false;
+      }
+      if (
+        showTeamView &&
+        responsibleFilter !== 'ALL' &&
+        !assignmentIncludesResponsibleId(a, responsibleFilter)
+      ) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const matchesName = a.activity.nombre.toLowerCase().includes(q);
+        const matchesDesc = (a.activity.descripcion || '').toLowerCase().includes(q);
+        if (!matchesName && !matchesDesc) return false;
+      }
+      return true;
+    });
+  }, [
+    assignments,
+    periodicityFilter,
+    societyFilter,
+    showTeamView,
+    responsibleFilter,
+    searchQuery,
+  ]);
+
   const kpis = useMemo(() => {
-    const total = assignments.length;
-    const completed = assignments.filter((a) => a.execution.estado === 'realizada').length;
-    const overdue = assignments.filter((a) => a.trafficLight === 'vencida').length;
-    const upcoming = assignments.filter((a) => a.trafficLight === 'proxima').length;
-    const linkedTasks = assignments.filter((a) =>
+    const total = visibleAssignments.length;
+    const completed = visibleAssignments.filter((a) => a.execution.estado === 'realizada').length;
+    const overdue = visibleAssignments.filter((a) => a.trafficLight === 'vencida').length;
+    const upcoming = visibleAssignments.filter((a) => a.trafficLight === 'proxima').length;
+    const linkedTasks = visibleAssignments.filter((a) =>
       currentUserEmail
         ? Boolean(getGoogleTaskLinkForEmail(a.execution, currentUserEmail))
         : hasAnyGoogleTaskLink(a.execution)
     ).length;
     const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
     return { total, completed, overdue, upcoming, linkedTasks, pct };
-  }, [assignments, currentUserEmail]);
+  }, [visibleAssignments, currentUserEmail]);
 
   const duePeriodLabel = formatPeriodLabel(getNextMonthPeriodKey(data.selectedPeriod));
 
@@ -265,6 +341,20 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               <option value="ANUAL">Anual</option>
             </select>
 
+            <select
+              aria-label="Filtrar sociedad"
+              value={societyFilter}
+              onChange={(e) => setSocietyFilter(e.target.value)}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-stone-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/25 cursor-pointer"
+            >
+              <option value="ALL">Todas las sociedades</option>
+              {activeSocieties.map((s) => (
+                <option key={s.id} value={s.codigo}>
+                  {s.codigo}
+                </option>
+              ))}
+            </select>
+
             {showTeamView && (
               <select
                 aria-label="Filtrar responsable"
@@ -319,7 +409,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                     Cierre {formatPeriodLabel(data.selectedPeriod)} · Vence {duePeriodLabel}
                   </th>
                   <th
-                    colSpan={activeSocieties.length}
+                    colSpan={Math.max(1, displayedSocieties.length)}
                     className="px-4 py-2 text-center text-[11px] font-bold uppercase tracking-widest text-white"
                   >
                     SOCIEDAD / RESPONSABLE
@@ -331,24 +421,30 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                   </th>
                   <th className="px-3 py-3 w-28 border-r border-slate-200">PERIODICIDAD</th>
                   <th className="px-3 py-3 w-32 border-r border-slate-200">DÍA HÁBIL</th>
-                  {activeSocieties.map((soc) => (
-                    <th
-                      key={soc.id}
-                      className="px-3 py-3 text-center min-w-[146px] border-r last:border-r-0 border-slate-200"
-                    >
-                      <div>{soc.codigo}</div>
-                      <div className="text-[10px] font-semibold text-slate-500 normal-case tracking-normal mt-0.5">
-                        {normalizeActivityCountry(soc.pais)}
-                      </div>
+                  {displayedSocieties.length === 0 ? (
+                    <th className="px-3 py-3 text-center min-w-[160px] text-slate-400">
+                      SIN ASIGNACIONES
                     </th>
-                  ))}
+                  ) : (
+                    displayedSocieties.map((soc) => (
+                      <th
+                        key={soc.id}
+                        className="px-3 py-3 text-center min-w-[146px] border-r last:border-r-0 border-slate-200"
+                      >
+                        <div>{soc.codigo}</div>
+                        <div className="text-[10px] font-semibold text-slate-500 normal-case tracking-normal mt-0.5">
+                          {normalizeActivityCountry(soc.pais)}
+                        </div>
+                      </th>
+                    ))
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 text-xs">
-                {filteredActivities.length === 0 ? (
+                {filteredActivities.length === 0 || displayedSocieties.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={3 + activeSocieties.length}
+                      colSpan={3 + Math.max(1, displayedSocieties.length)}
                       className="px-6 py-12 text-center text-slate-500"
                     >
                       No hay actividades que coincidan con los filtros seleccionados.
@@ -358,7 +454,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                   filteredActivities.map((act) => {
                     const resolvedDates = Array.from(
                       new Set(
-                        activeSocieties.map((s) =>
+                        displayedSocieties.map((s) =>
                           computeSuggestedDateForPeriod(
                             data.selectedPeriod,
                             act.diaSugerido,
@@ -368,7 +464,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                       )
                     );
                     const uniformDate = resolvedDates.length === 1 ? resolvedDates[0] : null;
-                    const countryBreakdownTitle = activeSocieties
+                    const countryBreakdownTitle = displayedSocieties
                       .map(
                         (s) =>
                           `${s.codigo} (${normalizeActivityCountry(s.pais)}): ${formatShortDateEs(
@@ -382,6 +478,12 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                       .join(' · ');
 
                     const appliesThisPeriod = doesActivityApplyToPeriod(act, data.selectedPeriod);
+                    const groupedItem = act.esProcesoAgrupado
+                      ? assignmentByExecId.get(
+                          makeExecutionId(data.selectedPeriod, act.id, GROUPED_SOCIETY_CODE)
+                        )
+                      : undefined;
+
                     return (
                       <tr
                         key={act.id}
@@ -391,6 +493,11 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                       >
                         <td className="sticky left-0 z-10 bg-white px-4 py-3 border-r border-slate-200 align-middle">
                           <div className="font-bold text-slate-900 leading-snug">{act.nombre}</div>
+                          {act.esProcesoAgrupado && (
+                            <div className="text-[10px] font-semibold text-teal-700 mt-0.5">
+                              Proceso agrupado (1 tarea consolidada)
+                            </div>
+                          )}
                           {!appliesThisPeriod && (
                             <div className="text-[10px] font-semibold text-amber-700 mt-0.5">
                               Aplica: {formatApplicableMonthsSummary(act)}
@@ -435,83 +542,181 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
                           </div>
                         </td>
 
-                        {activeSocieties.map((soc) => {
-                          const execId = makeExecutionId(data.selectedPeriod, act.id, soc.codigo);
-                          const item = assignmentByExecId.get(execId);
+                        {act.esProcesoAgrupado ? (
+                          (() => {
+                            const matchesResp =
+                              !showTeamView ||
+                              responsibleFilter === 'ALL' ||
+                              Boolean(
+                                groupedItem &&
+                                  assignmentIncludesResponsibleId(groupedItem, responsibleFilter)
+                              );
+                            const matchesSoc =
+                              societyFilter === 'ALL' ||
+                              Boolean(
+                                groupedItem?.groupedSocieties?.some(
+                                  (s) => s.codigo === societyFilter
+                                )
+                              );
 
-                          if (!item) {
+                            if (!groupedItem || !matchesResp || !matchesSoc) {
+                              return (
+                                <td
+                                  colSpan={displayedSocieties.length}
+                                  className="p-1.5 border-slate-200/80 align-middle text-center"
+                                >
+                                  <span className="text-slate-300 text-xs select-none">—</span>
+                                </td>
+                              );
+                            }
+
+                            const isDone = groupedItem.execution.estado === 'realizada';
+                            const isOverdue = groupedItem.trafficLight === 'vencida';
+                            const isUpcoming = groupedItem.trafficLight === 'proxima';
+
+                            const cellStyle = isDone
+                              ? 'bg-emerald-600 border-emerald-700 hover:bg-emerald-700 text-white shadow-2xs'
+                              : isOverdue
+                              ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white shadow-2xs'
+                              : isUpcoming
+                              ? 'bg-amber-400 border-amber-500 hover:bg-amber-500 text-amber-950 shadow-2xs'
+                              : 'bg-white border-stone-200 hover:border-emerald-600 hover:bg-emerald-50/40 text-slate-900';
+
+                            const subTextClass = isDone
+                              ? 'text-emerald-100'
+                              : isOverdue
+                              ? 'text-red-100'
+                              : isUpcoming
+                              ? 'text-amber-950/90'
+                              : 'text-slate-500';
+
+                            const displayDate = isDone
+                              ? formatShortDateEs(
+                                  groupedItem.execution.completadaAtIso ||
+                                    groupedItem.execution.fechaSugerida
+                                )
+                              : formatShortDateEs(groupedItem.execution.fechaSugerida);
+
+                            const coveredCodes = (groupedItem.groupedSocieties || []).map(
+                              (s) => s.codigo
+                            );
+
+                            return (
+                              <td
+                                colSpan={displayedSocieties.length}
+                                className="p-1.5 border-slate-200/80 align-middle"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectAssignment(groupedItem)}
+                                  title={`Proceso agrupado (${coveredCodes.join(', ')}) · ${groupedItem.responsibleNamesLabel} · ${displayDate}`}
+                                  className={`w-full min-h-[54px] px-3.5 py-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${cellStyle}`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[12px] leading-tight truncate">
+                                      {groupedItem.responsibleNamesLabel}
+                                    </div>
+                                    <div
+                                      className={`text-[11px] font-medium truncate mt-0.5 ${subTextClass}`}
+                                    >
+                                      Consolidado ({coveredCodes.length} soc.):{' '}
+                                      {coveredCodes.join(', ')}
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`text-[11px] font-semibold tabular-nums shrink-0 ${subTextClass}`}
+                                  >
+                                    {displayDate}
+                                  </span>
+                                </button>
+                              </td>
+                            );
+                          })()
+                        ) : (
+                          displayedSocieties.map((soc) => {
+                            const execId = makeExecutionId(data.selectedPeriod, act.id, soc.codigo);
+                            const item = assignmentByExecId.get(execId);
+                            const matchesResp =
+                              !showTeamView ||
+                              responsibleFilter === 'ALL' ||
+                              Boolean(
+                                item && assignmentIncludesResponsibleId(item, responsibleFilter)
+                              );
+
+                            if (!item || !matchesResp) {
+                              return (
+                                <td
+                                  key={soc.id}
+                                  className="p-1.5 border-r last:border-r-0 border-slate-200/80 align-middle text-center"
+                                >
+                                  <span className="text-slate-300 text-xs select-none">—</span>
+                                </td>
+                              );
+                            }
+
+                            const isDone = item.execution.estado === 'realizada';
+                            const isOverdue = item.trafficLight === 'vencida';
+                            const isUpcoming = item.trafficLight === 'proxima';
+
+                            const cellStyle = isDone
+                              ? 'bg-emerald-600 border-emerald-700 hover:bg-emerald-700 text-white shadow-2xs'
+                              : isOverdue
+                              ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white shadow-2xs'
+                              : isUpcoming
+                              ? 'bg-amber-400 border-amber-500 hover:bg-amber-500 text-amber-950 shadow-2xs'
+                              : 'bg-white border-stone-200 hover:border-emerald-600 hover:bg-emerald-50/40 text-slate-900';
+
+                            const dateTextClass = isDone
+                              ? 'text-emerald-100'
+                              : isOverdue
+                              ? 'text-red-100'
+                              : isUpcoming
+                              ? 'text-amber-950/90'
+                              : 'text-slate-500';
+
+                            const displayDate = isDone
+                              ? formatShortDateEs(
+                                  item.execution.completadaAtIso || item.execution.fechaSugerida
+                                )
+                              : formatShortDateEs(item.execution.fechaSugerida);
+
+                            const skippedText =
+                              item.businessDayInfo.skippedHolidays.length > 0
+                                ? ` · Omite feriados: ${item.businessDayInfo.skippedHolidays
+                                    .map((h) => `${formatShortDateEs(h.dateYmd)} (${h.name})`)
+                                    .join(', ')}`
+                                : '';
+
                             return (
                               <td
                                 key={soc.id}
-                                className="p-1.5 border-r last:border-r-0 border-slate-200/80 align-middle text-center"
+                                className="p-1.5 border-r last:border-r-0 border-slate-200/80 align-middle"
                               >
-                                <span className="text-slate-300 text-xs select-none">—</span>
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectAssignment(item)}
+                                  title={
+                                    isDone && item.execution.completadaPorNombre
+                                      ? `${item.responsibleNamesLabel} · Cumplida por ${item.execution.completadaPorNombre} (${displayDate})`
+                                      : `${item.responsibleNamesLabel} · ${formatBusinessDayLabel(
+                                          item.activity.diaSugerido
+                                        )} (${item.businessDayInfo.country}): ${displayDate}${skippedText}`
+                                  }
+                                  className={`w-full min-h-[54px] px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${cellStyle}`}
+                                >
+                                  <span className="font-bold text-[12px] leading-tight line-clamp-2">
+                                    {item.responsibleNamesLabel}
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-semibold tabular-nums leading-none ${dateTextClass}`}
+                                  >
+                                    {displayDate}
+                                  </span>
+                                </button>
                               </td>
                             );
-                          }
-
-                          const isDone = item.execution.estado === 'realizada';
-                          const isOverdue = item.trafficLight === 'vencida';
-                          const isUpcoming = item.trafficLight === 'proxima';
-
-                          const cellStyle = isDone
-                            ? 'bg-emerald-600 border-emerald-700 hover:bg-emerald-700 text-white shadow-2xs'
-                            : isOverdue
-                            ? 'bg-red-600 border-red-700 hover:bg-red-700 text-white shadow-2xs'
-                            : isUpcoming
-                            ? 'bg-amber-400 border-amber-500 hover:bg-amber-500 text-amber-950 shadow-2xs'
-                            : 'bg-white border-stone-200 hover:border-emerald-600 hover:bg-emerald-50/40 text-slate-900';
-
-                          const dateTextClass = isDone
-                            ? 'text-emerald-100'
-                            : isOverdue
-                            ? 'text-red-100'
-                            : isUpcoming
-                            ? 'text-amber-950/90'
-                            : 'text-slate-500';
-
-                          const displayDate = isDone
-                            ? formatShortDateEs(
-                                item.execution.completadaAtIso || item.execution.fechaSugerida
-                              )
-                            : formatShortDateEs(item.execution.fechaSugerida);
-
-                          const skippedText =
-                            item.businessDayInfo.skippedHolidays.length > 0
-                              ? ` · Omite feriados: ${item.businessDayInfo.skippedHolidays
-                                  .map((h) => `${formatShortDateEs(h.dateYmd)} (${h.name})`)
-                                  .join(', ')}`
-                              : '';
-
-                          return (
-                            <td
-                              key={soc.id}
-                              className="p-1.5 border-r last:border-r-0 border-slate-200/80 align-middle"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => onSelectAssignment(item)}
-                                title={
-                                  isDone && item.execution.completadaPorNombre
-                                    ? `${item.responsibleNamesLabel} · Cumplida por ${item.execution.completadaPorNombre} (${displayDate})`
-                                    : `${item.responsibleNamesLabel} · ${formatBusinessDayLabel(
-                                        item.activity.diaSugerido
-                                      )} (${item.businessDayInfo.country}): ${displayDate}${skippedText}`
-                                }
-                                className={`w-full min-h-[54px] px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${cellStyle}`}
-                              >
-                                <span className="font-bold text-[12px] leading-tight line-clamp-2">
-                                  {item.responsibleNamesLabel}
-                                </span>
-                                <span
-                                  className={`text-[11px] font-semibold tabular-nums leading-none ${dateTextClass}`}
-                                >
-                                  {displayDate}
-                                </span>
-                              </button>
-                            </td>
-                          );
-                        })}
+                          })
+                        )}
                       </tr>
                     );
                   })
@@ -540,7 +745,7 @@ export const ActivitiesMatrixView: React.FC<ActivitiesMatrixViewProps> = ({
               </span>
             </div>
             <span className="tabular-nums text-slate-500">
-              {filteredActivities.length} actividad(es) · {activeSocieties.length} sociedades
+              {filteredActivities.length} actividad(es) · {displayedSocieties.length} sociedades
             </span>
           </div>
         </div>

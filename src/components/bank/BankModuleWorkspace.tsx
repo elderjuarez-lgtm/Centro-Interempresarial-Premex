@@ -165,6 +165,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
   const [pendingAccountFilterId, setPendingAccountFilterId] = useState<string | undefined>(
     undefined
   );
+  const [accountFocusSignal, setAccountFocusSignal] = useState(0);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'info' | 'error';
     message: string;
@@ -880,6 +881,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
         createdCount > 0 ? ` y ${createdCount} creada(s) automáticamente` : ''
       }. Saldo Extracto precargado con Cta 00.`
     );
+    setAccountFocusSignal((n) => n + 1);
     setActiveTab('resumen');
   };
 
@@ -1017,6 +1019,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
       'success',
       `Se aplicaron ${result.items.length} partida(s) abierta(s) SAP (FBL3N) con clasificación automática.`
     );
+    setAccountFocusSignal((n) => n + 1);
     setActiveTab('resumen');
   };
 
@@ -1493,9 +1496,10 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
           onToggleDesktopSidebar={toggleSidebarCollapsed}
           accounts={data.accounts}
           selectedAccountId={selectedAccount?.id || ''}
-          onSelectAccountId={(id) =>
-            onUpdateData((prev) => ({ ...prev, selectedAccountId: id }), false)
-          }
+          onSelectAccountId={(id) => {
+            onUpdateData((prev) => ({ ...prev, selectedAccountId: id }), false);
+            setAccountFocusSignal((n) => n + 1);
+          }}
           selectedMonth={effectiveMonth}
           setSelectedMonth={(month) =>
             onUpdateData((prev) => ({ ...prev, selectedMonth: month }), false)
@@ -1758,6 +1762,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
               onSelectAccountId={(id) =>
                 onUpdateData((prev) => ({ ...prev, selectedAccountId: id }), false)
               }
+              focusTrigger={accountFocusSignal}
               summary={summary}
               sapOpenItems={data.sapOpenItems}
               statementItems={data.statementItems}
@@ -1809,6 +1814,7 @@ export const BankModuleWorkspace: React.FC<BankModuleWorkspaceProps> = ({
               selectedMonth={effectiveMonth}
               onSelectAccountAndOpen={(id) => {
                 onUpdateData((prev) => ({ ...prev, selectedAccountId: id }), false);
+                setAccountFocusSignal((n) => n + 1);
                 setActiveTab('resumen');
               }}
               isReadOnly={permissions.isReadOnly}

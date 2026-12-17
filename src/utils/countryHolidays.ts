@@ -535,7 +535,9 @@ export const resolveBusinessDayDateForPeriod = (
 
   const targetMonthKey = toYmd(year, month, 1).slice(0, 7);
   const daysInMonth = new Date(year, month, 0).getDate();
-  const requestedBusinessDay = Math.min(31, Math.max(1, Math.round(businessDayNumber || 10)));
+  const parsedDay = Number(businessDayNumber);
+  const normalizedInput = Number.isFinite(parsedDay) ? (parsedDay <= 0 ? 31 : parsedDay) : 10;
+  const requestedBusinessDay = Math.min(31, Math.max(1, Math.round(normalizedInput)));
   const holidaysMap = getCountryHolidaysMapForYear(country, year);
 
   const skippedHolidays: CountryHolidayEntry[] = [];

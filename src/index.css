@@ -52,7 +52,7 @@
   scrollbar-width: thin;
 }
 
-/* Global Mouse Drag-to-Scroll affordance & clean thin scrollbars */
+/* Global Mouse Drag-to-Scroll affordance & dynamic scrollbars */
 [data-drag-scrollable="true"] {
   cursor: grab;
 }
@@ -78,28 +78,87 @@ body.is-drag-scrolling * {
   -webkit-user-select: none !important;
 }
 
-/* Sleek, unobtrusive scrollbars across tables & panels */
+/* Dynamic, easy-to-grab scrollbars across all tables, lists & modules */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+  scrollbar-width: auto;
+  scrollbar-color: rgba(71, 85, 105, 0.45) rgba(15, 23, 42, 0.05);
 }
 
 *::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 11px;
+  height: 11px;
 }
 
 *::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background-color: rgba(100, 116, 139, 0.32);
+  background: rgba(15, 23, 42, 0.045);
   border-radius: 9999px;
 }
 
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(71, 85, 105, 0.42);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 140ms ease;
+}
+
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(71, 85, 105, 0.55);
+  background-color: rgba(30, 41, 59, 0.72);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: rgba(5, 150, 105, 0.85);
+}
+
+/* Floating viewport-synced horizontal & vertical scrollbar rails */
+.premex-float-scroll-x,
+.premex-float-scroll-y {
+  position: fixed;
+  z-index: 55;
+  border-radius: 9999px;
+  background: rgba(241, 245, 249, 0.92);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, background-color 140ms ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.premex-float-scroll-x.is-visible,
+.premex-float-scroll-y.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.premex-float-scroll-x {
+  height: 14px;
+  cursor: pointer;
+}
+
+.premex-float-scroll-y {
+  width: 14px;
+  cursor: pointer;
+}
+
+.premex-float-scroll-thumb {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.56);
+  cursor: grab;
+  transition: background-color 120ms ease;
+}
+
+.premex-float-scroll-x:hover .premex-float-scroll-thumb,
+.premex-float-scroll-y:hover .premex-float-scroll-thumb {
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.premex-float-scroll-thumb.is-dragging {
+  cursor: grabbing;
+  background: #059669 !important;
 }
 
 @media print {

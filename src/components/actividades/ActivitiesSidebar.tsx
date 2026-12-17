@@ -89,7 +89,9 @@ export const ActivitiesSidebar: React.FC<ActivitiesSidebarProps> = ({
     },
   ];
 
-  const visibleItems = menuItems.filter((item) => !item.adminOnly || permissions.isAdmin);
+  const visibleItems = menuItems.filter(
+    (item) => !item.adminOnly || permissions.isAdmin || permissions.isActividadesAdmin
+  );
 
   return (
     <>

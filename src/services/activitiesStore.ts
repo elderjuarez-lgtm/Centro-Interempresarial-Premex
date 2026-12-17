@@ -67,6 +67,15 @@ const sanitizeSociety = (s: ActivitySociety, idx = 0): ActivitySociety => {
   const cleanRespIds = normalizeResponsibleIds(s.responsablesIds)
     .map((id) => id.slice(0, 120))
     .slice(0, 50);
+  const cleanNotifyEmails = Array.isArray(s.notificarA)
+    ? Array.from(
+        new Set(
+          s.notificarA
+            .map((em) => normalizeEmail(em).slice(0, 160))
+            .filter((em) => em.includes('@'))
+        )
+      ).slice(0, 50)
+    : [];
   const clean: ActivitySociety = {
     id: String(s.id || `soc-${codigo.toLowerCase()}`).slice(0, 120),
     codigo,
@@ -76,6 +85,9 @@ const sanitizeSociety = (s: ActivitySociety, idx = 0): ActivitySociety => {
   };
   if (cleanRespIds.length > 0) {
     clean.responsablesIds = cleanRespIds;
+  }
+  if (cleanNotifyEmails.length > 0) {
+    clean.notificarA = cleanNotifyEmails;
   }
   return clean;
 };
@@ -123,11 +135,14 @@ const sanitizeTemplate = (a: ActivityTemplate, idx = 0): ActivityTemplate => {
     ? a.periodicidad
     : 'MENSUAL';
 
+  const rawDay = Number(a.diaSugerido);
+  const cleanDay = Number.isFinite(rawDay) ? Math.min(31, Math.max(0, Math.round(rawDay))) : 10;
+
   const clean: ActivityTemplate = {
     id: String(a.id || `act-${idx + 1}`).slice(0, 120),
     nombre: String(a.nombre || 'Actividad').trim().slice(0, 180),
     periodicidad,
-    diaSugerido: Math.min(31, Math.max(1, Math.round(Number(a.diaSugerido) || 10))),
+    diaSugerido: cleanDay,
     descripcion: a.descripcion ? String(a.descripcion).trim().slice(0, 400) : '',
     responsablesPorSociedad: cleanMap,
     activa: a.activa !== false,
@@ -135,6 +150,9 @@ const sanitizeTemplate = (a: ActivityTemplate, idx = 0): ActivityTemplate => {
 
   if (typeof a.aplicarATodosResponsables === 'boolean') {
     clean.aplicarATodosResponsables = a.aplicarATodosResponsables;
+  }
+  if (typeof a.esProcesoAgrupado === 'boolean') {
+    clean.esProcesoAgrupado = a.esProcesoAgrupado;
   }
 
   if (

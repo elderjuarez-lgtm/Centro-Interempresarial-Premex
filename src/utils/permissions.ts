@@ -293,7 +293,12 @@ export const sanitizeModuleCompanyAccess = (
   functionalAllowed.forEach((modId) => {
     const entry = raw && typeof raw === 'object' ? raw[modId] : undefined;
     if (entry && typeof entry === 'object') {
-      const scope: CompanyAccessScope = entry.scope === 'selected' ? 'selected' : 'all';
+      const isModAdmin = modId === 'actividades' && entry.isModuleAdmin === true;
+      const scope: CompanyAccessScope = isModAdmin
+        ? 'all'
+        : entry.scope === 'selected'
+        ? 'selected'
+        : 'all';
       const companies =
         scope === 'all'
           ? []
@@ -304,7 +309,11 @@ export const sanitizeModuleCompanyAccess = (
                   .filter(Boolean)
               )
             ).slice(0, 200);
-      result[modId] = { scope, companies };
+      result[modId] = {
+        scope,
+        companies,
+        ...(isModAdmin ? { isModuleAdmin: true } : {}),
+      };
     } else {
       result[modId] = {
         scope: fallbackScope === 'selected' ? 'selected' : 'all',
@@ -368,9 +377,11 @@ export const getRecordModuleCompanyRule = (
   }
   const explicit = rec.moduleCompanyAccess?.[moduleId];
   if (explicit) {
+    const isModAdmin = moduleId === 'actividades' && explicit.isModuleAdmin === true;
     return {
-      scope: explicit.scope === 'selected' ? 'selected' : 'all',
-      companies: explicit.scope === 'selected' ? explicit.companies || [] : [],
+      scope: isModAdmin ? 'all' : explicit.scope === 'selected' ? 'selected' : 'all',
+      companies: !isModAdmin && explicit.scope === 'selected' ? explicit.companies || [] : [],
+      ...(isModAdmin ? { isModuleAdmin: true } : {}),
     };
   }
   return {
@@ -551,6 +562,15 @@ const buildPermissionsFromRecord = (
     return companyScope === 'selected' ? allowedCompanies : [];
   };
 
+  const isActividadesAdmin =
+    isAdmin ||
+    Boolean(
+      record.active &&
+        canOperate &&
+        allowedModules.includes('actividades') &&
+        moduleCompanyAccess.actividades?.isModuleAdmin === true
+    );
+
   return {
     email: normalizeEmail(record.email),
     displayName: record.displayName || record.email,
@@ -559,6 +579,7 @@ const buildPermissionsFromRecord = (
     isAuthorized: isSuperAdmin || record.active,
     isSuperAdmin,
     isAdmin,
+    isActividadesAdmin,
     canOperate,
     isReadOnly,
     canCloseMonth: isAdmin,
@@ -639,6 +660,7 @@ export const resolveEffectivePermissions = (params: {
       isAuthorized: false,
       isSuperAdmin: false,
       isAdmin: false,
+      isActividadesAdmin: false,
       canOperate: false,
       isReadOnly: true,
       canCloseMonth: false,
@@ -709,6 +731,7 @@ export const resolveEffectivePermissions = (params: {
       isAuthorized: false,
       isSuperAdmin: false,
       isAdmin: false,
+      isActividadesAdmin: false,
       canOperate: false,
       isReadOnly: true,
       canCloseMonth: false,
@@ -737,6 +760,7 @@ export const resolveEffectivePermissions = (params: {
     isAuthorized: true,
     isSuperAdmin: false,
     isAdmin: false,
+    isActividadesAdmin: false,
     canOperate: false,
     isReadOnly: true,
     canCloseMonth: false,

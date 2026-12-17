@@ -20,8 +20,9 @@ import {
 } from './countryHolidays';
 
 export const DEFAULT_START_PERIOD = '2026-11';
-/** Día 20 del mes anterior (~15 días antes de concluir/habilitar el mes; ej. Marzo se activa el 20 de Febrero) */
+/** Día 20 de su mismo mes para habilitar el periodo (ej. Diciembre se activa el 20 de Diciembre) */
 export const AUTO_ACTIVATION_DAY = 20;
+export const GROUPED_SOCIETY_CODE = 'CONSOLIDADO';
 export const CLOSURE_ACTIVITY_ID = '__CLOSURE_CONFIRMATION__';
 export const CLOSURE_SOCIETY_CODE = 'CIERRE';
 export const AUTO_TASKS_OPTIN_ACTIVITY_ID = '__AUTO_TASKS_OPTIN__';
@@ -134,10 +135,14 @@ export const formatApplicableMonthsSummary = (
 };
 
 export const formatBusinessDayLabel = (diaSugerido: number, compact = false): string => {
-  if (Number(diaSugerido) >= 31) {
+  const n = Math.round(Number(diaSugerido));
+  if (n === 0) {
+    return compact ? 'Día 0 · Mismo mes' : 'Día 0 (Últ. hábil mismo mes)';
+  }
+  if (n >= 31) {
     return compact ? 'Último hábil' : 'Último día hábil';
   }
-  return compact ? `Hábil #${diaSugerido}` : `Día hábil #${diaSugerido}`;
+  return compact ? `Hábil #${n}` : `Día hábil #${n}`;
 };
 
 /**
@@ -185,6 +190,9 @@ export const normalizeActivityTemplate = (template: ActivityTemplate): ActivityT
     ...(normalizedMonths ? { mesesAplicables: normalizedMonths } : {}),
     ...(typeof template.aplicarATodosResponsables === 'boolean'
       ? { aplicarATodosResponsables: template.aplicarATodosResponsables }
+      : {}),
+    ...(typeof template.esProcesoAgrupado === 'boolean'
+      ? { esProcesoAgrupado: template.esProcesoAgrupado }
       : {}),
   };
 };
@@ -473,15 +481,6 @@ export interface RecentPeriodOption {
   activationDateIso: string;
 }
 
-const getPreviousPeriodKey = (periodKey: string): string => {
-  const match = /^(\d{4})-(\d{2})$/.exec(String(periodKey || '').trim());
-  if (!match) return DEFAULT_START_PERIOD;
-  const year = Number(match[1]);
-  const monthIdx = Number(match[2]) - 1;
-  const prev = new Date(year, monthIdx - 1, 1);
-  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-};
-
 export interface PeriodActivationStatus {
   isActive: boolean;
   isInitialPeriod: boolean;
@@ -491,10 +490,11 @@ export interface PeriodActivationStatus {
 }
 
 /**
- * Evaluates the monthly day-20 next-period pre-activation rule (~15 days before period end):
+ * Evaluates the same-month Day-20 period activation rule:
  * - Noviembre 2026 (`DEFAULT_START_PERIOD`) is the initial baseline period and is always active.
- * - Each subsequent period `P` activates automatically on day 20 of the previous month (`P - 1`),
- *   e.g. Marzo (`2027-03`) activates on 20 de febrero (`2027-02-20`) with due dates in Abril (`2027-04`).
+ * - Each subsequent period `YYYY-MM` activates automatically on day 20 of that SAME month
+ *   (e.g. Diciembre `2026-12` activates on `2026-12-20`) with regular deadlines in the next month,
+ *   while `diaSugerido === 0` sets the deadline on the last business day of the same enabled month.
  */
 export const getPeriodActivationStatus = (
   periodKey: string,
@@ -510,12 +510,11 @@ export const getPeriodActivationStatus = (
       isInitialPeriod: true,
       activationDateIso: `${DEFAULT_START_PERIOD}-01`,
       daysUntilActivation: 0,
-      statusLabel: `Periodo inicial activo · cada nuevo mes se habilita el día ${AUTO_ACTIVATION_DAY} anterior (~15 días antes)`,
+      statusLabel: `Periodo inicial activo · cada nuevo mes se habilita el día ${AUTO_ACTIVATION_DAY} de su mismo mes`,
     };
   }
 
-  const prevMonthKey = getPreviousPeriodKey(cleanKey);
-  const activationDateIso = `${prevMonthKey}-${String(AUTO_ACTIVATION_DAY).padStart(2, '0')}`;
+  const activationDateIso = `${cleanKey}-${String(AUTO_ACTIVATION_DAY).padStart(2, '0')}`;
   const todayYmd = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(
     2,
     '0'
@@ -622,17 +621,25 @@ export const isSystemMetaExecutionId = (executionId?: string | null): boolean =>
 
 /**
  * Computes the N-th business day (`día hábil`) date for closing `periodKey` (YYYY-MM).
- * Because monthly close activities fall due after month-end, business days are counted
- * starting in the FOLLOWING month (`getNextMonthPeriodKey(periodKey)`), excluding Saturdays,
- * Sundays, and official public holidays of the company's country.
+ * - If `diaSugerido === 0`: resolves to the LAST business day of the SAME enabled month (`periodKey`).
+ * - If `diaSugerido >= 1`: counts business days in the FOLLOWING month (`getNextMonthPeriodKey(periodKey)`),
+ *   excluding Saturdays, Sundays, and official public holidays of the company's country.
  */
 export const computeBusinessDayDetailsForPeriod = (
   periodKey: string,
   diaSugerido: number,
   country?: string | null
 ): BusinessDayResolution => {
+  const numericDay = Math.round(Number(diaSugerido));
+  if (numericDay === 0) {
+    const sameMonthResolution = resolveBusinessDayDateForPeriod(periodKey, 31, country);
+    return {
+      ...sameMonthResolution,
+      requestedBusinessDay: 0,
+    };
+  }
   const duePeriodKey = getNextMonthPeriodKey(periodKey);
-  return resolveBusinessDayDateForPeriod(duePeriodKey, diaSugerido, country);
+  return resolveBusinessDayDateForPeriod(duePeriodKey, numericDay, country);
 };
 
 export const computeSuggestedDateForPeriod = (
@@ -713,8 +720,12 @@ export interface MaterializedActivityAssignment {
   daysLeft: number;
   /** True when auto-activated for all responsibles without manual cell assignment */
   isAutoAssignedAll?: boolean;
-  /** True when the period has reached or passed the automatic day-15 activation date */
+  /** True when the period has reached or passed the automatic day-20 activation date */
   isPeriodActivated?: boolean;
+  /** True when `activity.esProcesoAgrupado` consolidated all applicable societies into 1 single task */
+  isGroupedProcess?: boolean;
+  /** Original societies covered when `isGroupedProcess` is true */
+  groupedSocieties?: ActivitySociety[];
   /** Business day resolution metadata (country, N-th business day, skipped official holidays) */
   businessDayInfo: BusinessDayResolution;
 }
@@ -812,8 +823,7 @@ export const getEffectiveResponsibleIdsForCell = (
     const societyDefaultIds = normalizeResponsibleIds(society.responsablesIds).filter((id) =>
       allActiveResponsibleIds.includes(id)
     );
-    const baseIds = societyDefaultIds.length > 0 ? societyDefaultIds : allActiveResponsibleIds;
-    const merged = normalizeResponsibleIds([...explicitIds, ...baseIds]);
+    const merged = normalizeResponsibleIds([...explicitIds, ...societyDefaultIds]);
     return { ids: merged, isAutoAssignedAll: true };
   }
 
@@ -845,6 +855,110 @@ export const materializePeriodAssignments = (
   data.activities
     .filter((a) => a.activa && doesActivityApplyToPeriod(a, periodKey))
     .forEach((activity) => {
+      if (activity.esProcesoAgrupado) {
+        const coveredSocieties: ActivitySociety[] = [];
+        const uniqueRespIds: string[] = [];
+        const seenRespIds = new Set<string>();
+        let anyAutoAssignedAll = false;
+
+        activeSocieties.forEach((society) => {
+          const { ids: respIds, isAutoAssignedAll } = getEffectiveResponsibleIdsForCell(
+            activity,
+            society,
+            allActiveResponsibleIds
+          );
+          if (respIds.length === 0) return;
+          const validIds = respIds.filter((id) => Boolean(respById.get(id)));
+          if (validIds.length === 0) return;
+          coveredSocieties.push(society);
+          if (isAutoAssignedAll) anyAutoAssignedAll = true;
+          validIds.forEach((id) => {
+            if (!seenRespIds.has(id)) {
+              seenRespIds.add(id);
+              uniqueRespIds.push(id);
+            }
+          });
+        });
+
+        if (coveredSocieties.length === 0 || uniqueRespIds.length === 0) return;
+        const resolvedResponsibles = uniqueRespIds
+          .map((id) => respById.get(id))
+          .filter((r): r is ActivityResponsible => Boolean(r));
+        if (resolvedResponsibles.length === 0) return;
+
+        const primary = resolvedResponsibles[0];
+        const responsibleNamesLabel = resolvedResponsibles.map((r) => r.nombre).join(', ');
+        const executionId = makeExecutionId(periodKey, activity.id, GROUPED_SOCIETY_CODE);
+        const existing = data.executions[executionId];
+        const businessDayInfo = computeBusinessDayDetailsForPeriod(
+          periodKey,
+          activity.diaSugerido,
+          coveredSocieties[0]?.pais
+        );
+        const computedDate = businessDayInfo.dateYmd;
+        const mergedNotifyEmails = collectSocietyNotifyEmails(coveredSocieties);
+        const groupedSociety: ActivitySociety = {
+          id: `soc-grouped-${activity.id}`,
+          codigo: GROUPED_SOCIETY_CODE,
+          nombre: coveredSocieties.map((s) => s.codigo).join(', '),
+          pais: coveredSocieties[0]?.pais,
+          responsablesIds: resolvedResponsibles.map((r) => r.id),
+          ...(mergedNotifyEmails.length > 0 ? { notificarA: mergedNotifyEmails } : {}),
+          activa: true,
+        };
+
+        const execution: ActivityExecutionRecord = existing
+          ? {
+              ...existing,
+              responsibleId: primary.id,
+              responsibleName: responsibleNamesLabel,
+              responsibleEmail: primary.email,
+              responsibleIds: resolvedResponsibles.map((r) => r.id),
+              responsibleNames: resolvedResponsibles.map((r) => r.nombre),
+              responsibleEmails: resolvedResponsibles.map((r) => r.email).filter(Boolean),
+              fechaSugerida:
+                existing.estado === 'realizada'
+                  ? existing.fechaSugerida || computedDate
+                  : computedDate,
+            }
+          : {
+              id: executionId,
+              periodKey,
+              activityId: activity.id,
+              societyCode: GROUPED_SOCIETY_CODE,
+              responsibleId: primary.id,
+              responsibleName: responsibleNamesLabel,
+              responsibleEmail: primary.email,
+              responsibleIds: resolvedResponsibles.map((r) => r.id),
+              responsibleNames: resolvedResponsibles.map((r) => r.nombre),
+              responsibleEmails: resolvedResponsibles.map((r) => r.email).filter(Boolean),
+              fechaSugerida: computedDate,
+              estado: 'pendiente',
+            };
+
+        const trafficLight = getExecutionTrafficLight(execution, data.subtleReminderDaysBefore);
+        const daysLeft = diffDaysFromToday(execution.fechaSugerida);
+
+        results.push({
+          executionId,
+          periodKey,
+          activity,
+          society: groupedSociety,
+          responsible: primary,
+          responsibles: resolvedResponsibles,
+          responsibleNamesLabel,
+          execution,
+          trafficLight,
+          daysLeft,
+          isAutoAssignedAll: anyAutoAssignedAll,
+          isPeriodActivated: activationStatus.isActive,
+          isGroupedProcess: true,
+          groupedSocieties: coveredSocieties,
+          businessDayInfo,
+        });
+        return;
+      }
+
       activeSocieties.forEach((society) => {
         const { ids: respIds, isAutoAssignedAll } = getEffectiveResponsibleIdsForCell(
           activity,
@@ -923,8 +1037,9 @@ export const materializePeriodAssignments = (
 };
 
 export const isActivitiesLeadPermissions = (
-  permissions: Pick<EffectivePermissions, 'isAdmin' | 'userType'>
-): boolean => permissions.isAdmin || permissions.userType === 'autorizador';
+  permissions: Pick<EffectivePermissions, 'isAdmin' | 'isActividadesAdmin' | 'userType'>
+): boolean =>
+  permissions.isAdmin || permissions.isActividadesAdmin || permissions.userType === 'autorizador';
 
 export const isEmailActiveInActivitiesCatalog = (
   data: Pick<ActivitiesWorkspaceData, 'responsibles'>,
@@ -937,13 +1052,14 @@ export const isEmailActiveInActivitiesCatalog = (
 
 /**
  * Enforces double-control visibility for Panel de Actividades:
- * - Administrators see the complete workspace (all societies, activities, responsibles),
- *   without needing their email in the module catalog.
+ * - Suite Administrators and Panel de Actividades Admins (`isActividadesAdmin`) see the complete
+ *   workspace (all societies, activities, responsibles) and can edit catalogs.
  * - Non-admin users MUST have BOTH:
  *     1. `actividades` permission enabled in Ajustes, AND
  *     2. Their email created and active in `data.responsibles`.
- * - Area / Company Leads (`userType === 'autorizador'`) passing double control see all
- *   societies & activities within their assigned companies in `actividades` (or all if `'all'`).
+ * - Area / Company Leads (`userType === 'autorizador'`) without `isActividadesAdmin` see ONLY
+ *   the societies explicitly selected in Ajustes (`scope === 'selected'`) or their catalog-assigned
+ *   societies when `scope === 'all'` — never unassigned companies.
  * - Regular users passing double control see ONLY the societies and activities assigned to their email.
  */
 export const filterActivitiesWorkspaceForUser = (
@@ -951,7 +1067,7 @@ export const filterActivitiesWorkspaceForUser = (
   permissions: EffectivePermissions,
   userEmail: string | null
 ): ActivitiesWorkspaceData => {
-  if (permissions.isAdmin) {
+  if (permissions.isAdmin || permissions.isActividadesAdmin) {
     return data;
   }
 
@@ -975,19 +1091,53 @@ export const filterActivitiesWorkspaceForUser = (
   const hasExplicitCompanyRestriction =
     permissions.getModuleCompanyScope('actividades') === 'selected';
 
+  const matchedRespIds = new Set(
+    normEmail
+      ? data.responsibles
+          .filter((r) => r.activo && normalizeEmail(r.email) === normEmail)
+          .map((r) => r.id)
+      : []
+  );
+
   if (permissions.userType === 'autorizador') {
+    const societyCodesFromActivities = new Set<string>();
+    if (!hasExplicitCompanyRestriction) {
+      data.activities
+        .filter((a) => a.activa)
+        .forEach((act) => {
+          activeSocieties.forEach((soc) => {
+            const { ids } = getEffectiveResponsibleIdsForCell(
+              act,
+              soc,
+              allActiveResponsibleIds
+            );
+            if (ids.some((id) => matchedRespIds.has(id))) {
+              societyCodesFromActivities.add(soc.codigo.trim().toUpperCase());
+            }
+          });
+        });
+    }
+
     const visibleSocieties = activeSocieties.filter((soc) => {
-      if (!hasExplicitCompanyRestriction) return true;
-      return (
-        permissions.isCompanyAllowed(soc.codigo, 'actividades') ||
-        permissions.isCompanyAllowed(soc.nombre, 'actividades')
+      if (hasExplicitCompanyRestriction) {
+        return (
+          permissions.isCompanyAllowed(soc.codigo, 'actividades') ||
+          permissions.isCompanyAllowed(soc.nombre, 'actividades')
+        );
+      }
+      const assignedOnSociety = normalizeResponsibleIds(soc.responsablesIds).some((id) =>
+        matchedRespIds.has(id)
       );
+      const assignedOnAnyActivity = societyCodesFromActivities.has(
+        soc.codigo.trim().toUpperCase()
+      );
+      return assignedOnSociety || assignedOnAnyActivity;
     });
 
     const visibleCodes = new Set(
       visibleSocieties.map((s) => s.codigo.trim().toUpperCase())
     );
-    const involvedResponsibleIds = new Set<string>();
+    const involvedResponsibleIds = new Set<string>(matchedRespIds);
     const visibleActivities: ActivityTemplate[] = [];
 
     visibleSocieties.forEach((soc) => {
@@ -1039,13 +1189,11 @@ export const filterActivitiesWorkspaceForUser = (
         }
       });
 
-    const visibleResponsibles = hasExplicitCompanyRestriction
-      ? data.responsibles.filter(
-          (r) =>
-            involvedResponsibleIds.has(r.id) ||
-            (normEmail && normalizeEmail(r.email) === normEmail)
-        )
-      : data.responsibles;
+    const visibleResponsibles = data.responsibles.filter(
+      (r) =>
+        involvedResponsibleIds.has(r.id) ||
+        (normEmail && normalizeEmail(r.email) === normEmail)
+    );
 
     return {
       ...data,
@@ -1054,14 +1202,6 @@ export const filterActivitiesWorkspaceForUser = (
       activities: visibleActivities,
     };
   }
-
-  const matchedRespIds = new Set(
-    normEmail
-      ? data.responsibles
-          .filter((r) => r.activo && normalizeEmail(r.email) === normEmail)
-          .map((r) => r.id)
-      : []
-  );
 
   if (matchedRespIds.size === 0) {
     return {
@@ -1142,7 +1282,27 @@ export const filterActivitiesWorkspaceForUser = (
 };
 
 /**
- * Collects all deduplicated notification emails configured on one or more responsibles (`notificarA`).
+ * Collects all deduplicated Destinatario emails configured on one or more societies (`society.notificarA`).
+ */
+export const collectSocietyNotifyEmails = (
+  societies: ActivitySociety[]
+): string[] => {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  societies.forEach((soc) => {
+    (soc.notificarA || []).forEach((raw) => {
+      const em = normalizeEmail(raw);
+      if (em && em.includes('@') && !seen.has(em)) {
+        seen.add(em);
+        out.push(em);
+      }
+    });
+  });
+  return out;
+};
+
+/**
+ * Legacy helper preserved for backwards-compatible imports.
  */
 export const collectResponsibleNotifyEmails = (
   responsibles: ActivityResponsible[]
@@ -1162,23 +1322,32 @@ export const collectResponsibleNotifyEmails = (
 };
 
 /**
- * Resolves completion/closure notification recipients strictly from explicitly configured lists:
- * 1. Custom per-responsible recipients (`responsible.notificarA`),
- * 2. Explicitly added recipients in the Panel de Actividades recipients list (`notificationRecipients`),
- * 3. Optional activity-level extra recipients (`activity.notificarAdicionales`).
- * Never depends on whether a user holds Administrator permissions.
+ * Resolves completion/closure notification recipients strictly by Society:
+ * 1. Destinatarios configured on the activity's society (`society.notificarA`),
+ *    filtering against active entries in `notificationRecipients` when present in the catalog,
+ * 2. Optional activity-level extra recipients (`activity.notificarAdicionales`).
  */
 export const resolveCompletionNotificationRecipients = (params: {
   notificationRecipients: ActivityNotificationRecipient[];
-  responsibleNotifyEmails?: string[];
+  societyNotifyEmails?: string[];
   allResponsibles?: ActivityResponsible[];
   activityExtraEmails?: string[];
-  /** Deprecated — ignored; notifications no longer depend on admin permissions */
+  /** Deprecated — ignored; notifications are configured per society */
+  responsibleNotifyEmails?: string[];
+  /** Deprecated — ignored */
   notifyAdminsAutomatically?: boolean;
-  /** Deprecated — ignored; notifications no longer depend on admin permissions */
+  /** Deprecated — ignored */
   suitePermissionRecords?: UserPermissionRecord[];
 }): { email: string; nombre: string; origen: string }[] => {
   const byEmail = new Map<string, { email: string; nombre: string; origen: string }>();
+
+  const recipientByEmail = new Map<string, ActivityNotificationRecipient>();
+  params.notificationRecipients.forEach((r) => {
+    const em = normalizeEmail(r.email);
+    if (em && em.includes('@')) {
+      recipientByEmail.set(em, r);
+    }
+  });
 
   const nameByEmail = new Map<string, string>();
   (params.allResponsibles || []).forEach((r) => {
@@ -1190,36 +1359,25 @@ export const resolveCompletionNotificationRecipients = (params: {
     if (em && r.nombre) nameByEmail.set(em, r.nombre);
   });
 
-  // 1. Per-responsible configured recipients ("Notificar a" on the user)
-  (params.responsibleNotifyEmails || []).forEach((raw) => {
+  // 1. Per-society configured Destinatarios (`society.notificarA`)
+  (params.societyNotifyEmails || []).forEach((raw) => {
     const em = normalizeEmail(raw);
-    if (em && em.includes('@') && !byEmail.has(em)) {
-      byEmail.set(em, {
-        email: em,
-        nombre: nameByEmail.get(em) || em,
-        origen: 'Destinatario del responsable',
-      });
-    }
+    if (!em || !em.includes('@') || byEmail.has(em)) return;
+    const catalogRec = recipientByEmail.get(em);
+    if (catalogRec && catalogRec.activo === false) return;
+    byEmail.set(em, {
+      email: em,
+      nombre: catalogRec?.nombre || nameByEmail.get(em) || em,
+      origen: 'Destinatario de la sociedad',
+    });
   });
 
-  // 2. Explicitly added general recipients (independent of admin permissions)
-  params.notificationRecipients
-    .filter((r) => r.activo && r.email && r.email.includes('@'))
-    .forEach((r) => {
-      const em = normalizeEmail(r.email);
-      if (!byEmail.has(em)) {
-        byEmail.set(em, {
-          email: em,
-          nombre: r.nombre || em,
-          origen: 'Destinatario agregado',
-        });
-      }
-    });
-
-  // 3. Optional activity-specific recipients
+  // 2. Optional activity-specific recipients
   (params.activityExtraEmails || []).forEach((raw) => {
     const em = normalizeEmail(raw);
     if (em && em.includes('@') && !byEmail.has(em)) {
+      const catalogRec = recipientByEmail.get(em);
+      if (catalogRec && catalogRec.activo === false) return;
       byEmail.set(em, {
         email: em,
         nombre: nameByEmail.get(em) || em,
@@ -1261,35 +1419,64 @@ export const exportActivitiesMatrixToExcel = (
     .filter((a) => a.activa && doesActivityApplyToPeriod(a, data.selectedPeriod))
     .forEach((act) => {
       const row: (string | number)[] = [
-        act.nombre,
+        act.esProcesoAgrupado ? `${act.nombre} [AGRUPADA]` : act.nombre,
         act.periodicidad,
         formatBusinessDayLabel(act.diaSugerido),
       ];
-      activeSocieties.forEach((soc) => {
-        const { ids: respIds } = getEffectiveResponsibleIdsForCell(
-          act,
-          soc,
-          allActiveResponsibleIds
+      if (act.esProcesoAgrupado) {
+        const groupedItem = assignMap.get(
+          makeExecutionId(data.selectedPeriod, act.id, GROUPED_SOCIETY_CODE)
         );
-        if (respIds.length === 0) {
-          row.push('');
-          return;
-        }
-        const execId = makeExecutionId(data.selectedPeriod, act.id, soc.codigo);
-        const item = assignMap.get(execId);
-        const names =
-          item?.responsibleNamesLabel ||
-          respIds
-            .map((id) => respById.get(id)?.nombre)
-            .filter(Boolean)
-            .join(', ');
-        const dateTag = formatShortDateEs(
-          item?.execution.fechaSugerida ||
-            computeSuggestedDateForPeriod(data.selectedPeriod, act.diaSugerido, soc.pais)
-        );
-        const statusTag = item?.execution.estado === 'realizada' ? 'REALIZADA' : 'PENDIENTE';
-        row.push(`${names} (${dateTag}) [${statusTag}]`);
-      });
+        activeSocieties.forEach((soc) => {
+          const { ids: respIds } = getEffectiveResponsibleIdsForCell(
+            act,
+            soc,
+            allActiveResponsibleIds
+          );
+          if (respIds.length === 0) {
+            row.push('');
+            return;
+          }
+          const names =
+            groupedItem?.responsibleNamesLabel ||
+            respIds
+              .map((id) => respById.get(id)?.nombre)
+              .filter(Boolean)
+              .join(', ');
+          const dateTag = formatShortDateEs(
+            groupedItem?.execution.fechaSugerida ||
+              computeSuggestedDateForPeriod(data.selectedPeriod, act.diaSugerido, soc.pais)
+          );
+          const statusTag = groupedItem?.execution.estado === 'realizada' ? 'REALIZADA' : 'PENDIENTE';
+          row.push(`[AGRUPADO] ${names} (${dateTag}) [${statusTag}]`);
+        });
+      } else {
+        activeSocieties.forEach((soc) => {
+          const { ids: respIds } = getEffectiveResponsibleIdsForCell(
+            act,
+            soc,
+            allActiveResponsibleIds
+          );
+          if (respIds.length === 0) {
+            row.push('');
+            return;
+          }
+          const execId = makeExecutionId(data.selectedPeriod, act.id, soc.codigo);
+          const item = assignMap.get(execId);
+          const names =
+            item?.responsibleNamesLabel ||
+            respIds
+              .map((id) => respById.get(id)?.nombre)
+              .filter(Boolean)
+              .join(', ');
+          const dateTag = formatShortDateEs(
+            item?.execution.fechaSugerida ||
+              computeSuggestedDateForPeriod(data.selectedPeriod, act.diaSugerido, soc.pais)
+          );
+          const statusTag = item?.execution.estado === 'realizada' ? 'REALIZADA' : 'PENDIENTE';
+          row.push(`${names} (${dateTag}) [${statusTag}]`);
+        });
+      }
       matrixRows.push(row);
     });
 
@@ -1297,7 +1484,7 @@ export const exportActivitiesMatrixToExcel = (
   wsMatrix['!cols'] = [
     { wch: 46 },
     { wch: 15 },
-    { wch: 16 },
+    { wch: 24 },
     ...activeSocieties.map(() => ({ wch: 32 })),
   ];
 
@@ -1305,7 +1492,10 @@ export const exportActivitiesMatrixToExcel = (
     Periodo: periodLabel,
     Actividad: item.activity.nombre,
     Periodicidad: item.activity.periodicidad,
-    Sociedad: item.society.codigo,
+    Sociedad:
+      item.isGroupedProcess && item.groupedSocieties?.length
+        ? `CONSOLIDADO (${item.groupedSocieties.map((s) => s.codigo).join(', ')})`
+        : item.society.codigo,
     País: normalizeActivityCountry(item.society.pais),
     'Día Hábil': formatBusinessDayLabel(item.activity.diaSugerido),
     Responsables: item.responsibleNamesLabel,
@@ -1396,7 +1586,11 @@ export const buildTasksAdoptionReport = (
       let remindersSentCount = 0;
 
       respItems.forEach((item) => {
-        societiesSet.add(item.society.codigo);
+        if (item.groupedSocieties && item.groupedSocieties.length > 0) {
+          item.groupedSocieties.forEach((s) => societiesSet.add(s.codigo));
+        } else {
+          societiesSet.add(item.society.codigo);
+        }
         if (item.execution.estado === 'realizada') {
           completedCount++;
         }

@@ -103,7 +103,13 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
       if (effectiveScope === 'mine' && currentUserEmail) {
         if (!assignmentIncludesEmail(item, currentUserEmail)) return false;
       }
-      if (societyFilter !== 'ALL' && item.society.codigo !== societyFilter) return false;
+      if (
+        societyFilter !== 'ALL' &&
+        item.society.codigo !== societyFilter &&
+        !item.groupedSocieties?.some((s) => s.codigo === societyFilter)
+      ) {
+        return false;
+      }
       if (
         showTeamView &&
         responsibleFilter !== 'ALL' &&
@@ -124,7 +130,8 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
 
       if (q) {
         const respEmails = item.responsibles.map((r) => r.email).join(' ');
-        const hay = `${item.activity.nombre} ${item.society.codigo} ${item.responsibleNamesLabel} ${respEmails} ${item.execution.comentarioCierre || ''}`.toLowerCase();
+        const groupedCodes = (item.groupedSocieties || []).map((s) => s.codigo).join(' ');
+        const hay = `${item.activity.nombre} ${item.society.codigo} ${groupedCodes} ${item.responsibleNamesLabel} ${respEmails} ${item.execution.comentarioCierre || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -462,11 +469,26 @@ export const ActivitiesExecutionListView: React.FC<ActivitiesExecutionListViewPr
                         </button>
                       </td>
 
-                      <td className="px-3 py-3 align-middle whitespace-nowrap">
-                        <div className="font-bold text-slate-800">{item.society.codigo}</div>
-                        <div className="text-[10px] font-medium text-slate-500">
-                          {normalizeActivityCountry(item.society.pais)}
-                        </div>
+                      <td className="px-3 py-3 align-middle max-w-[200px]">
+                        {item.isGroupedProcess && item.groupedSocieties?.length ? (
+                          <>
+                            <div className="font-bold text-teal-800 whitespace-nowrap">
+                              Agrupado ({item.groupedSocieties.length} soc.)
+                            </div>
+                            <div className="text-[10px] font-medium text-slate-500 truncate">
+                              {item.groupedSocieties.map((s) => s.codigo).join(', ')}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-bold text-slate-800 whitespace-nowrap">
+                              {item.society.codigo}
+                            </div>
+                            <div className="text-[10px] font-medium text-slate-500">
+                              {normalizeActivityCountry(item.society.pais)}
+                            </div>
+                          </>
+                        )}
                       </td>
 
                       <td className="px-3 py-3 align-middle">

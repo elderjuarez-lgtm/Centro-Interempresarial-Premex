@@ -34,7 +34,7 @@ import {
   assignmentIncludesEmail,
   assignmentIncludesResponsibleId,
   buildTasksAdoptionReport,
-  collectResponsibleNotifyEmails,
+  collectSocietyNotifyEmails,
   computeSuggestedDateForPeriod,
   formatDateTimeEs,
   formatPeriodLabel,
@@ -179,7 +179,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
   const [expressSyncDone, setExpressSyncDone] = useState(false);
   const [dismissedAutoDispatchPrompt, setDismissedAutoDispatchPrompt] = useState(false);
 
-  const isAdmin = permissions.isAdmin;
+  const isAdmin = permissions.isAdmin || permissions.isActividadesAdmin;
   const canManageTeam = isActivitiesLeadPermissions(permissions);
   const canDispatchEmails = canManageTeam && permissions.canOperate;
   const hasWorkspaceToken = Boolean(accessToken);
@@ -244,60 +244,75 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     return own.length > 0 ? own : isAdmin ? assignments : [];
   }, [assignments, effectiveUserEmail, isAdmin]);
 
-  const getRecipientsForAssignment = (assignment: MaterializedActivityAssignment) => {
-    const responsibleNotifyEmails = collectResponsibleNotifyEmails([
-      ...assignment.responsibles,
-      ...myResponsibleRecords,
-    ]);
-    return resolveCompletionNotificationRecipients({
+  const getRecipientsForAssignment = (assignment: MaterializedActivityAssignment) =>
+    resolveCompletionNotificationRecipients({
       notificationRecipients: data.notificationRecipients,
-      responsibleNotifyEmails,
+      societyNotifyEmails: collectSocietyNotifyEmails(
+        assignment.groupedSocieties && assignment.groupedSocieties.length > 0
+          ? assignment.groupedSocieties
+          : [assignment.society]
+      ),
       allResponsibles: data.responsibles,
       activityExtraEmails: assignment.activity.notificarAdicionales,
     });
-  };
 
   const resolvedCompletionRecipients = useMemo(() => {
     if (!completingAssignment) {
       return resolveCompletionNotificationRecipients({
         notificationRecipients: data.notificationRecipients,
-        responsibleNotifyEmails: collectResponsibleNotifyEmails(myResponsibleRecords),
+        societyNotifyEmails: collectSocietyNotifyEmails(
+          myPeriodAssignments.flatMap((a) =>
+            a.groupedSocieties && a.groupedSocieties.length > 0
+              ? a.groupedSocieties
+              : [a.society]
+          )
+        ),
         allResponsibles: data.responsibles,
       });
     }
     return resolveCompletionNotificationRecipients({
       notificationRecipients: data.notificationRecipients,
-      responsibleNotifyEmails: collectResponsibleNotifyEmails([
-        ...completingAssignment.responsibles,
-        ...myResponsibleRecords,
-      ]),
+      societyNotifyEmails: collectSocietyNotifyEmails(
+        completingAssignment.groupedSocieties && completingAssignment.groupedSocieties.length > 0
+          ? completingAssignment.groupedSocieties
+          : [completingAssignment.society]
+      ),
       allResponsibles: data.responsibles,
       activityExtraEmails: completingAssignment.activity.notificarAdicionales,
     });
   }, [
     data.notificationRecipients,
     data.responsibles,
-    myResponsibleRecords,
+    myPeriodAssignments,
     completingAssignment,
   ]);
 
   const generalCompletionRecipients = useMemo(
     () =>
-      resolveCompletionNotificationRecipients({
-        notificationRecipients: data.notificationRecipients,
-        allResponsibles: data.responsibles,
-      }),
-    [data.notificationRecipients, data.responsibles]
+      data.notificationRecipients
+        .filter((r) => r.activo && r.email && r.email.includes('@'))
+        .map((r) => ({
+          email: normalizeEmail(r.email),
+          nombre: r.nombre || r.email,
+          origen: 'Destinatario en catálogo',
+        })),
+    [data.notificationRecipients]
   );
 
   const closureRecipients = useMemo(
     () =>
       resolveCompletionNotificationRecipients({
         notificationRecipients: data.notificationRecipients,
-        responsibleNotifyEmails: collectResponsibleNotifyEmails(myResponsibleRecords),
+        societyNotifyEmails: collectSocietyNotifyEmails(
+          myPeriodAssignments.flatMap((a) =>
+            a.groupedSocieties && a.groupedSocieties.length > 0
+              ? a.groupedSocieties
+              : [a.society]
+          )
+        ),
         allResponsibles: data.responsibles,
       }),
-    [data.notificationRecipients, data.responsibles, myResponsibleRecords]
+    [data.notificationRecipients, data.responsibles, myPeriodAssignments]
   );
 
   const closureExecutionId = useMemo(
@@ -393,6 +408,7 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
           otherCount,
         };
       })
+      .filter((target) => target.items.length > 0 || isAdmin)
       .sort((a, b) => b.items.length - a.items.length || a.responsible.nombre.localeCompare(b.responsible.nombre));
   };
 
@@ -1634,12 +1650,12 @@ export const ActivitiesModuleWorkspace: React.FC<ActivitiesModuleWorkspaceProps>
     setFeedbackBanner({
       type: 'info',
       message: enabled
-        ? `Entrega automática activada: al ingresar a cada periodo habilitado (día ${AUTO_ACTIVATION_DAY}) se preparará la carga a tu lista de Google Tasks.`
+        ? `Entrega automática activada: al ingresar a cada periodo habilitado (día ${AUTO_ACTIVATION_DAY} de su mismo mes) se preparará la carga a tu lista de Google Tasks.`
         : 'Entrega automática de Google Tasks desactivada para tu usuario.',
     });
   };
 
-  // ---------- Admin / Area Lead Day-20 Period Activation & Email + Tasks Dispatch ----------
+  // ---------- Admin / Area Lead Same-Month Day-20 Period Activation & Email + Tasks Dispatch ----------
   const handleRequestActivateAndNotifyDatabase = (
     periodKey: string,
     customMessage?: string

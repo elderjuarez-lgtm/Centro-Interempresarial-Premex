@@ -408,7 +408,16 @@ export const CompleteActivityModal: React.FC<CompleteActivityModalProps> = ({
           <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5">
             <div>
               <div className="text-slate-400 font-medium">Sociedad</div>
-              <div className="font-bold text-slate-900 mt-0.5">{assignment.society.codigo}</div>
+              {assignment.isGroupedProcess && assignment.groupedSocieties?.length ? (
+                <div className="font-bold text-slate-900 mt-0.5">
+                  Agrupado ({assignment.groupedSocieties.length})
+                  <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+                    {assignment.groupedSocieties.map((s) => s.codigo).join(', ')}
+                  </div>
+                </div>
+              ) : (
+                <div className="font-bold text-slate-900 mt-0.5">{assignment.society.codigo}</div>
+              )}
             </div>
             <div>
               <div className="text-slate-400 font-medium">Periodo</div>
@@ -525,7 +534,7 @@ export const CompleteActivityModal: React.FC<CompleteActivityModalProps> = ({
                     <div className="text-slate-600 font-mono text-[11px] break-all mt-1">
                       {recipients.length > 0
                         ? recipients.map((r) => r.email).join(', ')
-                        : 'Sin destinatarios configurados en Catálogo.'}
+                        : 'Sin destinatarios asignados a esta sociedad en Catálogo > Sociedades.'}
                     </div>
                   </div>
                 </label>

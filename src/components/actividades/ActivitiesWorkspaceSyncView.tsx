@@ -362,7 +362,7 @@ export const ActivitiesWorkspaceSyncView: React.FC<ActivitiesWorkspaceSyncViewPr
             <div>
               <div className="text-xs font-medium text-slate-500 flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-emerald-700">
-                  Aviso automático al ingresar desde el día {AUTO_ACTIVATION_DAY}
+                  Habilitación el día {AUTO_ACTIVATION_DAY} de su mismo mes
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>Vencimientos en {duePeriodLabel}</span>

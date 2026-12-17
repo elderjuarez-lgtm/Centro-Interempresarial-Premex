@@ -9,7 +9,7 @@ import {
 } from '../types';
 import { DEFAULT_ACTIVITY_COUNTRY, normalizeActivityCountry } from './countryHolidays';
 import { normalizeEmail } from './permissions';
-import { isClosureExecutionId, makeExecutionId } from './activities';
+import { GROUPED_SOCIETY_CODE, isClosureExecutionId, makeExecutionId } from './activities';
 
 export interface BulkSheetInput {
   title: string;
@@ -305,6 +305,14 @@ const parseBusinessDayValue = (
     };
   }
   if (
+    norm.includes('mismo mes') ||
+    norm.includes('este mes') ||
+    norm === 'dia 0' ||
+    norm === '0'
+  ) {
+    return { dia: 0, defaulted: false };
+  }
+  if (
     norm.includes('ultimo') ||
     norm.includes('ultima') ||
     norm.includes('fin de mes') ||
@@ -315,7 +323,7 @@ const parseBusinessDayValue = (
   }
   const numMatch = /(\d{1,2})/.exec(norm);
   if (numMatch) {
-    const n = Math.min(31, Math.max(1, Number(numMatch[1])));
+    const n = Math.min(31, Math.max(0, Number(numMatch[1])));
     return { dia: n, defaulted: false };
   }
   return {
@@ -868,6 +876,9 @@ export const parseActivitiesBulkSource = (params: {
       nombre: socCol.nombre.slice(0, 120),
       pais: socCol.pais,
       responsablesIds: Array.from(respIdsInSoc),
+      ...(socCol.existingSoc?.notificarA?.length
+        ? { notificarA: socCol.existingSoc.notificarA }
+        : {}),
       activa: true,
     };
 
@@ -926,6 +937,9 @@ export const parseActivitiesBulkSource = (params: {
       descripcion: existingAct?.descripcion || '',
       responsablesPorSociedad,
       aplicarATodosResponsables: false,
+      ...(typeof existingAct?.esProcesoAgrupado === 'boolean'
+        ? { esProcesoAgrupado: existingAct.esProcesoAgrupado }
+        : {}),
       ...(existingAct?.notificarAdicionales?.length
         ? { notificarAdicionales: existingAct.notificarAdicionales }
         : {}),
@@ -1053,7 +1067,10 @@ export const parseActivitiesBulkSource = (params: {
       preservedExecutions[execId] = rec;
       return;
     }
-    if (validActIds.has(rec.activityId) && validSocCodes.has(rec.societyCode)) {
+    if (
+      validActIds.has(rec.activityId) &&
+      (validSocCodes.has(rec.societyCode) || rec.societyCode === GROUPED_SOCIETY_CODE)
+    ) {
       preservedExecutions[
         makeExecutionId(rec.periodKey, rec.activityId, rec.societyCode)
       ] = rec;

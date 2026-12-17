@@ -1339,7 +1339,9 @@ export default function App() {
   ) => {
     setActivitiesWorkspace((prev) => {
       const candidate = updater(prev);
-      const safeNext: ActivitiesWorkspaceData = effectivePermissions.isAdmin
+      const isActivitiesAdmin =
+        effectivePermissions.isAdmin || effectivePermissions.isActividadesAdmin;
+      const safeNext: ActivitiesWorkspaceData = isActivitiesAdmin
         ? candidate
         : {
             ...prev,

@@ -203,6 +203,8 @@ export type ModuleCompaniesMap = Record<FunctionalModuleId, ModuleCompanyEntry[]
 export interface ModuleCompanyPermission {
   scope: CompanyAccessScope;
   companies: string[];
+  /** Permite administrar catálogos y ver todo dentro de este módulo (ej. Panel de Actividades) */
+  isModuleAdmin?: boolean;
 }
 
 export type ModuleCompanyScopeMap = Partial<Record<FunctionalModuleId, ModuleCompanyPermission>>;
@@ -251,6 +253,8 @@ export interface EffectivePermissions {
   isAuthorized: boolean;
   isSuperAdmin: boolean;
   isAdmin: boolean;
+  /** Administrador específico de la app Panel de Actividades (puede editar catálogos y ver todo en esa app) */
+  isActividadesAdmin: boolean;
   canOperate: boolean;
   isReadOnly: boolean;
   canCloseMonth: boolean;
@@ -879,6 +883,8 @@ export interface ActivitySociety {
   pais?: string;
   /** Uno o varios responsables asignados directamente a esta sociedad */
   responsablesIds?: string[];
+  /** Correos de Destinatarios a quienes se notifica por Gmail al cumplir actividades de esta sociedad */
+  notificarA?: string[];
   activa: boolean;
 }
 
@@ -898,13 +904,15 @@ export interface ActivityTemplate {
   periodicidad: ActivityPeriodicity;
   /** Meses de cierre (1..12) en que aplica la actividad. Mensual/Semanal = todos; Trimestral default [3,6,9,12]; Semestral [6,12]; Anual [12]. */
   mesesAplicables?: number[];
-  /** Día hábil sugerido del mes siguiente al cierre para cumplimiento (1..31; excluye sábados, domingos y feriados oficiales del país de cada empresa) */
+  /** Día hábil sugerido: 0 = último día hábil del mismo mes habilitado; 1..31 = día hábil del mes siguiente (excluye sábados, domingos y feriados oficiales del país de cada empresa) */
   diaSugerido: number;
   descripcion?: string;
   /** Mapa codigoSociedad -> lista de responsibleIds (vacío si no aplica a esa sociedad) */
   responsablesPorSociedad: Record<string, string[]>;
   /** Si es true, activa automáticamente para los responsables de cada sociedad sin asignación manual previa */
   aplicarATodosResponsables?: boolean;
+  /** Si es true, agrupa todas las sociedades aplicables en un único proceso/tarea consolidada en lugar de crear una tarea por sociedad */
+  esProcesoAgrupado?: boolean;
   /** Correos adicionales específicos de esta actividad para notificar cumplimiento */
   notificarAdicionales?: string[];
   activa: boolean;
