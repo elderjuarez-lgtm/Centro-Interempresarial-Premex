@@ -709,6 +709,11 @@ export interface ViaticoConsultor {
   activo: boolean;
 }
 
+export interface ViaticoExtraDistributionSelection {
+  optionId: string;
+  value: number;
+}
+
 export interface ViaticoExpenseItem {
   id: string;
   fechaDoc: string; // DD/MM/YYYY
@@ -739,9 +744,10 @@ export interface ViaticoExpenseItem {
   odooExpenseType?: OdooExpenseType; // 'Gasto' | 'Tarjeta'
   odooJournal?: string; // e.g. 'PROV. CAJAS CHICAS'
   odooPaymentReference?: string; // e.g. 'LIQ. GTS S-44 ...'
-  // Distribución de gastos (IDP, Intecap, Propina, Varios cecos, etc.)
+  // Distribución de gastos (IDP, Intecap, Propina, Varios cecos, etc. — combinables entre sí)
   odooDistributionOptionId?: string;
   odooDistributionValue?: number;
+  odooExtraDistributions?: ViaticoExtraDistributionSelection[];
   odooSplitCount?: number;
   odooSplitCostCentersText?: string;
   odooSplitCostCenters?: string[];

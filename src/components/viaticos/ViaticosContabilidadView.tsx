@@ -32,6 +32,7 @@ import {
   ViaticoConsultor,
   ViaticoCurrency,
   ViaticoExpenseItem,
+  ViaticoExtraDistributionSelection,
   ViaticoLiquidation,
   ViaticoLiquidationStatus,
   ViaticoOdooCatalogs,
@@ -46,6 +47,7 @@ import {
 } from '../../utils/viaticos';
 import {
   findMatchingCostCenterEntry,
+  formatAnalyticDistributionJson,
   mergeOdooCatalogsWithDefaults,
 } from '../../utils/viaticosOdooCatalogs';
 import {
@@ -2652,45 +2654,99 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
     [row.odooDistributionOptionId, resolvedCatalogs.expenseDistributions]
   );
 
-  const [localValueText, setLocalValueText] = useState<string>(() =>
-    row.odooDistributionValue && row.odooDistributionValue > 0
-      ? String(row.odooDistributionValue)
-      : ''
+  const activeExtraChargeOptions = useMemo(
+    () =>
+      resolvedCatalogs.expenseDistributions.filter(
+        (d) => d.mode === 'extra_charge' && d.activo !== false
+      ),
+    [resolvedCatalogs.expenseDistributions]
   );
+
+  const multiCecoOption = useMemo(
+    () =>
+      resolvedCatalogs.expenseDistributions.find(
+        (d) => d.mode === 'multi_ceco' && d.activo !== false
+      ) ||
+      resolvedCatalogs.expenseDistributions.find((d) => d.mode === 'multi_ceco'),
+    [resolvedCatalogs.expenseDistributions]
+  );
+
+  const activeExtras = useMemo<ViaticoExtraDistributionSelection[]>(() => {
+    if (Array.isArray(row.odooExtraDistributions) && row.odooExtraDistributions.length > 0) {
+      return row.odooExtraDistributions;
+    }
+    if (selectedDistOption?.mode === 'extra_charge') {
+      return [
+        {
+          optionId: selectedDistOption.id,
+          value: Number(row.odooDistributionValue) || 0,
+        },
+      ];
+    }
+    return [];
+  }, [row.odooExtraDistributions, row.odooDistributionValue, selectedDistOption]);
+
+  const distMode = selectedDistOption?.mode || row.odooDistributionMode;
+  const isMultiCeco = Boolean(
+    row.odooMultiCecoEnabled ||
+      distMode === 'multi_ceco' ||
+      (row.splitTotal || 1) >= 2 ||
+      (row.odooSplitCount || 0) >= 2
+  );
+
+  const [localExtraValues, setLocalExtraValues] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    activeExtras.forEach((ex) => {
+      map[ex.optionId] = ex.value > 0 ? String(ex.value) : '';
+    });
+    return map;
+  });
   const [localSplitText, setLocalSplitText] = useState<string>(() =>
     row.odooSplitCount && row.odooSplitCount >= 2 ? String(row.odooSplitCount) : '2'
   );
   const [localCecosText, setLocalCecosText] = useState<string>(
     () => row.odooSplitCostCentersText || (row.odooSplitCostCenters || []).join(', ')
   );
+  const [localSingleAnalyticText, setLocalSingleAnalyticText] = useState<string>(
+    () => row.analytic_distribution || ''
+  );
+  const [customPopoverCeco, setCustomPopoverCeco] = useState<string>('');
   const [isCecoPickerOpen, setIsCecoPickerOpen] = useState(false);
   const [pickerPos, setPickerPos] = useState<{ top: number; left: number } | null>(null);
-  const valueFocusedRef = useRef(false);
+  const [isDistPopoverOpen, setIsDistPopoverOpen] = useState(false);
+  const [distPopoverPos, setDistPopoverPos] = useState<{ top: number; left: number } | null>(null);
+
+  const focusedExtraIdRef = useRef<string | null>(null);
   const splitFocusedRef = useRef(false);
   const cecosFocusedRef = useRef(false);
+  const singleAnalyticFocusedRef = useRef(false);
   const cecoBtnRef = useRef<HTMLButtonElement | null>(null);
   const cecoPopoverRef = useRef<HTMLDivElement | null>(null);
+  const distBtnRef = useRef<HTMLButtonElement | null>(null);
+  const distPopoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync controlled inputs if external row state changes while not actively focused
   useEffect(() => {
-    if (valueFocusedRef.current) return;
-    const extVal =
-      row.odooDistributionValue && row.odooDistributionValue > 0
-        ? String(row.odooDistributionValue)
-        : '';
-    if (Number(localValueText || 0) !== Number(extVal || 0)) {
-      setLocalValueText(extVal);
-    }
-  }, [row.odooDistributionValue, row.odooDistributionOptionId]);
+    setLocalExtraValues((prev) => {
+      const next: Record<string, string> = {};
+      activeExtras.forEach((ex) => {
+        if (focusedExtraIdRef.current === ex.optionId) {
+          next[ex.optionId] = prev[ex.optionId] ?? (ex.value > 0 ? String(ex.value) : '');
+        } else {
+          next[ex.optionId] = ex.value > 0 ? String(ex.value) : '';
+        }
+      });
+      return next;
+    });
+  }, [activeExtras]);
 
   useEffect(() => {
     if (splitFocusedRef.current) return;
     const extSplit =
       row.odooSplitCount && row.odooSplitCount >= 2 ? String(row.odooSplitCount) : '2';
-    if (localSplitText !== extSplit && row.odooDistributionMode === 'multi_ceco') {
+    if (localSplitText !== extSplit && isMultiCeco) {
       setLocalSplitText(extSplit);
     }
-  }, [row.odooSplitCount, row.odooDistributionMode, row.odooDistributionOptionId]);
+  }, [row.odooSplitCount, isMultiCeco]);
 
   useEffect(() => {
     if (cecosFocusedRef.current || isCecoPickerOpen) return;
@@ -2700,6 +2756,14 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
       setLocalCecosText(extText);
     }
   }, [row.odooSplitCostCentersText, row.odooSplitCostCenters, isCecoPickerOpen]);
+
+  useEffect(() => {
+    if (singleAnalyticFocusedRef.current) return;
+    const ext = row.analytic_distribution || '';
+    if (ext !== localSingleAnalyticText) {
+      setLocalSingleAnalyticText(ext);
+    }
+  }, [row.analytic_distribution]);
 
   useEffect(() => {
     if (!isCecoPickerOpen) return;
@@ -2721,6 +2785,27 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
       window.removeEventListener('resize', handleScroll);
     };
   }, [isCecoPickerOpen]);
+
+  useEffect(() => {
+    if (!isDistPopoverOpen) return;
+    const handleOutside = (ev: MouseEvent) => {
+      const target = ev.target as Node;
+      if (
+        distPopoverRef.current?.contains(target) ||
+        distBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsDistPopoverOpen(false);
+    };
+    const handleScroll = () => setIsDistPopoverOpen(false);
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('resize', handleScroll);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, [isDistPopoverOpen]);
 
   const activeCostCenters = useMemo(
     () => resolvedCatalogs.costCenters.filter((cc) => cc.activo !== false),
@@ -2761,6 +2846,34 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
     onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
       odooSplitCostCenters: nextList,
       odooSplitCostCentersText: nextText,
+      ...(nextList.length >= 2
+        ? { odooSplitCount: Math.max(2, Math.min(30, nextList.length)) }
+        : {}),
+    });
+  };
+
+  const handleAddCustomCecoInPopover = () => {
+    if (!onUpdateExpenseItemOdoo || !customPopoverCeco.trim()) return;
+    const tokens = customPopoverCeco
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    const nextList = [...selectedCecoCodes];
+    tokens.forEach((tok) => {
+      if (!nextList.some((x) => x.trim().toUpperCase() === tok.toUpperCase())) {
+        nextList.push(tok);
+      }
+    });
+    const nextText = nextList.join(', ');
+    setLocalCecosText(nextText);
+    setCustomPopoverCeco('');
+    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+      odooSplitCostCenters: nextList,
+      odooSplitCostCentersText: nextText,
+      ...(nextList.length >= 2
+        ? { odooSplitCount: Math.max(2, Math.min(30, nextList.length)) }
+        : {}),
     });
   };
 
@@ -2769,10 +2882,11 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
       setIsCecoPickerOpen(false);
       return;
     }
+    setIsDistPopoverOpen(false);
     const rect = cecoBtnRef.current?.getBoundingClientRect();
     if (rect) {
-      const popoverW = 260;
-      const popoverH = 250;
+      const popoverW = 280;
+      const popoverH = 290;
       const left = Math.max(8, Math.min(window.innerWidth - popoverW - 12, rect.right - popoverW));
       const spaceBelow = window.innerHeight - rect.bottom;
       const top =
@@ -2784,8 +2898,113 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
     setIsCecoPickerOpen(true);
   };
 
+  const openDistPopover = () => {
+    if (isDistPopoverOpen) {
+      setIsDistPopoverOpen(false);
+      return;
+    }
+    setIsCecoPickerOpen(false);
+    const rect = distBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const popoverW = 300;
+      const popoverH = 310;
+      const left = Math.max(8, Math.min(window.innerWidth - popoverW - 12, rect.left));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow >= popoverH + 8
+          ? rect.bottom + 4
+          : Math.max(8, rect.top - popoverH - 4);
+      setDistPopoverPos({ top, left });
+    }
+    setIsDistPopoverOpen(true);
+  };
+
   const origAmount = row.originalTotalAmountCurrency ?? row.total_amount_currency;
-  const distMode = selectedDistOption?.mode || row.odooDistributionMode;
+
+  const commitDistributionsUpdate = (
+    nextMultiCeco: boolean,
+    nextExtras: ViaticoExtraDistributionSelection[],
+    nextSplitCount?: number
+  ) => {
+    if (!onUpdateExpenseItemOdoo) return;
+    const multiId = multiCecoOption?.id || 'dist-varios-cecos';
+    const resolvedSplit = nextMultiCeco
+      ? Math.max(
+          2,
+          Math.min(
+            30,
+            nextSplitCount ?? (selectedCecoCodes.length >= 2 ? selectedCecoCodes.length : row.odooSplitCount || 2)
+          )
+        )
+      : undefined;
+
+    if (nextMultiCeco) {
+      setLocalSplitText(String(resolvedSplit || 2));
+    } else {
+      setLocalSplitText('2');
+      setLocalCecosText('');
+    }
+
+    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+      odooExtraDistributions: nextExtras,
+      odooDistributionValue: nextExtras[0]?.value || 0,
+      odooDistributionOptionId: nextMultiCeco
+        ? multiId
+        : nextExtras[0]?.optionId || '',
+      odooSplitCount: resolvedSplit,
+      ...(nextMultiCeco
+        ? {}
+        : {
+            odooSplitCostCentersText: '',
+            odooSplitCostCenters: [],
+          }),
+    });
+  };
+
+  const handleToggleMultiCeco = () => {
+    commitDistributionsUpdate(!isMultiCeco, activeExtras);
+  };
+
+  const handleToggleExtraOption = (optionId: string) => {
+    const exists = activeExtras.some((e) => e.optionId === optionId);
+    const nextExtras = exists
+      ? activeExtras.filter((e) => e.optionId !== optionId)
+      : [...activeExtras, { optionId, value: 0 }];
+    commitDistributionsUpdate(isMultiCeco, nextExtras);
+  };
+
+  const handleExtraValueChange = (optionId: string, raw: string) => {
+    setLocalExtraValues((prev) => ({ ...prev, [optionId]: raw }));
+    if (!onUpdateExpenseItemOdoo) return;
+    const parsed = parseFloat(raw);
+    const clamped =
+      Number.isFinite(parsed) && raw.trim() !== ''
+        ? Math.max(0, Math.min(origAmount, Math.round(parsed * 100) / 100))
+        : 0;
+    const exists = activeExtras.some((e) => e.optionId === optionId);
+    const nextExtras = exists
+      ? activeExtras.map((e) => (e.optionId === optionId ? { ...e, value: clamped } : e))
+      : [...activeExtras, { optionId, value: clamped }];
+    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+      odooExtraDistributions: nextExtras,
+      odooDistributionValue: nextExtras[0]?.value || 0,
+    });
+  };
+
+  const distSummaryLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (isMultiCeco) {
+      parts.push(`${row.splitTotal || row.odooSplitCount || 2} CECOs`);
+    }
+    activeExtras.forEach((ex) => {
+      const opt = resolvedCatalogs.expenseDistributions.find((d) => d.id === ex.optionId);
+      parts.push(opt?.nombre || ex.optionId);
+    });
+    return parts.length > 0 ? parts.join(' + ') : 'Sin distribución';
+  }, [isMultiCeco, row.splitTotal, row.odooSplitCount, activeExtras, resolvedCatalogs.expenseDistributions]);
+
+  const hasPositiveExtras = activeExtras.some((e) => e.value > 0);
+  const datalistIdSingleCC = `cc-single-${row.rowKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
   const stickyCellBg = isSubRow
     ? 'bg-[#f0fdfa] group-hover:bg-[#ccfbf1]'
@@ -2837,15 +3056,13 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
         className={`py-2 px-2.5 w-[116px] min-w-[116px] max-w-[116px] sticky left-[200px] z-10 text-right font-mono font-bold tabular-nums text-zinc-900 border-r border-stone-200 shadow-[3px_0_8px_-3px_rgba(0,0,0,0.12)] ${stickyCellBg}`}
       >
         <div>{row.total_amount_currency.toFixed(2)}</div>
-        {!isSubRow &&
-          ((distMode === 'extra_charge' && (row.odooDistributionValue || 0) > 0) ||
-            (distMode === 'multi_ceco' && (row.splitTotal || 1) >= 2)) && (
-            <div className="text-[10px] font-normal text-stone-400">
-              {distMode === 'multi_ceco'
-                ? `1/${row.splitTotal} de ${origAmount.toFixed(2)}`
-                : `de ${origAmount.toFixed(2)}`}
-            </div>
-          )}
+        {!isSubRow && (hasPositiveExtras || (isMultiCeco && (row.splitTotal || 1) >= 2)) && (
+          <div className="text-[10px] font-normal text-stone-400">
+            {isMultiCeco && (row.splitTotal || 1) >= 2
+              ? `1/${row.splitTotal} de ${origAmount.toFixed(2)}`
+              : `de ${origAmount.toFixed(2)}`}
+          </div>
+        )}
       </td>
 
       {/* 3. tax_ids (no sticky) */}
@@ -2896,37 +3113,69 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
         {row.Partner_id || '—'}
       </td>
 
-      {/* 6. analytic_distribution (CECO) */}
+      {/* 6. analytic_distribution (CECO editable o del catálogo) */}
       <td className="py-2 px-3">
         {!isSubRow && canOperate && onUpdateExpenseItemOdoo ? (
-          <select
-            value={row.analytic_distribution}
-            onChange={(e) => {
-              const nextAnalytic = e.target.value;
-              const ccEntry = resolvedCatalogs.costCenters.find(
-                (cc) => cc.analyticDistribution === nextAnalytic
-              );
-              onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                odooAnalyticDistribution: nextAnalytic,
-                odooCostCenterCode: ccEntry?.cuentaAnalitica || '',
-              });
-            }}
-            aria-label="analytic_distribution"
-            className="w-44 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
-          >
-            {!resolvedCatalogs.costCenters.some(
-              (cc) => cc.analyticDistribution === row.analytic_distribution
-            ) && (
-              <option value={row.analytic_distribution}>
-                {row.analytic_distribution || 'Sin asignar'}
-              </option>
+          <div className="space-y-0.5">
+            <input
+              type="text"
+              list={datalistIdSingleCC}
+              value={localSingleAnalyticText}
+              placeholder="Ej. GT10000300 o {}"
+              onFocus={() => {
+                singleAnalyticFocusedRef.current = true;
+              }}
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                setLocalSingleAnalyticText(rawVal);
+                const trimmed = rawVal.trim();
+                if (!trimmed) {
+                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                    odooAnalyticDistribution: '',
+                    odooCostCenterCode: '',
+                  });
+                  return;
+                }
+                const ccEntry = findMatchingCostCenterEntry(
+                  trimmed,
+                  trimmed,
+                  resolvedCatalogs.costCenters
+                );
+                if (ccEntry) {
+                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                    odooAnalyticDistribution: ccEntry.analyticDistribution,
+                    odooCostCenterCode: ccEntry.cuentaAnalitica,
+                  });
+                } else {
+                  const isNumericOrJson =
+                    /^\d+$/.test(trimmed) || (trimmed.startsWith('{') && trimmed.endsWith('}'));
+                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                    odooCostCenterCode: trimmed,
+                    odooAnalyticDistribution: isNumericOrJson
+                      ? formatAnalyticDistributionJson(trimmed)
+                      : '',
+                  });
+                }
+              }}
+              onBlur={() => {
+                singleAnalyticFocusedRef.current = false;
+              }}
+              aria-label="analytic_distribution"
+              className="w-44 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+            />
+            <datalist id={datalistIdSingleCC}>
+              {activeCostCenters.map((cc) => (
+                <option key={cc.id} value={cc.analyticDistribution}>
+                  {cc.cuentaAnalitica}
+                </option>
+              ))}
+            </datalist>
+            {row.costCenterLabel && (
+              <div className="text-[10px] text-stone-400 truncate max-w-[176px]" title={row.costCenterLabel}>
+                {row.costCenterLabel}
+              </div>
             )}
-            {activeCostCenters.map((cc) => (
-              <option key={cc.id} value={cc.analyticDistribution}>
-                {cc.analyticDistribution} · {cc.cuentaAnalitica}
-              </option>
-            ))}
-          </select>
+          </div>
         ) : (
           <span className="font-mono text-[11px] text-teal-700">
             {row.analytic_distribution || 'Sin asignar'}
@@ -2940,52 +3189,70 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
           <span className="font-mono text-[11px] text-stone-500">
             {row.costCenterLabel || '—'}
           </span>
-        ) : distMode === 'multi_ceco' ? (
+        ) : isMultiCeco ? (
           canOperate && onUpdateExpenseItemOdoo ? (
-            <div className="flex items-center gap-1.5 min-w-[230px]">
-              <input
-                type="text"
-                value={localCecosText}
-                placeholder="Ej. GT10000300, GT10000601"
-                onFocus={() => {
-                  cecosFocusedRef.current = true;
-                }}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  setLocalCecosText(text);
-                  const tokens = text
-                    .split(/[,;\n]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                    odooSplitCostCentersText: text,
-                    odooSplitCostCenters: tokens,
-                  });
-                }}
-                onBlur={() => {
-                  cecosFocusedRef.current = false;
-                }}
-                aria-label="Cecos separados por coma"
-                className="w-40 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
-              />
-              <button
-                ref={cecoBtnRef}
-                type="button"
-                onClick={openCecoPicker}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
-                title="Seleccionar múltiples centros de costo"
-              >
-                <span>{selectedCecoCodes.length || 'Elegir'}</span>
-                <ChevronDown className="w-3 h-3" />
-              </button>
+            <div className="space-y-1 min-w-[235px]">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={localCecosText}
+                  placeholder="Digita CECOs separados por coma"
+                  onFocus={() => {
+                    cecosFocusedRef.current = true;
+                  }}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    setLocalCecosText(text);
+                    const tokens = text
+                      .split(/[,;\n]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                      odooSplitCostCentersText: text,
+                      odooSplitCostCenters: tokens,
+                      ...(tokens.length >= 2
+                        ? { odooSplitCount: Math.max(2, Math.min(30, tokens.length)) }
+                        : {}),
+                    });
+                  }}
+                  onBlur={() => {
+                    cecosFocusedRef.current = false;
+                  }}
+                  aria-label="Cecos separados por coma"
+                  className="w-40 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+                />
+                <button
+                  ref={cecoBtnRef}
+                  type="button"
+                  onClick={openCecoPicker}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                  title="Seleccionar o digitar centros de costo"
+                >
+                  <span>{selectedCecoCodes.length || 'Elegir'}</span>
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+              </div>
+              {activeExtras.length > 0 && (
+                <div className="text-[10px] text-stone-500 truncate max-w-[235px]">
+                  +{' '}
+                  {activeExtras
+                    .map((ex) => {
+                      const opt = resolvedCatalogs.expenseDistributions.find(
+                        (d) => d.id === ex.optionId
+                      );
+                      return opt?.nombre || ex.optionId;
+                    })
+                    .join(', ')}
+                </div>
+              )}
 
               {isCecoPickerOpen && pickerPos && (
                 <div
                   ref={cecoPopoverRef}
                   style={{ top: pickerPos.top, left: pickerPos.left }}
-                  className="fixed z-50 w-[260px] bg-white rounded-xl border border-stone-200 shadow-xl p-2 space-y-1.5"
+                  className="fixed z-50 w-[280px] bg-white rounded-xl border border-stone-200 shadow-xl p-2.5 space-y-2"
                 >
-                  <div className="flex items-center justify-between px-1 pb-1 border-b border-stone-100">
+                  <div className="flex items-center justify-between px-0.5 pb-1.5 border-b border-stone-100">
                     <span className="text-[11px] font-bold text-zinc-800">
                       Cecos ({selectedCecoCodes.length})
                     </span>
@@ -2997,7 +3264,29 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
                       Listo
                     </button>
                   </div>
-                  <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5">
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={customPopoverCeco}
+                      onChange={(e) => setCustomPopoverCeco(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomCecoInPopover();
+                        }
+                      }}
+                      placeholder="Digitar CECO..."
+                      className="flex-1 px-2 py-1 text-[11px] font-mono rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomCecoInPopover}
+                      className="px-2 py-1 text-[11px] font-semibold bg-zinc-900 text-white rounded-lg hover:bg-zinc-800 cursor-pointer shrink-0"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
                     {activeCostCenters.map((cc) => {
                       const checked = isCodeSelected(cc.codigo, cc.analyticDistribution);
                       return (
@@ -3029,9 +3318,16 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
               {row.odooSplitCostCentersText || '—'}
             </span>
           )
-        ) : distMode === 'extra_charge' && selectedDistOption ? (
-          <div className="max-w-[210px] truncate text-[10px] text-stone-500" title={selectedDistOption.expenseCodeLabel}>
-            {selectedDistOption.expenseCodeLabel || 'Cuenta original'}
+        ) : activeExtras.length > 0 ? (
+          <div className="max-w-[220px] truncate text-[10px] text-stone-500">
+            {activeExtras
+              .map((ex) => {
+                const opt = resolvedCatalogs.expenseDistributions.find(
+                  (d) => d.id === ex.optionId
+                );
+                return opt?.expenseCodeLabel || opt?.nombre || 'Cuenta original';
+              })
+              .join(' · ')}
           </div>
         ) : (
           <span className="text-[11px] text-stone-400">—</span>
@@ -3054,74 +3350,139 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
         {row.currency_id}
       </td>
 
-      {/* 11. Distribuir gastos */}
+      {/* 11. Distribuir gastos (Dualidad: Varios cecos + múltiples impuestos) */}
       <td className="py-2 px-3">
         {isSubRow ? (
           <span className="inline-flex items-center px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold whitespace-nowrap">
             ↳ Línea adicional
           </span>
         ) : canOperate && onUpdateExpenseItemOdoo ? (
-          <select
-            value={row.odooDistributionOptionId || ''}
-            onChange={(e) => {
-              const optId = e.target.value;
-              if (!optId) {
-                setLocalValueText('');
-                setLocalSplitText('2');
-                setLocalCecosText('');
-                onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                  odooDistributionOptionId: '',
-                  odooDistributionValue: 0,
-                  odooSplitCount: undefined,
-                  odooSplitCostCentersText: '',
-                  odooSplitCostCenters: [],
-                });
-                return;
-              }
-              const opt = resolvedCatalogs.expenseDistributions.find((d) => d.id === optId);
-              if (!opt) return;
-              if (opt.mode === 'multi_ceco') {
-                const nextCount =
-                  row.odooSplitCount && row.odooSplitCount >= 2 ? row.odooSplitCount : 2;
-                setLocalSplitText(String(nextCount));
-                setLocalValueText('');
-                onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                  odooDistributionOptionId: opt.id,
-                  odooDistributionValue: 0,
-                  odooSplitCount: nextCount,
-                });
-              } else {
-                const nextVal =
-                  row.odooDistributionValue && row.odooDistributionValue > 0
-                    ? row.odooDistributionValue
-                    : 0;
-                setLocalValueText(nextVal > 0 ? String(nextVal) : '');
-                onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                  odooDistributionOptionId: opt.id,
-                  odooDistributionValue: nextVal,
-                  odooSplitCount: undefined,
-                });
-              }
-            }}
-            aria-label="Distribuir gastos"
-            className="w-40 px-2 py-1 text-[11px] font-medium rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
-          >
-            <option value="">Sin distribución</option>
-            {selectedDistOption && selectedDistOption.activo === false && (
-              <option value={selectedDistOption.id}>{selectedDistOption.nombre}</option>
+          <>
+            <button
+              ref={distBtnRef}
+              type="button"
+              onClick={openDistPopover}
+              className={`w-44 inline-flex items-center justify-between gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border text-left cursor-pointer transition-colors ${
+                isMultiCeco || activeExtras.length > 0
+                  ? 'border-teal-300 bg-teal-50/70 text-teal-900'
+                  : 'border-stone-200 bg-white text-zinc-700 hover:bg-stone-50'
+              }`}
+              title={distSummaryLabel}
+            >
+              <span className="truncate">{distSummaryLabel}</span>
+              <ChevronDown className="w-3.5 h-3.5 shrink-0 text-stone-400" />
+            </button>
+
+            {isDistPopoverOpen && distPopoverPos && (
+              <div
+                ref={distPopoverRef}
+                style={{ top: distPopoverPos.top, left: distPopoverPos.left }}
+                className="fixed z-50 w-[300px] bg-white rounded-xl border border-stone-200 shadow-xl p-3 space-y-2.5"
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-stone-100">
+                  <span className="text-[11px] font-bold text-zinc-900">
+                    Distribuir gasto (combinable)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {(isMultiCeco || activeExtras.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocalExtraValues({});
+                          commitDistributionsUpdate(false, []);
+                        }}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Limpiar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsDistPopoverOpen(false)}
+                      className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                    >
+                      Listo
+                    </button>
+                  </div>
+                </div>
+
+                {/* Opción 1: Varios cecos */}
+                <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border border-stone-200 bg-stone-50/60 hover:bg-stone-100/70 cursor-pointer">
+                  <span className="flex items-center gap-2 text-xs font-semibold text-zinc-800">
+                    <input
+                      type="checkbox"
+                      checked={isMultiCeco}
+                      onChange={handleToggleMultiCeco}
+                      className="rounded border-stone-300 text-teal-700"
+                    />
+                    <span>Varios cecos (dividir)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-stone-500">
+                    {isMultiCeco ? `${row.splitTotal || row.odooSplitCount || 2} lín.` : 'Opcional'}
+                  </span>
+                </label>
+
+                {/* Opción 2: Impuestos / Cargos adicionales (multi-selección) */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500 px-0.5">
+                    Otros impuestos / cargos
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
+                    {activeExtraChargeOptions.map((opt) => {
+                      const activeEntry = activeExtras.find((e) => e.optionId === opt.id);
+                      const checked = Boolean(activeEntry);
+                      const taxTag = opt.naturaleza === 'bien' ? 'XB' : 'XO';
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border ${
+                            checked
+                              ? 'border-teal-300 bg-teal-50/50'
+                              : 'border-stone-200 bg-white hover:bg-stone-50'
+                          }`}
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleExtraOption(opt.id)}
+                              className="rounded border-stone-300 text-teal-700"
+                            />
+                            <span className="text-[11px] font-semibold text-zinc-800 truncate">
+                              {opt.nombre}
+                            </span>
+                            <span className="text-[10px] font-mono text-stone-400">
+                              {taxTag}
+                            </span>
+                          </label>
+                          {checked && (
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              max={origAmount}
+                              value={localExtraValues[opt.id] ?? ''}
+                              placeholder="0.00"
+                              onFocus={() => {
+                                focusedExtraIdRef.current = opt.id;
+                              }}
+                              onChange={(e) => handleExtraValueChange(opt.id, e.target.value)}
+                              onBlur={() => {
+                                focusedExtraIdRef.current = null;
+                              }}
+                              className="w-20 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-right rounded border border-teal-300 bg-white focus:outline-hidden focus:border-teal-700"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             )}
-            {resolvedCatalogs.expenseDistributions
-              .filter((d) => d.activo !== false)
-              .map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.nombre}
-                </option>
-              ))}
-          </select>
+          </>
         ) : (
-          <span className="text-[11px] text-stone-600">
-            {selectedDistOption?.nombre || '—'}
-          </span>
+          <span className="text-[11px] text-stone-600">{distSummaryLabel}</span>
         )}
       </td>
 
@@ -3129,103 +3490,101 @@ const OdooCargaExpenseRow: React.FC<OdooCargaExpenseRowProps> = ({
       <td className="py-2 px-3">
         {isSubRow ? (
           <span className="text-[11px] text-stone-400">—</span>
-        ) : distMode === 'extra_charge' ? (
-          canOperate && onUpdateExpenseItemOdoo ? (
-            <div className="w-28 space-y-0.5">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                max={origAmount}
-                value={localValueText}
-                placeholder="Valor"
-                onFocus={() => {
-                  valueFocusedRef.current = true;
-                }}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setLocalValueText(raw);
-                  const parsed = parseFloat(raw);
-                  if (!Number.isFinite(parsed) || raw.trim() === '') {
-                    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                      odooDistributionValue: 0,
-                    });
-                    return;
-                  }
-                  const clamped = Math.max(0, Math.min(origAmount, parsed));
-                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                    odooDistributionValue: clamped,
-                  });
-                }}
-                onBlur={() => {
-                  valueFocusedRef.current = false;
-                  const parsed = parseFloat(localValueText);
-                  if (!Number.isFinite(parsed) || parsed <= 0) {
-                    setLocalValueText('');
-                  } else {
-                    const clamped = Math.max(0, Math.min(origAmount, parsed));
-                    setLocalValueText(String(clamped));
-                  }
-                }}
-                aria-label="Valor distribución"
-                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
-              />
-              <div className="text-[10px] text-stone-400 text-right font-mono">
-                {selectedDistOption?.naturaleza === 'bien' ? 'XB Bien' : 'XO Serv.'}
-              </div>
-            </div>
-          ) : (
-            <span className="font-mono text-[11px]">
-              {(row.odooDistributionValue || 0).toFixed(2)}
-            </span>
-          )
-        ) : distMode === 'multi_ceco' ? (
-          canOperate && onUpdateExpenseItemOdoo ? (
-            <div className="w-28 space-y-0.5">
-              <input
-                type="number"
-                step="1"
-                min="2"
-                max="30"
-                value={localSplitText}
-                placeholder="Cant."
-                onFocus={() => {
-                  splitFocusedRef.current = true;
-                }}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setLocalSplitText(raw);
-                  const parsed = parseInt(raw, 10);
-                  if (Number.isFinite(parsed) && parsed >= 2) {
-                    const clamped = Math.min(30, parsed);
-                    onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                      odooSplitCount: clamped,
-                    });
-                  }
-                }}
-                onBlur={() => {
-                  splitFocusedRef.current = false;
-                  const parsed = parseInt(localSplitText, 10);
-                  const clamped = Number.isFinite(parsed)
-                    ? Math.max(2, Math.min(30, parsed))
-                    : 2;
-                  setLocalSplitText(String(clamped));
-                  onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
-                    odooSplitCount: clamped,
-                  });
-                }}
-                aria-label="Dividir cantidad"
-                className="w-full px-2 py-1 text-[11px] font-mono text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
-              />
-              <div className="text-[10px] text-stone-400 text-right">
-                {row.splitTotal || 2} líneas
-              </div>
-            </div>
-          ) : (
-            <span className="font-mono text-[11px]">{row.odooSplitCount || 2} líneas</span>
-          )
-        ) : (
+        ) : !isMultiCeco && activeExtras.length === 0 ? (
           <span className="text-[11px] text-stone-400">—</span>
+        ) : (
+          <div className="space-y-1.5 w-32">
+            {isMultiCeco &&
+              (canOperate && onUpdateExpenseItemOdoo ? (
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-1 text-[10px] text-stone-500">
+                    <span className="font-semibold">CECOs</span>
+                    <span className="font-mono">{row.splitTotal || 2} lín.</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="1"
+                    min="2"
+                    max="30"
+                    value={localSplitText}
+                    placeholder="Cant."
+                    onFocus={() => {
+                      splitFocusedRef.current = true;
+                    }}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setLocalSplitText(raw);
+                      const parsed = parseInt(raw, 10);
+                      if (Number.isFinite(parsed) && parsed >= 2) {
+                        const clamped = Math.min(30, parsed);
+                        onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                          odooSplitCount: clamped,
+                        });
+                      }
+                    }}
+                    onBlur={() => {
+                      splitFocusedRef.current = false;
+                      const parsed = parseInt(localSplitText, 10);
+                      const clamped = Number.isFinite(parsed)
+                        ? Math.max(2, Math.min(30, parsed))
+                        : 2;
+                      setLocalSplitText(String(clamped));
+                      onUpdateExpenseItemOdoo(row.liquidationId, row.itemId, {
+                        odooSplitCount: clamped,
+                      });
+                    }}
+                    aria-label="Dividir cantidad"
+                    className="w-full px-2 py-1 text-[11px] font-mono tabular-nums text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+                  />
+                </div>
+              ) : (
+                <div className="font-mono text-[11px]">{row.odooSplitCount || 2} líneas</div>
+              ))}
+
+            {activeExtras.map((ex) => {
+              const opt = resolvedCatalogs.expenseDistributions.find((d) => d.id === ex.optionId);
+              const taxTag = opt?.naturaleza === 'bien' ? 'XB' : 'XO';
+              const labelName = opt?.nombre || ex.optionId;
+              return canOperate && onUpdateExpenseItemOdoo ? (
+                <div key={ex.optionId} className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-1 text-[10px] text-stone-500">
+                    <span className="truncate font-semibold" title={labelName}>
+                      {labelName}
+                    </span>
+                    <span className="font-mono shrink-0">{taxTag}</span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max={origAmount}
+                    value={localExtraValues[ex.optionId] ?? ''}
+                    placeholder="Valor"
+                    onFocus={() => {
+                      focusedExtraIdRef.current = ex.optionId;
+                    }}
+                    onChange={(e) => handleExtraValueChange(ex.optionId, e.target.value)}
+                    onBlur={() => {
+                      focusedExtraIdRef.current = null;
+                      const parsed = parseFloat(localExtraValues[ex.optionId] || '');
+                      if (!Number.isFinite(parsed) || parsed <= 0) {
+                        setLocalExtraValues((prev) => ({ ...prev, [ex.optionId]: '' }));
+                      } else {
+                        const clamped = Math.max(0, Math.min(origAmount, Math.round(parsed * 100) / 100));
+                        setLocalExtraValues((prev) => ({ ...prev, [ex.optionId]: String(clamped) }));
+                      }
+                    }}
+                    aria-label={`Valor ${labelName}`}
+                    className="w-full px-2 py-1 text-[11px] font-mono tabular-nums text-right rounded-lg border border-stone-200 bg-white focus:outline-hidden focus:border-teal-700"
+                  />
+                </div>
+              ) : (
+                <div key={ex.optionId} className="font-mono text-[11px] tabular-nums">
+                  {labelName}: {ex.value.toFixed(2)}
+                </div>
+              );
+            })}
+          </div>
         )}
       </td>
 

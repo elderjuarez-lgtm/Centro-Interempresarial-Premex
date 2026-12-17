@@ -45,6 +45,7 @@ import {
   ViaticoConsultor,
   ViaticoCurrency,
   ViaticoExpenseItem,
+  ViaticoExtraDistributionSelection,
   ViaticoLiquidation,
   ViaticoOdooCatalogs,
 } from '../../types';
@@ -76,9 +77,11 @@ import {
   findMatchingCostCenterEntry,
   mergeOdooCatalogsWithDefaults,
   resolveDetectedCostCenterFromCatalog,
+  resolveItemExtraDistributions,
   resolveOdooDocTypeByHint,
   resolveOdooExpenseCodeByHint,
   resolveOdooTaxIndicatorByHint,
+  resolveSplitCostCenterTokens,
   suggestOdooDocTypeForItem,
   suggestOdooExpenseCodeForItem,
   suggestOdooTaxIndicatorForItem,
@@ -129,6 +132,8 @@ interface ViaticosLiquidadorViewProps {
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
         | 'odooDistributionOptionId'
+        | 'odooDistributionValue'
+        | 'odooExtraDistributions'
         | 'odooSplitCount'
         | 'odooSplitCostCenters'
         | 'odooSplitCostCentersText'
@@ -208,6 +213,7 @@ interface ItemFormState {
   odooCostCenterCode: string;
   odooAnalyticDistribution: string;
   existingOdooDistId?: string;
+  extraDistributions: Record<string, string>;
   splitByEmployeesEnabled: boolean;
   splitMode: 'cecos' | 'employees';
   splitByEmployeesCount: string;
@@ -261,6 +267,7 @@ const createEmptyForm = (
   odooCostCenterCode: '',
   odooAnalyticDistribution: '',
   existingOdooDistId: undefined,
+  extraDistributions: {},
   splitByEmployeesEnabled: false,
   splitMode: 'cecos',
   splitByEmployeesCount: '2',
@@ -315,6 +322,13 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       'dist-varios-cecos',
     [catalogs.expenseDistributions]
   );
+  const activeExtraChargeOptions = useMemo(
+    () =>
+      catalogs.expenseDistributions.filter(
+        (d) => d.mode === 'extra_charge' && d.activo !== false
+      ),
+    [catalogs.expenseDistributions]
+  );
   const allSplitCostCenters = useMemo(() => {
     const map = new Map<
       string,
@@ -359,6 +373,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     [allSplitCostCenters]
   );
   const [splitEmployeeSearch, setSplitEmployeeSearch] = useState('');
+  const [customSplitCecoInput, setCustomSplitCecoInput] = useState('');
   const isZoomHigh = zoomPercent >= 120;
   const isZoomExtra = zoomPercent >= 135;
   const baseCurrency: ViaticoCurrency = liquidation?.monedaBase || 'Quetzales';
@@ -473,13 +488,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   const [bulkSplitMode, setBulkSplitMode] = useState<'set' | 'clear'>('set');
   const [bulkSplitTargetMode, setBulkSplitTargetMode] = useState<'cecos' | 'employees'>('cecos');
   const [bulkSplitCostCenterLabels, setBulkSplitCostCenterLabels] = useState<string[]>([]);
+  const [bulkCustomCecoInput, setBulkCustomCecoInput] = useState('');
   const [bulkSplitEmployeeNames, setBulkSplitEmployeeNames] = useState<string[]>([]);
+  const [bulkExtraDistributions, setBulkExtraDistributions] = useState<Record<string, string>>({});
   const [bulkSplitSearch, setBulkSplitSearch] = useState('');
   const [bulkEditError, setBulkEditError] = useState<string | null>(null);
   const [splitModalItem, setSplitModalItem] = useState<ViaticoExpenseItem | null>(null);
+  const [splitModalCecoSplitEnabled, setSplitModalCecoSplitEnabled] = useState<boolean>(true);
   const [splitModalTargetMode, setSplitModalTargetMode] = useState<'cecos' | 'employees'>('cecos');
   const [splitModalCostCenterLabels, setSplitModalCostCenterLabels] = useState<string[]>([]);
+  const [splitModalCustomCecoInput, setSplitModalCustomCecoInput] = useState('');
   const [splitModalNames, setSplitModalNames] = useState<string[]>([]);
+  const [splitModalExtraDistributions, setSplitModalExtraDistributions] = useState<Record<string, string>>({});
   const [splitModalSearch, setSplitModalSearch] = useState('');
   const [splitModalError, setSplitModalError] = useState<string | null>(null);
 
@@ -511,14 +531,20 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setBulkSplitMode('set');
     setBulkSplitTargetMode('cecos');
     setBulkSplitCostCenterLabels([]);
+    setBulkCustomCecoInput('');
     setBulkSplitEmployeeNames([]);
+    setBulkExtraDistributions({});
     setBulkSplitSearch('');
     setBulkEditError(null);
     setSplitModalItem(null);
+    setSplitModalCecoSplitEnabled(true);
     setSplitModalTargetMode('cecos');
     setSplitModalCostCenterLabels([]);
+    setSplitModalCustomCecoInput('');
     setSplitModalNames([]);
+    setSplitModalExtraDistributions({});
     setSplitModalError(null);
+    setCustomSplitCecoInput('');
     setBulkProgressText(null);
     setActiveMediaPreview(null);
     setUploadQueue([]);
@@ -1326,6 +1352,56 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setSelectedItemIds((prev) => (prev.length === allIds.length ? [] : allIds));
   };
 
+  const resolveTypedCecoLabel = (rawToken: string): string => {
+    const clean = String(rawToken || '').trim();
+    if (!clean) return '';
+    const upper = clean.toUpperCase();
+    const matched = allSplitCostCenters.find(
+      (cc) =>
+        cc.label.toUpperCase() === upper ||
+        cc.codigo.toUpperCase() === upper ||
+        cc.analyticDistribution.toUpperCase() === upper
+    );
+    return matched ? matched.label : clean;
+  };
+
+  const mergeTypedCecosIntoList = (current: string[], rawInput: string): string[] => {
+    const next = [...current];
+    const seen = new Set(next.map((c) => c.trim().toUpperCase()));
+    String(rawInput || '')
+      .split(/[,;\n]+/)
+      .forEach((part) => {
+        if (next.length >= 30) return;
+        const resolved = resolveTypedCecoLabel(part);
+        if (!resolved) return;
+        const key = resolved.toUpperCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        next.push(resolved);
+      });
+    return next;
+  };
+
+  const extraDistRecordFromItem = (item: ViaticoExpenseItem): Record<string, string> => {
+    const map: Record<string, string> = {};
+    resolveItemExtraDistributions(item, catalogs).forEach((entry) => {
+      map[entry.option.id] = entry.value > 0 ? String(entry.value) : '';
+    });
+    return map;
+  };
+
+  const buildExtraDistArray = (
+    draftMap: Record<string, string>
+  ): ViaticoExtraDistributionSelection[] => {
+    const list: ViaticoExtraDistributionSelection[] = [];
+    Object.entries(draftMap).forEach(([optionId, rawVal]) => {
+      if (!activeExtraChargeOptions.some((o) => o.id === optionId)) return;
+      const num = roundMoney(Math.max(0, Number(rawVal) || 0));
+      list.push({ optionId, value: num });
+    });
+    return list;
+  };
+
   const resetBulkEditPanel = (clearSelection = false) => {
     if (clearSelection) setSelectedItemIds([]);
     setBulkApplyCliente(false);
@@ -1343,7 +1419,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setBulkSplitMode('set');
     setBulkSplitTargetMode('cecos');
     setBulkSplitCostCenterLabels([]);
+    setBulkCustomCecoInput('');
     setBulkSplitEmployeeNames([]);
+    setBulkExtraDistributions({});
     setBulkSplitSearch('');
     setBulkEditError(null);
   };
@@ -1363,6 +1441,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
         | 'odooDistributionOptionId'
+        | 'odooDistributionValue'
+        | 'odooExtraDistributions'
         | 'odooSplitCount'
         | 'odooSplitCostCenters'
         | 'odooSplitCostCentersText'
@@ -1390,37 +1470,73 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     if (bulkApplySplit) {
       if (bulkSplitMode === 'clear') {
         patch.odooDistributionOptionId = undefined;
+        patch.odooDistributionValue = undefined;
+        patch.odooExtraDistributions = undefined;
         patch.odooSplitCount = undefined;
         patch.odooSplitCostCenters = undefined;
         patch.odooSplitCostCentersText = undefined;
         patch.splitByEmployeesCount = undefined;
         patch.splitEmployeeNames = undefined;
-      } else if (bulkSplitTargetMode === 'cecos') {
-        if (bulkSplitCostCenterLabels.length < 2) {
+      } else {
+        const extrasList = buildExtraDistArray(bulkExtraDistributions);
+        const committedCecos = bulkCustomCecoInput.trim()
+          ? mergeTypedCecosIntoList(bulkSplitCostCenterLabels, bulkCustomCecoInput)
+          : bulkSplitCostCenterLabels;
+        const hasSplitSelection =
+          bulkSplitTargetMode === 'cecos'
+            ? committedCecos.length > 0
+            : bulkSplitEmployeeNames.length > 0;
+
+        if (!hasSplitSelection && extrasList.length === 0) {
           setBulkEditError(
-            'En "Dividir gasto", selecciona al menos 2 centros de costo.'
+            'Selecciona al menos 2 centros de costo/empleados o marca un impuesto/cargo adicional.'
           );
           return;
         }
-        patch.odooDistributionOptionId = multiCecoDistId;
-        patch.odooSplitCount = bulkSplitCostCenterLabels.length;
-        patch.odooSplitCostCenters = [...bulkSplitCostCenterLabels];
-        patch.odooSplitCostCentersText = bulkSplitCostCenterLabels.join(', ');
-        patch.splitByEmployeesCount = undefined;
-        patch.splitEmployeeNames = undefined;
-      } else {
-        if (bulkSplitEmployeeNames.length < 2) {
+        if (hasSplitSelection && bulkSplitTargetMode === 'cecos' && committedCecos.length < 2) {
+          setBulkEditError(
+            'En "Dividir gasto", ingresa o selecciona al menos 2 centros de costo.'
+          );
+          return;
+        }
+        if (hasSplitSelection && bulkSplitTargetMode === 'employees' && bulkSplitEmployeeNames.length < 2) {
           setBulkEditError(
             'En "Dividir gasto", selecciona al menos 2 empleados.'
           );
           return;
         }
-        patch.splitByEmployeesCount = bulkSplitEmployeeNames.length;
-        patch.splitEmployeeNames = [...bulkSplitEmployeeNames];
-        patch.odooDistributionOptionId = undefined;
-        patch.odooSplitCount = undefined;
-        patch.odooSplitCostCenters = undefined;
-        patch.odooSplitCostCentersText = undefined;
+        if (extrasList.some((ex) => ex.value <= 0)) {
+          setBulkEditError(
+            'Ingresa un monto mayor a 0 para cada impuesto o cargo adicional seleccionado.'
+          );
+          return;
+        }
+
+        patch.odooExtraDistributions = extrasList.length > 0 ? extrasList : undefined;
+        patch.odooDistributionValue = extrasList[0]?.value || undefined;
+
+        if (hasSplitSelection && bulkSplitTargetMode === 'cecos') {
+          patch.odooDistributionOptionId = multiCecoDistId;
+          patch.odooSplitCount = committedCecos.length;
+          patch.odooSplitCostCenters = [...committedCecos];
+          patch.odooSplitCostCentersText = committedCecos.join(', ');
+          patch.splitByEmployeesCount = undefined;
+          patch.splitEmployeeNames = undefined;
+        } else if (hasSplitSelection && bulkSplitTargetMode === 'employees') {
+          patch.splitByEmployeesCount = bulkSplitEmployeeNames.length;
+          patch.splitEmployeeNames = [...bulkSplitEmployeeNames];
+          patch.odooDistributionOptionId = extrasList[0]?.optionId || undefined;
+          patch.odooSplitCount = undefined;
+          patch.odooSplitCostCenters = undefined;
+          patch.odooSplitCostCentersText = undefined;
+        } else {
+          patch.odooDistributionOptionId = extrasList[0]?.optionId || undefined;
+          patch.odooSplitCount = undefined;
+          patch.odooSplitCostCenters = undefined;
+          patch.odooSplitCostCentersText = undefined;
+          patch.splitByEmployeesCount = undefined;
+          patch.splitEmployeeNames = undefined;
+        }
       }
     }
 
@@ -1442,71 +1558,79 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
   const openSplitModalForItem = (item: ViaticoExpenseItem) => {
     if (isLocked) return;
-    const existingCecos = Array.isArray(item.odooSplitCostCenters)
-      ? item.odooSplitCostCenters.map((c) => String(c || '').trim()).filter(Boolean)
-      : item.odooSplitCostCentersText
-      ? String(item.odooSplitCostCentersText)
-          .split(/[,;\n]+/)
-          .map((c) => c.trim())
-          .filter(Boolean)
-      : [];
+    const existingCecos = resolveSplitCostCenterTokens(item);
     const existingNames = Array.isArray(item.splitEmployeeNames)
       ? item.splitEmployeeNames.map((n) => String(n || '').trim().toUpperCase()).filter(Boolean)
       : [];
+    const existingExtras = extraDistRecordFromItem(item);
 
     const hasCecoSplit = existingCecos.length >= 2 || ((item.odooSplitCount || 0) >= 2 && existingCecos.length > 0);
     const hasEmpSplit = !hasCecoSplit && (item.splitByEmployeesCount || 0) >= 2 && existingNames.length >= 2;
+    const hasAnyExtra = Object.keys(existingExtras).length > 0;
     const initialMode: 'cecos' | 'employees' = hasEmpSplit ? 'employees' : 'cecos';
 
     setSplitModalItem(item);
+    setSplitModalCecoSplitEnabled(hasCecoSplit || hasEmpSplit || !hasAnyExtra);
     setSplitModalTargetMode(initialMode);
     setSplitModalCostCenterLabels(existingCecos);
+    setSplitModalCustomCecoInput('');
     setSplitModalNames(existingNames);
+    setSplitModalExtraDistributions(existingExtras);
     setSplitModalSearch('');
     setSplitModalError(null);
   };
 
   const handleSaveRowSplitModal = () => {
     if (!splitModalItem || isLocked) return;
-    if (splitModalTargetMode === 'cecos') {
-      if (splitModalCostCenterLabels.length < 2) {
-        setSplitModalError('Selecciona al menos 2 centros de costo para dividir el gasto.');
+    const extrasList = buildExtraDistArray(splitModalExtraDistributions);
+    if (extrasList.some((ex) => ex.value <= 0)) {
+      setSplitModalError('Ingresa un monto mayor a 0 para cada impuesto o cargo adicional marcado.');
+      return;
+    }
+    const totalExtras = roundMoney(extrasList.reduce((s, ex) => s + ex.value, 0));
+    if (totalExtras > splitModalItem.valorReintegrar + 0.009) {
+      setSplitModalError(
+        `La suma de impuestos adicionales (${formatViaticoAmount(totalExtras, baseCurrency, true)}) no puede superar el total del gasto (${formatViaticoAmount(splitModalItem.valorReintegrar, baseCurrency, true)}).`
+      );
+      return;
+    }
+
+    const committedCecos = splitModalCustomCecoInput.trim()
+      ? mergeTypedCecosIntoList(splitModalCostCenterLabels, splitModalCustomCecoInput)
+      : splitModalCostCenterLabels;
+
+    if (splitModalCecoSplitEnabled) {
+      if (splitModalTargetMode === 'cecos' && committedCecos.length < 2) {
+        setSplitModalError('Ingresa o selecciona al menos 2 centros de costo para dividir el gasto (o desmarca la división por CECOs).');
         return;
       }
-      onAddOrUpdateItem(
-        {
-          ...splitModalItem,
-          odooDistributionOptionId: multiCecoDistId,
-          odooSplitCount: splitModalCostCenterLabels.length,
-          odooSplitCostCenters: [...splitModalCostCenterLabels],
-          odooSplitCostCentersText: splitModalCostCenterLabels.join(', '),
-          splitByEmployeesCount: undefined,
-          splitEmployeeNames: undefined,
-        },
-        true
-      );
-    } else {
-      if (splitModalNames.length < 2) {
+      if (splitModalTargetMode === 'employees' && splitModalNames.length < 2) {
         setSplitModalError('Selecciona al menos 2 empleados para dividir el gasto.');
         return;
       }
-      onAddOrUpdateItem(
-        {
-          ...splitModalItem,
-          splitByEmployeesCount: splitModalNames.length,
-          splitEmployeeNames: [...splitModalNames],
-          odooDistributionOptionId:
-            splitModalItem.odooDistributionOptionId === multiCecoDistId
-              ? undefined
-              : splitModalItem.odooDistributionOptionId,
-          odooSplitCount: undefined,
-          odooSplitCostCenters: undefined,
-          odooSplitCostCentersText: undefined,
-        },
-        true
-      );
     }
+
+    const useCeco = splitModalCecoSplitEnabled && splitModalTargetMode === 'cecos';
+    const useEmp = splitModalCecoSplitEnabled && splitModalTargetMode === 'employees';
+
+    onAddOrUpdateItem(
+      {
+        ...splitModalItem,
+        odooExtraDistributions: extrasList.length > 0 ? extrasList : undefined,
+        odooDistributionValue: extrasList[0]?.value || undefined,
+        odooDistributionOptionId: useCeco
+          ? multiCecoDistId
+          : extrasList[0]?.optionId || undefined,
+        odooSplitCount: useCeco ? committedCecos.length : undefined,
+        odooSplitCostCenters: useCeco ? [...committedCecos] : undefined,
+        odooSplitCostCentersText: useCeco ? committedCecos.join(', ') : undefined,
+        splitByEmployeesCount: useEmp ? splitModalNames.length : undefined,
+        splitEmployeeNames: useEmp ? [...splitModalNames] : undefined,
+      },
+      true
+    );
     setSplitModalItem(null);
+    setSplitModalCustomCecoInput('');
     setSplitModalError(null);
   };
 
@@ -1515,10 +1639,9 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     onAddOrUpdateItem(
       {
         ...splitModalItem,
-        odooDistributionOptionId:
-          splitModalItem.odooDistributionOptionId === multiCecoDistId
-            ? undefined
-            : splitModalItem.odooDistributionOptionId,
+        odooDistributionOptionId: undefined,
+        odooDistributionValue: undefined,
+        odooExtraDistributions: undefined,
         odooSplitCount: undefined,
         odooSplitCostCenters: undefined,
         odooSplitCostCentersText: undefined,
@@ -1528,6 +1651,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       true
     );
     setSplitModalItem(null);
+    setSplitModalCustomCecoInput('');
     setSplitModalError(null);
   };
 
@@ -1709,6 +1833,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setActiveMediaPreview(null);
     setAiStatusBanner(null);
     setFormError(null);
+    setCustomSplitCecoInput('');
     setForm(
       createEmptyForm(
         baseCurrency,
@@ -1729,17 +1854,12 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setFormError(null);
     setAiStatusBanner(null);
     setSplitEmployeeSearch('');
-    const existingCecos = Array.isArray(item.odooSplitCostCenters)
-      ? item.odooSplitCostCenters.map((c) => String(c || '').trim()).filter(Boolean)
-      : item.odooSplitCostCentersText
-      ? String(item.odooSplitCostCentersText)
-          .split(/[,;\n]+/)
-          .map((c) => c.trim())
-          .filter(Boolean)
-      : [];
+    setCustomSplitCecoInput('');
+    const existingCecos = resolveSplitCostCenterTokens(item);
     const existingEmpNames = Array.isArray(item.splitEmployeeNames)
       ? item.splitEmployeeNames.map((n) => String(n || '').trim().toUpperCase()).filter(Boolean)
       : [];
+    const existingExtras = extraDistRecordFromItem(item);
     const hasCecoSplit = existingCecos.length >= 2;
     const hasEmpSplit = !hasCecoSplit && (item.splitByEmployeesCount || 0) >= 2 && existingEmpNames.length >= 2;
 
@@ -1769,6 +1889,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       odooCostCenterCode: item.odooCostCenterCode || '',
       odooAnalyticDistribution: item.odooAnalyticDistribution || '',
       existingOdooDistId: item.odooDistributionOptionId,
+      extraDistributions: existingExtras,
       splitByEmployeesEnabled: hasCecoSplit || hasEmpSplit,
       splitMode: hasEmpSplit ? 'employees' : 'cecos',
       splitByEmployeesCount: String(
@@ -1815,15 +1936,37 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       return;
     }
 
+    const committedCecos =
+      form.splitByEmployeesEnabled &&
+      form.splitMode === 'cecos' &&
+      customSplitCecoInput.trim()
+        ? mergeTypedCecosIntoList(form.splitCostCenterLabels, customSplitCecoInput)
+        : form.splitCostCenterLabels;
+
     if (form.splitByEmployeesEnabled) {
-      if (form.splitMode === 'cecos' && form.splitCostCenterLabels.length < 2) {
-        setFormError('En "Dividir gastos", selecciona al menos 2 centros de costo.');
+      if (form.splitMode === 'cecos' && committedCecos.length < 2) {
+        setFormError('En "Dividir gastos", ingresa o selecciona al menos 2 centros de costo.');
         return;
       }
       if (form.splitMode === 'employees' && form.splitEmployeeNames.length < 2) {
         setFormError('En "Dividir gastos", selecciona al menos 2 empleados.');
         return;
       }
+    }
+
+    const extrasList = buildExtraDistArray(form.extraDistributions);
+    if (extrasList.some((ex) => ex.value <= 0)) {
+      setFormError(
+        'Ingresa un monto mayor a 0 para cada impuesto o cargo adicional seleccionado.'
+      );
+      return;
+    }
+    const totalExtras = roundMoney(extrasList.reduce((s, ex) => s + ex.value, 0));
+    if (totalExtras > computedReintegrar + 0.009) {
+      setFormError(
+        `La suma de impuestos adicionales (${formatViaticoAmount(totalExtras, baseCurrency, true)}) no puede superar el monto a reintegrar (${formatViaticoAmount(computedReintegrar, baseCurrency, true)}).`
+      );
+      return;
     }
 
     const matchedDocCostCenter = form.odooCostCenterCode.trim()
@@ -1873,15 +2016,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         form.odooAnalyticDistribution.trim() ||
         matchedDocCostCenter?.analyticDistribution ||
         undefined,
+      odooExtraDistributions: extrasList.length > 0 ? extrasList : undefined,
+      odooDistributionValue: extrasList[0]?.value || undefined,
       odooDistributionOptionId: useCecoSplit
         ? multiCecoDistId
-        : form.existingOdooDistId === multiCecoDistId
-        ? undefined
-        : form.existingOdooDistId,
-      odooSplitCount: useCecoSplit ? form.splitCostCenterLabels.length : undefined,
-      odooSplitCostCenters: useCecoSplit ? [...form.splitCostCenterLabels] : undefined,
+        : extrasList[0]?.optionId ||
+          (form.existingOdooDistId === multiCecoDistId
+            ? undefined
+            : form.existingOdooDistId),
+      odooSplitCount: useCecoSplit ? committedCecos.length : undefined,
+      odooSplitCostCenters: useCecoSplit ? [...committedCecos] : undefined,
       odooSplitCostCentersText: useCecoSplit
-        ? form.splitCostCenterLabels.join(', ')
+        ? committedCecos.join(', ')
         : undefined,
       splitByEmployeesCount: useEmpSplit ? form.splitEmployeeNames.length : undefined,
       splitEmployeeNames: useEmpSplit ? [...form.splitEmployeeNames] : undefined,
@@ -1904,6 +2050,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
       const [nextQueued, ...remaining] = uploadQueue;
       setUploadQueue(remaining);
       setSplitEmployeeSearch('');
+      setCustomSplitCecoInput('');
       setForm(
         createEmptyForm(
           baseCurrency,
@@ -1920,6 +2067,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
     setEditingItemId(null);
     setActiveMediaPreview(null);
     setSplitEmployeeSearch('');
+    setCustomSplitCecoInput('');
     setForm(
       createEmptyForm(
         baseCurrency,
@@ -3677,16 +3825,20 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       3. Centro de Costo (CECO)
                     </span>
                     <div className="text-[11px] text-zinc-500">
-                      Opcional para esta factura.
+                      Selecciona del catálogo o digita un CECO manualmente.
                     </div>
                   </div>
-                  <div className="lg:col-span-7">
-                    <select
+                  <div className="lg:col-span-7 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      list="viaticos-form-single-ceco-list"
                       value={form.odooCostCenterCode}
                       onChange={(e) => {
                         const ccVal = e.target.value;
-                        const matched = allSplitCostCenters.find(
-                          (cc) => cc.label === ccVal
+                        const matched = findMatchingCostCenterEntry(
+                          ccVal,
+                          '',
+                          catalogs.costCenters
                         );
                         setForm({
                           ...form,
@@ -3695,269 +3847,488 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             matched?.analyticDistribution || '',
                         });
                       }}
+                      placeholder={`Heredar de empleado (${resolvedCostCenter || 'sin asignar'}) o digitar CECO...`}
                       className="w-full min-h-[42px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs rounded-xl lg:rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/25 focus:border-teal-700"
-                    >
-                      <option value="">
-                        Heredar de empleado ({resolvedCostCenter || 'sin asignar'})
-                      </option>
+                    />
+                    <datalist id="viaticos-form-single-ceco-list">
                       {allSplitCostCenters.map((cc) => (
                         <option key={cc.key} value={cc.label}>
-                          {cc.label}{cc.analyticDistribution ? ` (${cc.analyticDistribution})` : ''}
+                          {cc.analyticDistribution || cc.codigo}
                         </option>
                       ))}
-                    </select>
+                    </datalist>
+                    {form.odooCostCenterCode && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            odooCostCenterCode: '',
+                            odooAnalyticDistribution: '',
+                          })
+                        }
+                        title="Volver a heredar CECO del empleado"
+                        className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg border border-stone-200 hover:border-rose-200 bg-white cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Sub-section D: Dividir gastos (Centros de Costo o Empleados) */}
-              <div className="pt-2 border-t border-stone-200/80">
-                <div className="px-2 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={form.splitByEmployeesEnabled}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setForm((prev) => ({
-                          ...prev,
-                          splitByEmployeesEnabled: checked,
-                          splitMode: prev.splitMode || 'cecos',
-                        }));
-                      }}
-                      className="w-5 h-5 lg:w-4 lg:h-4 rounded border-stone-300 text-teal-700"
-                    />
-                    <div>
-                      <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-teal-700" />
-                        <span>4. Dividir gastos</span>
-                      </span>
-                      <div className="text-[11px] text-zinc-500">
-                        Entre centros de costo o empleados.
-                      </div>
-                    </div>
-                  </label>
-                  {form.splitByEmployeesEnabled && (() => {
-                    const selectedLen =
+              {/* Sub-section D: Dividir gastos y otros impuestos (Dualidad CECOs + IDP/Impuestos) */}
+              {(() => {
+                const selectedExtraEntries = Object.entries(form.extraDistributions)
+                  .map(([optId, raw]) => ({
+                    opt: activeExtraChargeOptions.find((o) => o.id === optId),
+                    val: roundMoney(Math.max(0, Number(raw) || 0)),
+                  }))
+                  .filter((x): x is { opt: NonNullable<typeof x.opt>; val: number } => Boolean(x.opt));
+                const hasExtrasActive = selectedExtraEntries.length > 0;
+                const totalExtrasForm = roundMoney(
+                  selectedExtraEntries.reduce((s, x) => s + x.val, 0)
+                );
+                const mainBaseRemaining = roundMoney(
+                  Math.max(0, computedReintegrar - totalExtrasForm)
+                );
+                const splitDivider = form.splitByEmployeesEnabled
+                  ? Math.max(
+                      2,
                       form.splitMode === 'cecos'
                         ? form.splitCostCenterLabels.length
-                        : form.splitEmployeeNames.length;
-                    return (
-                      <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums ${
-                          selectedLen >= 2
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
-                        }`}
-                      >
-                        {selectedLen} {form.splitMode === 'cecos' ? 'CECOs' : 'pers.'} seleccionados
-                      </span>
-                    );
-                  })()}
-                </div>
+                        : form.splitEmployeeNames.length
+                    )
+                  : 1;
 
-                {form.splitByEmployeesEnabled && (
-                  <div className="p-3.5 border-t border-stone-200 bg-stone-50/40 space-y-3 rounded-b-xl">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-[11px] font-bold">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForm((prev) => ({ ...prev, splitMode: 'cecos' }));
-                            setSplitEmployeeSearch('');
-                          }}
-                          className={`px-3 py-1.5 cursor-pointer transition-colors ${
-                            form.splitMode === 'cecos'
-                              ? 'bg-teal-700 text-white'
-                              : 'text-zinc-600 hover:bg-stone-50'
-                          }`}
-                        >
-                          Centros de Costo ({allSplitCostCenters.length})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setForm((prev) => ({ ...prev, splitMode: 'employees' }));
-                            setSplitEmployeeSearch('');
-                          }}
-                          className={`px-3 py-1.5 cursor-pointer transition-colors ${
-                            form.splitMode === 'employees'
-                              ? 'bg-teal-700 text-white'
-                              : 'text-zinc-600 hover:bg-stone-50'
-                          }`}
-                        >
-                          Por Empleado ({catalogs.employees.filter((e) => e.activo !== false).length})
-                        </button>
+                return (
+                  <div className="pt-2 border-t border-stone-200/80">
+                    <div className="px-2 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={form.splitByEmployeesEnabled}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setForm((prev) => ({
+                                ...prev,
+                                splitByEmployeesEnabled: checked,
+                                splitMode: prev.splitMode || 'cecos',
+                              }));
+                            }}
+                            className="w-5 h-5 lg:w-4 lg:h-4 rounded border-stone-300 text-teal-700"
+                          />
+                          <div>
+                            <span className="text-xs lg:text-[11px] font-extrabold uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-teal-700" />
+                              <span>4. Dividir gastos (CECOs / Pers.)</span>
+                            </span>
+                            <div className="text-[11px] text-zinc-500">
+                              Digita o elige varios centros de costo o empleados.
+                            </div>
+                          </div>
+                        </label>
                       </div>
 
-                      {numericValorFactura > 0 && (
-                        <div className="text-[11px] font-mono font-bold text-teal-900 tabular-nums">
-                          Aprox. c/u:{' '}
-                          {formatViaticoAmount(
-                            roundMoney(
-                              computedReintegrar /
-                                Math.max(
-                                  2,
-                                  form.splitMode === 'cecos'
-                                    ? form.splitCostCenterLabels.length
-                                    : form.splitEmployeeNames.length
-                                )
-                            ),
-                            baseCurrency,
-                            true
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {form.splitByEmployeesEnabled && (() => {
+                          const selectedLen =
+                            form.splitMode === 'cecos'
+                              ? form.splitCostCenterLabels.length
+                              : form.splitEmployeeNames.length;
+                          return (
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums ${
+                                selectedLen >= 2
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {selectedLen} {form.splitMode === 'cecos' ? 'CECOs' : 'pers.'}
+                            </span>
+                          );
+                        })()}
+                        {hasExtrasActive && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 tabular-nums">
+                            {selectedExtraEntries.map((x) => x.opt.nombre).join(' + ')}:{' '}
+                            {formatViaticoAmount(totalExtrasForm, baseCurrency, true)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {form.splitByEmployeesEnabled && (
+                      <div className="p-3.5 border-t border-stone-200 bg-stone-50/40 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-[11px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setForm((prev) => ({ ...prev, splitMode: 'cecos' }));
+                                setSplitEmployeeSearch('');
+                              }}
+                              className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                                form.splitMode === 'cecos'
+                                  ? 'bg-teal-700 text-white'
+                                  : 'text-zinc-600 hover:bg-stone-50'
+                              }`}
+                            >
+                              Centros de Costo ({allSplitCostCenters.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setForm((prev) => ({ ...prev, splitMode: 'employees' }));
+                                setSplitEmployeeSearch('');
+                              }}
+                              className={`px-3 py-1.5 cursor-pointer transition-colors ${
+                                form.splitMode === 'employees'
+                                  ? 'bg-teal-700 text-white'
+                                  : 'text-zinc-600 hover:bg-stone-50'
+                              }`}
+                            >
+                              Por Empleado ({catalogs.employees.filter((e) => e.activo !== false).length})
+                            </button>
+                          </div>
+
+                          {numericValorFactura > 0 && (
+                            <div className="text-[11px] font-mono font-bold text-teal-900 tabular-nums">
+                              Base aprox. c/u:{' '}
+                              {formatViaticoAmount(
+                                roundMoney(mainBaseRemaining / splitDivider),
+                                baseCurrency,
+                                true
+                              )}
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
 
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={splitEmployeeSearch}
-                        onChange={(e) => setSplitEmployeeSearch(e.target.value)}
-                        placeholder={
-                          form.splitMode === 'cecos'
-                            ? 'Filtrar centros de costo por código o nombre...'
-                            : 'Filtrar empleados por nombre o centro de costo...'
-                        }
-                        className="w-full min-h-[40px] lg:min-h-0 pl-8 pr-3 py-1.5 text-sm lg:text-xs rounded-lg border border-stone-300 bg-white"
-                      />
-                    </div>
-
-                    {form.splitMode === 'cecos' ? (
-                      <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                        {allSplitCostCenters
-                          .filter((cc) => {
-                            const q = splitEmployeeSearch.trim().toLowerCase();
-                            if (!q) return true;
-                            return (
-                              cc.label.toLowerCase().includes(q) ||
-                              cc.codigo.toLowerCase().includes(q) ||
-                              cc.analyticDistribution.toLowerCase().includes(q)
-                            );
-                          })
-                          .map((cc) => {
-                            const isChecked = form.splitCostCenterLabels.includes(cc.label);
-                            const isDisabled =
-                              !isChecked && form.splitCostCenterLabels.length >= 30;
-                            return (
-                              <label
-                                key={cc.key}
-                                className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
-                                  isChecked
-                                    ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
-                                    : isDisabled
-                                    ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
-                                    : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  disabled={isDisabled}
-                                  onChange={() => {
+                        {form.splitMode === 'cecos' && (
+                          <div className="space-y-2 bg-white p-2.5 rounded-xl border border-stone-200">
+                            <label className="block text-[11px] font-bold text-zinc-700">
+                              Digitar centros de costo (uno o varios separados por coma)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={customSplitCecoInput}
+                                onChange={(e) => setCustomSplitCecoInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    if (!customSplitCecoInput.trim()) return;
                                     setForm((prev) => {
-                                      const exists = prev.splitCostCenterLabels.includes(
-                                        cc.label
+                                      const nextList = mergeTypedCecosIntoList(
+                                        prev.splitCostCenterLabels,
+                                        customSplitCecoInput
                                       );
-                                      const nextList = exists
-                                        ? prev.splitCostCenterLabels.filter(
-                                            (x) => x !== cc.label
-                                          )
-                                        : prev.splitCostCenterLabels.length >= 30
-                                        ? prev.splitCostCenterLabels
-                                        : [...prev.splitCostCenterLabels, cc.label];
                                       return {
                                         ...prev,
                                         splitCostCenterLabels: nextList,
-                                        splitByEmployeesCount: String(
-                                          Math.max(2, nextList.length)
-                                        ),
+                                        splitByEmployeesCount: String(Math.max(2, nextList.length)),
                                       };
                                     });
-                                  }}
-                                  className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-bold truncate">{cc.label}</div>
-                                  <div className="text-[10px] text-zinc-500 font-mono truncate">
-                                    {cc.analyticDistribution || cc.codigo}
-                                  </div>
-                                </div>
-                              </label>
-                            );
-                          })}
+                                    setCustomSplitCecoInput('');
+                                  }
+                                }}
+                                placeholder="Ej. GT10000300, GT10000601 o código personalizado..."
+                                className="flex-1 min-h-[38px] lg:min-h-0 px-3 py-1.5 text-sm lg:text-xs rounded-lg border border-stone-300 bg-stone-50/70 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!customSplitCecoInput.trim()) return;
+                                  setForm((prev) => {
+                                    const nextList = mergeTypedCecosIntoList(
+                                      prev.splitCostCenterLabels,
+                                      customSplitCecoInput
+                                    );
+                                    return {
+                                      ...prev,
+                                      splitCostCenterLabels: nextList,
+                                      splitByEmployeesCount: String(Math.max(2, nextList.length)),
+                                    };
+                                  });
+                                  setCustomSplitCecoInput('');
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Agregar</span>
+                              </button>
+                            </div>
+
+                            {form.splitCostCenterLabels.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {form.splitCostCenterLabels.map((lbl) => (
+                                  <span
+                                    key={lbl}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-[11px] font-bold text-teal-900"
+                                  >
+                                    <span>{lbl}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setForm((prev) => {
+                                          const nextList = prev.splitCostCenterLabels.filter(
+                                            (x) => x !== lbl
+                                          );
+                                          return {
+                                            ...prev,
+                                            splitCostCenterLabels: nextList,
+                                            splitByEmployeesCount: String(
+                                              Math.max(2, nextList.length)
+                                            ),
+                                          };
+                                        })
+                                      }
+                                      aria-label={`Quitar ${lbl}`}
+                                      className="text-teal-700 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={splitEmployeeSearch}
+                            onChange={(e) => setSplitEmployeeSearch(e.target.value)}
+                            placeholder={
+                              form.splitMode === 'cecos'
+                                ? 'Filtrar catálogo de centros de costo por código o nombre...'
+                                : 'Filtrar empleados por nombre o centro de costo...'
+                            }
+                            className="w-full min-h-[40px] lg:min-h-0 pl-8 pr-3 py-1.5 text-sm lg:text-xs rounded-lg border border-stone-300 bg-white"
+                          />
+                        </div>
+
+                        {form.splitMode === 'cecos' ? (
+                          <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                            {allSplitCostCenters
+                              .filter((cc) => {
+                                const q = splitEmployeeSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                return (
+                                  cc.label.toLowerCase().includes(q) ||
+                                  cc.codigo.toLowerCase().includes(q) ||
+                                  cc.analyticDistribution.toLowerCase().includes(q)
+                                );
+                              })
+                              .map((cc) => {
+                                const isChecked = form.splitCostCenterLabels.includes(cc.label);
+                                const isDisabled =
+                                  !isChecked && form.splitCostCenterLabels.length >= 30;
+                                return (
+                                  <label
+                                    key={cc.key}
+                                    className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                                      isChecked
+                                        ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                        : isDisabled
+                                        ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                        : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      disabled={isDisabled}
+                                      onChange={() => {
+                                        setForm((prev) => {
+                                          const exists = prev.splitCostCenterLabels.includes(
+                                            cc.label
+                                          );
+                                          const nextList = exists
+                                            ? prev.splitCostCenterLabels.filter(
+                                                (x) => x !== cc.label
+                                              )
+                                            : prev.splitCostCenterLabels.length >= 30
+                                            ? prev.splitCostCenterLabels
+                                            : [...prev.splitCostCenterLabels, cc.label];
+                                          return {
+                                            ...prev,
+                                            splitCostCenterLabels: nextList,
+                                            splitByEmployeesCount: String(
+                                              Math.max(2, nextList.length)
+                                            ),
+                                          };
+                                        });
+                                      }}
+                                      className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-bold truncate">{cc.label}</div>
+                                      <div className="text-[10px] text-zinc-500 font-mono truncate">
+                                        {cc.analyticDistribution || cc.codigo}
+                                      </div>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                          </div>
+                        ) : (
+                          <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                            {catalogs.employees
+                              .filter((emp) => {
+                                if (emp.activo === false) return false;
+                                const q = splitEmployeeSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                return (
+                                  emp.nombreCompleto.toLowerCase().includes(q) ||
+                                  (emp.centroCosto || '').toLowerCase().includes(q)
+                                );
+                              })
+                              .map((emp) => {
+                                const upperName = emp.nombreCompleto.trim().toUpperCase();
+                                const isChecked = form.splitEmployeeNames.includes(upperName);
+                                const isDisabled =
+                                  !isChecked && form.splitEmployeeNames.length >= 30;
+                                return (
+                                  <label
+                                    key={emp.id}
+                                    className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                                      isChecked
+                                        ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                        : isDisabled
+                                        ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                        : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      disabled={isDisabled}
+                                      onChange={() => {
+                                        setForm((prev) => {
+                                          const exists = prev.splitEmployeeNames.includes(
+                                            upperName
+                                          );
+                                          const nextList = exists
+                                            ? prev.splitEmployeeNames.filter(
+                                                (x) => x !== upperName
+                                              )
+                                            : prev.splitEmployeeNames.length >= 30
+                                            ? prev.splitEmployeeNames
+                                            : [...prev.splitEmployeeNames, upperName];
+                                          return {
+                                            ...prev,
+                                            splitEmployeeNames: nextList,
+                                            splitByEmployeesCount: String(
+                                              Math.max(2, nextList.length)
+                                            ),
+                                          };
+                                        });
+                                      }}
+                                      className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-bold truncate">{emp.nombreCompleto}</div>
+                                      <div className="text-[10px] text-zinc-500 truncate">
+                                        {emp.centroCosto || 'Sin C.C.'}
+                                      </div>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                        {catalogs.employees
-                          .filter((emp) => {
-                            if (emp.activo === false) return false;
-                            const q = splitEmployeeSearch.trim().toLowerCase();
-                            if (!q) return true;
-                            return (
-                              emp.nombreCompleto.toLowerCase().includes(q) ||
-                              (emp.centroCosto || '').toLowerCase().includes(q)
+                    )}
+
+                    {/* Dual Extra Charges / Taxes (IDP, Intecap, Propina, etc.) — combinable con CECOs */}
+                    {activeExtraChargeOptions.length > 0 && (
+                      <div className="mt-1 px-2.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-zinc-800">
+                            Otros impuestos o cargos adicionales (combinables con división por CECO)
+                          </span>
+                          {hasExtrasActive && numericValorFactura > 0 && (
+                            <span className="text-[11px] font-mono text-zinc-600 tabular-nums">
+                              Gasto principal restante:{' '}
+                              <strong className="text-zinc-900">
+                                {formatViaticoAmount(mainBaseRemaining, baseCurrency, true)}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {activeExtraChargeOptions.map((opt) => {
+                            const isChecked = Object.prototype.hasOwnProperty.call(
+                              form.extraDistributions,
+                              opt.id
                             );
-                          })
-                          .map((emp) => {
-                            const upperName = emp.nombreCompleto.trim().toUpperCase();
-                            const isChecked = form.splitEmployeeNames.includes(upperName);
-                            const isDisabled =
-                              !isChecked && form.splitEmployeeNames.length >= 30;
+                            const draftVal = form.extraDistributions[opt.id] ?? '';
                             return (
-                              <label
-                                key={emp.id}
-                                className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                              <div
+                                key={opt.id}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
                                   isChecked
-                                    ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
-                                    : isDisabled
-                                    ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
-                                    : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                    ? 'bg-teal-50/80 border-teal-600/40'
+                                    : 'bg-white border-stone-200'
                                 }`}
                               >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  disabled={isDisabled}
-                                  onChange={() => {
-                                    setForm((prev) => {
-                                      const exists = prev.splitEmployeeNames.includes(
-                                        upperName
-                                      );
-                                      const nextList = exists
-                                        ? prev.splitEmployeeNames.filter(
-                                            (x) => x !== upperName
-                                          )
-                                        : prev.splitEmployeeNames.length >= 30
-                                        ? prev.splitEmployeeNames
-                                        : [...prev.splitEmployeeNames, upperName];
-                                      return {
+                                <label className="inline-flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={(e) => {
+                                      const checked = e.target.checked;
+                                      setForm((prev) => {
+                                        const next = { ...prev.extraDistributions };
+                                        if (checked) {
+                                          if (!(opt.id in next)) next[opt.id] = '';
+                                        } else {
+                                          delete next[opt.id];
+                                        }
+                                        return { ...prev, extraDistributions: next };
+                                      });
+                                    }}
+                                    className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700 shrink-0"
+                                  />
+                                  <span className="font-semibold text-zinc-800 truncate">
+                                    {opt.nombre}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                                    {opt.naturaleza === 'bien' ? 'XB' : 'XO'}
+                                  </span>
+                                </label>
+                                {isChecked && (
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={draftVal}
+                                    onChange={(e) => {
+                                      const v = e.target.value;
+                                      setForm((prev) => ({
                                         ...prev,
-                                        splitEmployeeNames: nextList,
-                                        splitByEmployeesCount: String(
-                                          Math.max(2, nextList.length)
-                                        ),
-                                      };
-                                    });
-                                  }}
-                                  className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                                  <div className="text-[10px] text-zinc-500 truncate">
-                                    {emp.centroCosto || 'Sin C.C.'}
-                                  </div>
-                                </div>
-                              </label>
+                                        extraDistributions: {
+                                          ...prev.extraDistributions,
+                                          [opt.id]: v,
+                                        },
+                                      }));
+                                    }}
+                                    placeholder="0.00"
+                                    className="w-24 px-2 py-1 text-xs font-mono text-right rounded border border-teal-300 bg-white focus:outline-hidden focus:border-teal-700 tabular-nums"
+                                  />
+                                )}
+                              </div>
                             );
                           })}
+                        </div>
                       </div>
                     )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* Submit Actions */}
               <div className="pt-3 lg:pt-2 flex flex-col-reverse lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-2">
@@ -4256,23 +4627,24 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                   />
                   <span>Centro de Costo (CECO)</span>
                 </label>
-                <select
+                <input
+                  type="text"
+                  list="viaticos-bulk-single-ceco-list"
                   value={bulkCeco}
                   onChange={(e) => {
                     setBulkCeco(e.target.value);
                     setBulkApplyCeco(true);
                   }}
+                  placeholder={`Heredar (${resolvedCostCenter || 'sin asignar'}) o digitar...`}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600/30"
-                >
-                  <option value="">
-                    Heredar de empleado ({resolvedCostCenter || 'sin asignar'})
-                  </option>
+                />
+                <datalist id="viaticos-bulk-single-ceco-list">
                   {allSplitCostCenters.map((cc) => (
                     <option key={cc.key} value={cc.label}>
-                      {cc.label}{cc.analyticDistribution ? ` (${cc.analyticDistribution})` : ''}
+                      {cc.analyticDistribution || cc.codigo}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 
@@ -4290,7 +4662,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                     className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
                   />
                   <Users className="w-3.5 h-3.5 text-teal-700" />
-                  <span>Dividir gasto entre centros de costo o empleados (aplicar a seleccionadas)</span>
+                  <span>Dividir gasto y otros impuestos (CECOs digitables, empleados e IDP/cargos)</span>
                 </label>
 
                 {bulkApplySplit && (
@@ -4307,7 +4679,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           : 'bg-white text-zinc-600 hover:bg-stone-50'
                       }`}
                     >
-                      Asignar división
+                      Asignar distribución
                     </button>
                     <button
                       type="button"
@@ -4321,14 +4693,14 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                           : 'bg-white text-zinc-600 hover:bg-stone-50'
                       }`}
                     >
-                      Quitar división
+                      Quitar distribución
                     </button>
                   </div>
                 )}
               </div>
 
               {bulkApplySplit && bulkSplitMode === 'set' && (
-                <div className="space-y-2 pt-1 border-t border-stone-100">
+                <div className="space-y-2.5 pt-1.5 border-t border-stone-100">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-[11px] font-bold">
                       <button
@@ -4384,7 +4756,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             ? bulkSplitCostCenterLabels.length
                             : bulkSplitEmployeeNames.length) >= 2
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-stone-100 text-zinc-600 border border-stone-200'
                         }`}
                       >
                         {bulkSplitTargetMode === 'cecos'
@@ -4393,6 +4765,69 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                       </span>
                     </div>
                   </div>
+
+                  {bulkSplitTargetMode === 'cecos' && (
+                    <div className="space-y-1.5 bg-stone-50/70 p-2 rounded-lg border border-stone-200">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={bulkCustomCecoInput}
+                          onChange={(e) => setBulkCustomCecoInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (!bulkCustomCecoInput.trim()) return;
+                              setBulkEditError(null);
+                              setBulkSplitCostCenterLabels((prev) =>
+                                mergeTypedCecosIntoList(prev, bulkCustomCecoInput)
+                              );
+                              setBulkCustomCecoInput('');
+                            }
+                          }}
+                          placeholder="Digitar centros de costo separados por coma (Enter para agregar)..."
+                          className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!bulkCustomCecoInput.trim()) return;
+                            setBulkEditError(null);
+                            setBulkSplitCostCenterLabels((prev) =>
+                              mergeTypedCecosIntoList(prev, bulkCustomCecoInput)
+                            );
+                            setBulkCustomCecoInput('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer shrink-0"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Agregar</span>
+                        </button>
+                      </div>
+                      {bulkSplitCostCenterLabels.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {bulkSplitCostCenterLabels.map((lbl) => (
+                            <span
+                              key={lbl}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[11px] font-bold text-teal-900"
+                            >
+                              <span>{lbl}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBulkSplitCostCenterLabels((prev) =>
+                                    prev.filter((x) => x !== lbl)
+                                  )
+                                }
+                                className="text-teal-700 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {bulkSplitTargetMode === 'cecos' ? (
                     <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
@@ -4500,6 +4935,74 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                             </label>
                           );
                         })}
+                    </div>
+                  )}
+
+                  {activeExtraChargeOptions.length > 0 && (
+                    <div className="pt-2 border-t border-stone-100 space-y-1.5">
+                      <div className="text-[11px] font-bold text-zinc-700">
+                        Otros impuestos / cargos adicionales (opcional, combinable con CECOs)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                        {activeExtraChargeOptions.map((opt) => {
+                          const isChecked = Object.prototype.hasOwnProperty.call(
+                            bulkExtraDistributions,
+                            opt.id
+                          );
+                          const draftVal = bulkExtraDistributions[opt.id] ?? '';
+                          return (
+                            <div
+                              key={opt.id}
+                              className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[11px] ${
+                                isChecked
+                                  ? 'bg-teal-50/80 border-teal-600/40'
+                                  : 'bg-white border-stone-200'
+                              }`}
+                            >
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer min-w-0 flex-1">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setBulkEditError(null);
+                                    setBulkExtraDistributions((prev) => {
+                                      const next = { ...prev };
+                                      if (checked) {
+                                        if (!(opt.id in next)) next[opt.id] = '';
+                                      } else {
+                                        delete next[opt.id];
+                                      }
+                                      return next;
+                                    });
+                                  }}
+                                  className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700 shrink-0"
+                                />
+                                <span className="font-semibold text-zinc-800 truncate">
+                                  {opt.nombre}
+                                </span>
+                              </label>
+                              {isChecked && (
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={draftVal}
+                                  onChange={(e) => {
+                                    const v = e.target.value;
+                                    setBulkExtraDistributions((prev) => ({
+                                      ...prev,
+                                      [opt.id]: v,
+                                    }));
+                                  }}
+                                  placeholder="0.00"
+                                  className="w-20 px-1.5 py-0.5 text-[11px] font-mono text-right rounded border border-teal-300 bg-white tabular-nums"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -5109,29 +5612,34 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         }`}
                       >
                         {isEditingCell('odooCostCenterCode') ? (
-                          <select
-                            autoFocus
-                            value={inlineDraftValue}
-                            onChange={(e) =>
-                              commitInlineEdit(item, 'odooCostCenterCode', e.target.value)
-                            }
-                            onBlur={() => cancelInlineEdit()}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') cancelInlineEdit();
-                            }}
-                            className="w-44 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
-                          >
-                            <option value="">
-                              Heredar ({resolvedCostCenter || 'sin asignar'})
-                            </option>
-                            {catalogs.costCenters
-                              .filter((cc) => cc.activo !== false)
-                              .map((cc) => (
-                                <option key={cc.id} value={cc.cuentaAnalitica}>
-                                  {cc.cuentaAnalitica} ({cc.analyticDistribution})
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              list="viaticos-inline-ceco-list"
+                              value={inlineDraftValue}
+                              onChange={(e) => setInlineDraftValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitInlineEdit(item, 'odooCostCenterCode', inlineDraftValue);
+                                }
+                                if (e.key === 'Escape') cancelInlineEdit();
+                              }}
+                              onBlur={() =>
+                                commitInlineEdit(item, 'odooCostCenterCode', inlineDraftValue)
+                              }
+                              placeholder="Heredar o digitar..."
+                              className="w-40 px-1.5 py-1 text-xs bg-white border border-teal-700 rounded focus:outline-hidden"
+                            />
+                            <datalist id="viaticos-inline-ceco-list">
+                              {allSplitCostCenters.map((cc) => (
+                                <option key={cc.key} value={cc.label}>
+                                  {cc.analyticDistribution || cc.codigo}
                                 </option>
                               ))}
-                          </select>
+                            </datalist>
+                          </div>
                         ) : item.odooCostCenterCode ? (
                           <button
                             type="button"
@@ -5153,66 +5661,88 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         )}
                       </td>
 
-                      {/* Dividir Gasto (Centros de Costo o Empleados) */}
+                      {/* Dividir Gasto (Centros de Costo, Empleados y Otros Impuestos) */}
                       {(() => {
-                        const splitCecos = Array.isArray(item.odooSplitCostCenters)
-                          ? item.odooSplitCostCenters.filter(Boolean)
-                          : item.odooSplitCostCentersText
-                          ? String(item.odooSplitCostCentersText)
-                              .split(/[,;\n]+/)
-                              .map((s) => s.trim())
-                              .filter(Boolean)
-                          : [];
+                        const splitCecos = resolveSplitCostCenterTokens(item);
                         const splitNames = Array.isArray(item.splitEmployeeNames)
                           ? item.splitEmployeeNames.filter(Boolean)
                           : [];
+                        const extraEntries = resolveItemExtraDistributions(item, catalogs).filter(
+                          (x) => x.value > 0
+                        );
                         const hasCecoSplit = splitCecos.length >= 2;
                         const hasEmpSplit =
                           !hasCecoSplit &&
                           (item.splitByEmployeesCount || 0) >= 2 &&
                           splitNames.length >= 2;
+                        const hasExtras = extraEntries.length > 0;
+                        const extraSummary = extraEntries
+                          .map((x) => x.option.nombre)
+                          .join('+');
+
+                        const tooltipParts: string[] = [];
+                        if (hasCecoSplit) {
+                          tooltipParts.push(
+                            `Dividido en ${splitCecos.length} CECOs: ${splitCecos.join(', ')}`
+                          );
+                        }
+                        if (hasEmpSplit) {
+                          tooltipParts.push(
+                            `Dividido entre ${splitNames.length} empleados: ${splitNames.join(', ')}`
+                          );
+                        }
+                        if (hasExtras) {
+                          tooltipParts.push(
+                            extraEntries
+                              .map(
+                                (x) =>
+                                  `${x.option.nombre}: ${formatViaticoAmount(
+                                    x.value,
+                                    baseCurrency,
+                                    true
+                                  )}`
+                              )
+                              .join(' · ')
+                          );
+                        }
 
                         return (
                           <td
                             onDoubleClick={() => openSplitModalForItem(item)}
                             title={
-                              hasCecoSplit
-                                ? `Dividido en ${splitCecos.length} CECOs: ${splitCecos.join(', ')}`
-                                : hasEmpSplit
-                                ? `Dividido entre ${splitNames.length} empleados: ${splitNames.join(', ')}`
+                              tooltipParts.length > 0
+                                ? tooltipParts.join(' | ')
                                 : !isLocked
-                                ? 'Clic o doble clic para dividir este gasto entre centros de costo o empleados'
+                                ? 'Clic o doble clic para dividir este gasto o agregar otros impuestos'
                                 : 'Sin dividir'
                             }
                             className="py-2 px-2.5 border-r border-stone-200/80 whitespace-nowrap text-center"
                           >
-                            {hasCecoSplit ? (
+                            {hasCecoSplit || hasEmpSplit || hasExtras ? (
                               <button
                                 type="button"
                                 disabled={isLocked}
                                 onClick={() => openSplitModalForItem(item)}
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
-                                  isLocked
-                                    ? 'bg-teal-50 text-teal-900 border-teal-200 cursor-default'
-                                    : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-300 cursor-pointer'
-                                }`}
+                                  hasEmpSplit && !hasCecoSplit
+                                    ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                    : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-300'
+                                } ${isLocked ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
                               >
-                                <Layers className="w-3 h-3 text-teal-700" />
-                                <span>÷ {splitCecos.length} CECOs</span>
-                              </button>
-                            ) : hasEmpSplit ? (
-                              <button
-                                type="button"
-                                disabled={isLocked}
-                                onClick={() => openSplitModalForItem(item)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border transition-colors ${
-                                  isLocked
-                                    ? 'bg-amber-50 text-amber-900 border-amber-200 cursor-default'
-                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 cursor-pointer'
-                                }`}
-                              >
-                                <Users className="w-3 h-3 text-amber-700" />
-                                <span>÷ {splitNames.length} pers.</span>
+                                {hasEmpSplit ? (
+                                  <Users className="w-3 h-3 text-amber-700" />
+                                ) : (
+                                  <Layers className="w-3 h-3 text-teal-700" />
+                                )}
+                                <span>
+                                  {[
+                                    hasCecoSplit ? `÷ ${splitCecos.length} CECOs` : '',
+                                    hasEmpSplit ? `÷ ${splitNames.length} pers.` : '',
+                                    hasExtras ? `+ ${extraSummary}` : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
                               </button>
                             ) : isLocked ? (
                               <span className="text-[11px] text-zinc-300">—</span>
@@ -5469,288 +5999,486 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         </div>
       )}
 
-      {/* Row-level Split Expense Modal ("Dividir gasto entre Centros de Costo o Empleados") */}
-      {splitModalItem && (
-        <div
-          className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
-          onClick={() => {
-            setSplitModalItem(null);
-            setSplitModalError(null);
-          }}
-        >
+      {/* Row-level Split & Extra Tax Modal ("Dividir gasto y otros impuestos") */}
+      {splitModalItem && (() => {
+        const modalExtraEntries = Object.entries(splitModalExtraDistributions)
+          .map(([optId, raw]) => ({
+            opt: activeExtraChargeOptions.find((o) => o.id === optId),
+            val: roundMoney(Math.max(0, Number(raw) || 0)),
+          }))
+          .filter((x): x is { opt: NonNullable<typeof x.opt>; val: number } => Boolean(x.opt));
+        const modalExtrasSum = roundMoney(modalExtraEntries.reduce((s, x) => s + x.val, 0));
+        const modalMainBase = roundMoney(Math.max(0, splitModalItem.valorReintegrar - modalExtrasSum));
+        const modalSplitCount = splitModalCecoSplitEnabled
+          ? Math.max(
+              2,
+              splitModalTargetMode === 'cecos'
+                ? splitModalCostCenterLabels.length
+                : splitModalNames.length
+            )
+          : 1;
+        const modalHasExistingDist =
+          (Array.isArray(splitModalItem.odooSplitCostCenters) &&
+            splitModalItem.odooSplitCostCenters.length >= 2) ||
+          ((splitModalItem.splitByEmployeesCount || 0) >= 2 &&
+            Array.isArray(splitModalItem.splitEmployeeNames) &&
+            splitModalItem.splitEmployeeNames.length >= 2) ||
+          resolveItemExtraDistributions(splitModalItem, catalogs).length > 0;
+
+        return (
           <div
-            className="bg-white rounded-t-3xl lg:rounded-2xl border border-stone-200 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col pb-safe"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-xs flex items-end lg:items-center justify-center p-0 lg:p-4"
+            onClick={() => {
+              setSplitModalItem(null);
+              setSplitModalError(null);
+            }}
           >
-            <div className="px-5 py-3.5 bg-[#141820] text-white flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-bold flex items-center gap-2 truncate">
-                  <Layers className="w-4 h-4 text-teal-400 shrink-0" />
-                  <span className="truncate">
-                    Dividir Gasto · {splitModalItem.proveedor || 'Factura'}
-                  </span>
-                </div>
-                <div className="text-[11px] text-zinc-300 truncate mt-0.5 tabular-nums">
-                  Total:{' '}
-                  {formatViaticoAmount(splitModalItem.valorReintegrar, baseCurrency, true)} · Doc:{' '}
-                  {[splitModalItem.serieDoc, splitModalItem.noDoc].filter(Boolean).join('-') ||
-                    'S/N'}{' '}
-                  · Selecciona centros de costo o empleados
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSplitModalItem(null);
-                  setSplitModalError(null);
-                }}
-                aria-label="Cerrar división de gasto"
-                className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSplitModalTargetMode('cecos');
-                      setSplitModalSearch('');
-                      setSplitModalError(null);
-                    }}
-                    className={`px-3.5 py-2 cursor-pointer transition-colors ${
-                      splitModalTargetMode === 'cecos'
-                        ? 'bg-teal-700 text-white'
-                        : 'text-zinc-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    Centros de Costo ({allSplitCostCenters.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSplitModalTargetMode('employees');
-                      setSplitModalSearch('');
-                      setSplitModalError(null);
-                    }}
-                    className={`px-3.5 py-2 cursor-pointer transition-colors ${
-                      splitModalTargetMode === 'employees'
-                        ? 'bg-teal-700 text-white'
-                        : 'text-zinc-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    Empleados ({catalogs.employees.filter((e) => e.activo !== false).length})
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-[10px] font-semibold uppercase text-zinc-500">
-                      Seleccionados
-                    </div>
-                    <div className="text-xs font-extrabold font-mono text-teal-800 tabular-nums">
-                      {splitModalTargetMode === 'cecos'
-                        ? `${splitModalCostCenterLabels.length} CECOs`
-                        : `${splitModalNames.length} pers.`}
-                    </div>
+            <div
+              className="bg-white rounded-t-3xl lg:rounded-2xl border border-stone-200 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col pb-safe"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 bg-[#141820] text-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold flex items-center gap-2 truncate">
+                    <Layers className="w-4 h-4 text-teal-400 shrink-0" />
+                    <span className="truncate">
+                      Distribuir y Dividir Gasto · {splitModalItem.proveedor || 'Factura'}
+                    </span>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[10px] font-semibold uppercase text-zinc-500">
-                      Monto aprox. c/u
-                    </div>
-                    <div className="text-xs font-extrabold font-mono text-zinc-900 tabular-nums">
-                      {formatViaticoAmount(
-                        roundMoney(
-                          splitModalItem.valorReintegrar /
-                            Math.max(
-                              2,
-                              splitModalTargetMode === 'cecos'
-                                ? splitModalCostCenterLabels.length
-                                : splitModalNames.length
-                            )
-                        ),
-                        baseCurrency,
-                        true
-                      )}
-                    </div>
+                  <div className="text-[11px] text-zinc-300 truncate mt-0.5 tabular-nums">
+                    Total:{' '}
+                    {formatViaticoAmount(splitModalItem.valorReintegrar, baseCurrency, true)} · Doc:{' '}
+                    {[splitModalItem.serieDoc, splitModalItem.noDoc].filter(Boolean).join('-') ||
+                      'S/N'}{' '}
+                    · Combina división de CECOs y otros impuestos (IDP, Propina, etc.)
                   </div>
                 </div>
-              </div>
-
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={splitModalSearch}
-                  onChange={(e) => setSplitModalSearch(e.target.value)}
-                  placeholder={
-                    splitModalTargetMode === 'cecos'
-                      ? 'Buscar centro de costo por código, nombre o cuenta analítica...'
-                      : 'Buscar empleado por nombre o centro de costo...'
-                  }
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-stone-300 bg-stone-50 focus:bg-white"
-                />
-              </div>
-
-              {splitModalTargetMode === 'cecos' ? (
-                <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                  {allSplitCostCenters
-                    .filter((cc) => {
-                      const q = splitModalSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        cc.label.toLowerCase().includes(q) ||
-                        cc.codigo.toLowerCase().includes(q) ||
-                        cc.analyticDistribution.toLowerCase().includes(q)
-                      );
-                    })
-                    .map((cc) => {
-                      const isChecked = splitModalCostCenterLabels.includes(cc.label);
-                      const isDisabled =
-                        !isChecked && splitModalCostCenterLabels.length >= 30;
-                      return (
-                        <label
-                          key={cc.key}
-                          className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
-                            isChecked
-                              ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
-                              : isDisabled
-                              ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
-                              : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={isDisabled}
-                            onChange={() => {
-                              setSplitModalError(null);
-                              setSplitModalCostCenterLabels((prev) =>
-                                prev.includes(cc.label)
-                                  ? prev.filter((x) => x !== cc.label)
-                                  : prev.length >= 30
-                                  ? prev
-                                  : [...prev, cc.label]
-                              );
-                            }}
-                            className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold truncate">{cc.label}</div>
-                            <div className="text-[10px] text-zinc-500 font-mono truncate">
-                              {cc.analyticDistribution || cc.codigo}
-                            </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                </div>
-              ) : (
-                <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
-                  {catalogs.employees
-                    .filter((emp) => {
-                      if (emp.activo === false) return false;
-                      const q = splitModalSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        emp.nombreCompleto.toLowerCase().includes(q) ||
-                        (emp.centroCosto || '').toLowerCase().includes(q)
-                      );
-                    })
-                    .map((emp) => {
-                      const upperName = emp.nombreCompleto.trim().toUpperCase();
-                      const isChecked = splitModalNames.includes(upperName);
-                      const isEmpDisabled = !isChecked && splitModalNames.length >= 30;
-                      return (
-                        <label
-                          key={emp.id}
-                          className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
-                            isChecked
-                              ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
-                              : isEmpDisabled
-                              ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
-                              : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={isEmpDisabled}
-                            onChange={() => {
-                              setSplitModalError(null);
-                              setSplitModalNames((prev) =>
-                                prev.includes(upperName)
-                                  ? prev.filter((x) => x !== upperName)
-                                  : prev.length >= 30
-                                  ? prev
-                                  : [...prev, upperName]
-                              );
-                            }}
-                            className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold truncate">{emp.nombreCompleto}</div>
-                            <div className="text-[10px] text-zinc-500 truncate">
-                              {emp.centroCosto || 'Sin CECO'}
-                            </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                </div>
-              )}
-
-              {splitModalError && (
-                <div className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{splitModalError}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="px-5 py-3.5 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                {((Array.isArray(splitModalItem.odooSplitCostCenters) &&
-                  splitModalItem.odooSplitCostCenters.length >= 2) ||
-                  ((splitModalItem.splitByEmployeesCount || 0) >= 2 &&
-                    Array.isArray(splitModalItem.splitEmployeeNames) &&
-                    splitModalItem.splitEmployeeNames.length >= 2)) && (
-                  <button
-                    type="button"
-                    onClick={handleClearRowSplitModal}
-                    className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer"
-                  >
-                    Quitar división
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setSplitModalItem(null);
                     setSplitModalError(null);
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-white border border-stone-300 rounded-lg cursor-pointer"
+                  aria-label="Cerrar división de gasto"
+                  className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
                 >
-                  Cancelar
+                  <X className="w-5 h-5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSaveRowSplitModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Guardar división</span>
-                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4">
+                {/* 1. Otros impuestos / cargos adicionales */}
+                {activeExtraChargeOptions.length > 0 && (
+                  <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
+                          1. Otros impuestos / cargos adicionales
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Puedes seleccionar varios (ej. IDP, Propina, Intecap) y además dividir por centro de costo.
+                        </div>
+                      </div>
+                      <div className="text-right font-mono text-xs tabular-nums">
+                        <span className="text-zinc-500">Base principal: </span>
+                        <strong className="text-zinc-900">
+                          {formatViaticoAmount(modalMainBase, baseCurrency, true)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {activeExtraChargeOptions.map((opt) => {
+                        const isChecked = Object.prototype.hasOwnProperty.call(
+                          splitModalExtraDistributions,
+                          opt.id
+                        );
+                        const draftVal = splitModalExtraDistributions[opt.id] ?? '';
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs transition-colors ${
+                              isChecked
+                                ? 'bg-teal-50/90 border-teal-600/50'
+                                : 'bg-white border-stone-200'
+                            }`}
+                          >
+                            <label className="inline-flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setSplitModalError(null);
+                                  setSplitModalExtraDistributions((prev) => {
+                                    const next = { ...prev };
+                                    if (checked) {
+                                      if (!(opt.id in next)) next[opt.id] = '';
+                                    } else {
+                                      delete next[opt.id];
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                className="w-3.5 h-3.5 rounded border-stone-300 text-teal-700 shrink-0"
+                              />
+                              <span className="font-bold text-zinc-800 truncate">
+                                {opt.nombre}
+                              </span>
+                              <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                                {opt.naturaleza === 'bien' ? 'XB' : 'XO'}
+                              </span>
+                            </label>
+                            {isChecked && (
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                max={splitModalItem.valorReintegrar}
+                                value={draftVal}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setSplitModalError(null);
+                                  setSplitModalExtraDistributions((prev) => ({
+                                    ...prev,
+                                    [opt.id]: v,
+                                  }));
+                                }}
+                                placeholder="0.00"
+                                className="w-24 px-2 py-1 text-xs font-mono text-right rounded border border-teal-300 bg-white focus:outline-hidden focus:border-teal-700 tabular-nums"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. División entre Centros de Costo o Empleados */}
+                <div className="rounded-xl border border-stone-200 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={splitModalCecoSplitEnabled}
+                        onChange={(e) => {
+                          setSplitModalCecoSplitEnabled(e.target.checked);
+                          setSplitModalError(null);
+                        }}
+                        className="w-4 h-4 rounded border-stone-300 text-teal-700"
+                      />
+                      <div>
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-teal-900">
+                          2. Dividir en centros de costo o empleados
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Actívalo para prorratear tanto la base como los impuestos adicionales.
+                        </div>
+                      </div>
+                    </label>
+
+                    {splitModalCecoSplitEnabled && (
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <div className="text-[10px] font-semibold uppercase text-zinc-500">
+                            Seleccionados
+                          </div>
+                          <div className="text-xs font-extrabold font-mono text-teal-800 tabular-nums">
+                            {splitModalTargetMode === 'cecos'
+                              ? `${splitModalCostCenterLabels.length} CECOs`
+                              : `${splitModalNames.length} pers.`}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] font-semibold uppercase text-zinc-500">
+                            Base aprox. c/u
+                          </div>
+                          <div className="text-xs font-extrabold font-mono text-zinc-900 tabular-nums">
+                            {formatViaticoAmount(
+                              roundMoney(modalMainBase / modalSplitCount),
+                              baseCurrency,
+                              true
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {splitModalCecoSplitEnabled && (
+                    <>
+                      <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white text-xs font-bold">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSplitModalTargetMode('cecos');
+                            setSplitModalSearch('');
+                            setSplitModalError(null);
+                          }}
+                          className={`px-3.5 py-1.5 cursor-pointer transition-colors ${
+                            splitModalTargetMode === 'cecos'
+                              ? 'bg-teal-700 text-white'
+                              : 'text-zinc-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          Centros de Costo ({allSplitCostCenters.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSplitModalTargetMode('employees');
+                            setSplitModalSearch('');
+                            setSplitModalError(null);
+                          }}
+                          className={`px-3.5 py-1.5 cursor-pointer transition-colors ${
+                            splitModalTargetMode === 'employees'
+                              ? 'bg-teal-700 text-white'
+                              : 'text-zinc-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          Empleados ({catalogs.employees.filter((e) => e.activo !== false).length})
+                        </button>
+                      </div>
+
+                      {splitModalTargetMode === 'cecos' && (
+                        <div className="space-y-2 bg-stone-50/80 p-2.5 rounded-xl border border-stone-200">
+                          <label className="block text-[11px] font-bold text-zinc-700">
+                            Digitar centros de costo (uno o varios separados por coma)
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={splitModalCustomCecoInput}
+                              onChange={(e) => setSplitModalCustomCecoInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  if (!splitModalCustomCecoInput.trim()) return;
+                                  setSplitModalError(null);
+                                  setSplitModalCostCenterLabels((prev) =>
+                                    mergeTypedCecosIntoList(prev, splitModalCustomCecoInput)
+                                  );
+                                  setSplitModalCustomCecoInput('');
+                                }
+                              }}
+                              placeholder="Ej. GT10000300, GT10000601 o código manual..."
+                              className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-stone-300 bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!splitModalCustomCecoInput.trim()) return;
+                                setSplitModalError(null);
+                                setSplitModalCostCenterLabels((prev) =>
+                                  mergeTypedCecosIntoList(prev, splitModalCustomCecoInput)
+                                );
+                                setSplitModalCustomCecoInput('');
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer shrink-0"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Agregar</span>
+                            </button>
+                          </div>
+
+                          {splitModalCostCenterLabels.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {splitModalCostCenterLabels.map((lbl) => (
+                                <span
+                                  key={lbl}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-[11px] font-bold text-teal-900"
+                                >
+                                  <span>{lbl}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSplitModalCostCenterLabels((prev) =>
+                                        prev.filter((x) => x !== lbl)
+                                      )
+                                    }
+                                    className="text-teal-700 hover:text-rose-600 cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={splitModalSearch}
+                          onChange={(e) => setSplitModalSearch(e.target.value)}
+                          placeholder={
+                            splitModalTargetMode === 'cecos'
+                              ? 'Buscar centro de costo del catálogo por código o nombre...'
+                              : 'Buscar empleado por nombre o centro de costo...'
+                          }
+                          className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-stone-300 bg-stone-50 focus:bg-white"
+                        />
+                      </div>
+
+                      {splitModalTargetMode === 'cecos' ? (
+                        <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                          {allSplitCostCenters
+                            .filter((cc) => {
+                              const q = splitModalSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                cc.label.toLowerCase().includes(q) ||
+                                cc.codigo.toLowerCase().includes(q) ||
+                                cc.analyticDistribution.toLowerCase().includes(q)
+                              );
+                            })
+                            .map((cc) => {
+                              const isChecked = splitModalCostCenterLabels.includes(cc.label);
+                              const isDisabled =
+                                !isChecked && splitModalCostCenterLabels.length >= 30;
+                              return (
+                                <label
+                                  key={cc.key}
+                                  className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                                    isChecked
+                                      ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                      : isDisabled
+                                      ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                      : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isDisabled}
+                                    onChange={() => {
+                                      setSplitModalError(null);
+                                      setSplitModalCostCenterLabels((prev) =>
+                                        prev.includes(cc.label)
+                                          ? prev.filter((x) => x !== cc.label)
+                                          : prev.length >= 30
+                                          ? prev
+                                          : [...prev, cc.label]
+                                      );
+                                    }}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-bold truncate">{cc.label}</div>
+                                    <div className="text-[10px] text-zinc-500 font-mono truncate">
+                                      {cc.analyticDistribution || cc.codigo}
+                                    </div>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                        </div>
+                      ) : (
+                        <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 pr-1">
+                          {catalogs.employees
+                            .filter((emp) => {
+                              if (emp.activo === false) return false;
+                              const q = splitModalSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                emp.nombreCompleto.toLowerCase().includes(q) ||
+                                (emp.centroCosto || '').toLowerCase().includes(q)
+                              );
+                            })
+                            .map((emp) => {
+                              const upperName = emp.nombreCompleto.trim().toUpperCase();
+                              const isChecked = splitModalNames.includes(upperName);
+                              const isEmpDisabled = !isChecked && splitModalNames.length >= 30;
+                              return (
+                                <label
+                                  key={emp.id}
+                                  className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] transition-colors ${
+                                    isChecked
+                                      ? 'bg-teal-50 border-teal-600/50 text-teal-950 cursor-pointer'
+                                      : isEmpDisabled
+                                      ? 'bg-stone-50 border-stone-200 text-zinc-400 opacity-60 cursor-not-allowed'
+                                      : 'bg-white border-stone-200 text-zinc-700 hover:bg-stone-50 cursor-pointer'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isEmpDisabled}
+                                    onChange={() => {
+                                      setSplitModalError(null);
+                                      setSplitModalNames((prev) =>
+                                        prev.includes(upperName)
+                                          ? prev.filter((x) => x !== upperName)
+                                          : prev.length >= 30
+                                          ? prev
+                                          : [...prev, upperName]
+                                      );
+                                    }}
+                                    className="mt-0.5 w-3.5 h-3.5 rounded border-stone-300 text-teal-700"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-bold truncate">{emp.nombreCompleto}</div>
+                                    <div className="text-[10px] text-zinc-500 truncate">
+                                      {emp.centroCosto || 'Sin CECO'}
+                                    </div>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {splitModalError && (
+                  <div className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{splitModalError}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 bg-stone-50 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {modalHasExistingDist && (
+                    <button
+                      type="button"
+                      onClick={handleClearRowSplitModal}
+                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer"
+                    >
+                      Quitar distribución
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitModalItem(null);
+                      setSplitModalError(null);
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-white border border-stone-300 rounded-lg cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveRowSplitModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Guardar distribución</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

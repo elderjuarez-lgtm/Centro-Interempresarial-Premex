@@ -237,6 +237,23 @@ const sanitizeExpenseItem = (i: ViaticoExpenseItem): ViaticoExpenseItem => {
   if (typeof i.odooDistributionValue === 'number' && Number.isFinite(i.odooDistributionValue) && i.odooDistributionValue > 0) {
     clean.odooDistributionValue = roundMoney(i.odooDistributionValue);
   }
+  if (Array.isArray(i.odooExtraDistributions) && i.odooExtraDistributions.length > 0) {
+    const seenDistIds = new Set<string>();
+    const cleanExtras: { optionId: string; value: number }[] = [];
+    i.odooExtraDistributions.slice(0, 30).forEach((entry) => {
+      const optId = String(entry?.optionId || '').trim().slice(0, 120);
+      if (!optId || seenDistIds.has(optId)) return;
+      seenDistIds.add(optId);
+      const rawVal = Number(entry?.value);
+      cleanExtras.push({
+        optionId: optId,
+        value: Number.isFinite(rawVal) && rawVal > 0 ? roundMoney(rawVal) : 0,
+      });
+    });
+    if (cleanExtras.length > 0) {
+      clean.odooExtraDistributions = cleanExtras;
+    }
+  }
   if (typeof i.odooSplitCount === 'number' && Number.isFinite(i.odooSplitCount) && i.odooSplitCount >= 2) {
     clean.odooSplitCount = Math.max(2, Math.min(30, Math.floor(i.odooSplitCount)));
   }

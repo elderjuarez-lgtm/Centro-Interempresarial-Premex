@@ -953,38 +953,121 @@ export function suggestOdooTaxIndicatorForItem(
   return byCode('XA', 'XA - Iva CR Fiscal Compras Gravadas Locales 12%');
 }
 
+export function resolveSplitCostCenterTokens(
+  item: Pick<ViaticoExpenseItem, 'odooSplitCostCentersText' | 'odooSplitCostCenters'>
+): string[] {
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  const pushToken = (raw: string) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    const key = clean.toUpperCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    tokens.push(clean);
+  };
+
+  if (Array.isArray(item.odooSplitCostCenters) && item.odooSplitCostCenters.length > 0) {
+    item.odooSplitCostCenters.forEach(pushToken);
+  } else if (item.odooSplitCostCentersText) {
+    String(item.odooSplitCostCentersText)
+      .split(/[,;\n]+/)
+      .forEach(pushToken);
+  }
+  return tokens;
+}
+
 export function resolveSplitCostCentersList(
   item: Pick<ViaticoExpenseItem, 'odooSplitCostCentersText' | 'odooSplitCostCenters'>,
   costCenters: OdooCostCenterEntry[]
 ): OdooCostCenterEntry[] {
-  const tokens: string[] = [];
-  if (Array.isArray(item.odooSplitCostCenters) && item.odooSplitCostCenters.length > 0) {
-    item.odooSplitCostCenters.forEach((t) => {
-      const s = String(t || '').trim();
-      if (s) tokens.push(s);
-    });
-  } else if (item.odooSplitCostCentersText) {
-    String(item.odooSplitCostCentersText)
-      .split(/[,;\n]+/)
-      .forEach((t) => {
-        const s = t.trim();
-        if (s) tokens.push(s);
-      });
-  }
+  const tokens = resolveSplitCostCenterTokens(item);
 
   return tokens.map((token) => {
     const matched = findMatchingCostCenterEntry(token, token, costCenters);
     if (matched) return matched;
-    const json = formatAnalyticDistributionJson(token);
+    const trimmed = token.trim();
+    const isNumericOrJson =
+      /^\d+$/.test(trimmed) || (trimmed.startsWith('{') && trimmed.endsWith('}'));
+    const analyticVal = isNumericOrJson
+      ? formatAnalyticDistributionJson(trimmed)
+      : trimmed.toUpperCase();
     return {
-      id: `cc-inline-${token}`,
-      codigo: token.toUpperCase(),
-      cuentaAnalitica: token.toUpperCase(),
-      odooAnalyticId: extractAnalyticIdFromJson(json) || token,
-      analyticDistribution: json,
+      id: `cc-inline-${trimmed}`,
+      codigo: trimmed.toUpperCase(),
+      cuentaAnalitica: trimmed.toUpperCase(),
+      odooAnalyticId: isNumericOrJson ? extractAnalyticIdFromJson(analyticVal) || trimmed : trimmed.toUpperCase(),
+      analyticDistribution: analyticVal,
       activo: true,
     };
   });
+}
+
+export interface ResolvedExtraDistributionEntry {
+  option: OdooExpenseDistributionEntry;
+  value: number;
+}
+
+export function resolveItemExtraDistributions(
+  item: Pick<
+    ViaticoExpenseItem,
+    'odooExtraDistributions' | 'odooDistributionOptionId' | 'odooDistributionValue'
+  >,
+  catalogs: ViaticoOdooCatalogs
+): ResolvedExtraDistributionEntry[] {
+  const result: ResolvedExtraDistributionEntry[] = [];
+  const seenIds = new Set<string>();
+  const extraOptions = catalogs.expenseDistributions.filter(
+    (d) => d.mode === 'extra_charge'
+  );
+
+  if (Array.isArray(item.odooExtraDistributions) && item.odooExtraDistributions.length > 0) {
+    item.odooExtraDistributions.forEach((entry) => {
+      const optId = String(entry?.optionId || '').trim();
+      if (!optId || seenIds.has(optId)) return;
+      const opt = extraOptions.find((d) => d.id === optId);
+      if (!opt) return;
+      seenIds.add(optId);
+      const val = Number(entry?.value);
+      result.push({
+        option: opt,
+        value: Number.isFinite(val) && val > 0 ? Math.round(val * 100) / 100 : 0,
+      });
+    });
+  }
+
+  // Backward-compatible fallback when only legacy single odooDistributionOptionId is set
+  if (!Array.isArray(item.odooExtraDistributions) && item.odooDistributionOptionId) {
+    const legacyOpt = extraOptions.find(
+      (d) => d.id === item.odooDistributionOptionId
+    );
+    if (legacyOpt && !seenIds.has(legacyOpt.id)) {
+      const val = Number(item.odooDistributionValue);
+      seenIds.add(legacyOpt.id);
+      result.push({
+        option: legacyOpt,
+        value: Number.isFinite(val) && val > 0 ? Math.round(val * 100) / 100 : 0,
+      });
+    }
+  }
+
+  return result;
+}
+
+export function isItemMultiCecoEnabled(
+  item: Pick<
+    ViaticoExpenseItem,
+    'odooDistributionOptionId' | 'odooSplitCount' | 'odooSplitCostCenters' | 'odooSplitCostCentersText'
+  >,
+  catalogs: ViaticoOdooCatalogs
+): boolean {
+  const distOpt = item.odooDistributionOptionId
+    ? catalogs.expenseDistributions.find((d) => d.id === item.odooDistributionOptionId)
+    : undefined;
+  if (distOpt?.mode === 'multi_ceco') return true;
+  if (typeof item.odooSplitCount === 'number' && item.odooSplitCount >= 2) return true;
+  const tokens = resolveSplitCostCenterTokens(item);
+  return tokens.length >= 2;
 }
 
 export function buildDefaultPaymentReference(liq: Pick<ViaticoLiquidation, 'semana' | 'lineaLiquidacion' | 'createdAtIso'>): string {

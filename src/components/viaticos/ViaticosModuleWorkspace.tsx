@@ -863,6 +863,8 @@ export const ViaticosModuleWorkspace: React.FC<ViaticosModuleWorkspaceProps> = (
         | 'odooCostCenterCode'
         | 'odooAnalyticDistribution'
         | 'odooDistributionOptionId'
+        | 'odooDistributionValue'
+        | 'odooExtraDistributions'
         | 'odooSplitCount'
         | 'odooSplitCostCenters'
         | 'odooSplitCostCentersText'

@@ -7,6 +7,7 @@ import {
   ViaticoCategory,
   ViaticoConsultor,
   ViaticoCurrency,
+  ViaticoExtraDistributionSelection,
   ViaticoLiquidation,
   ViaticoLiquidationStatus,
   ViaticoOdooCatalogs,
@@ -21,10 +22,12 @@ import {
   buildDefaultPaymentReference,
   findMatchingCostCenterEntry,
   formatAnalyticDistributionJson,
+  isItemMultiCecoEnabled,
   mergeOdooCatalogsWithDefaults,
   resolveDistributionTaxIndicator,
   resolveEmployeeAndCostCenterForLiquidation,
   resolveExpenseTypeForItem,
+  resolveItemExtraDistributions,
   resolveSplitCostCentersList,
   suggestOdooDocTypeForItem,
   suggestOdooExpenseCodeForItem,
@@ -52,6 +55,8 @@ export interface OdooExpenseUploadRow {
   odooDistributionOptionId?: string;
   odooDistributionMode?: OdooDistributionMode;
   odooDistributionValue?: number;
+  odooExtraDistributions?: ViaticoExtraDistributionSelection[];
+  odooMultiCecoEnabled?: boolean;
   odooSplitCount?: number;
   odooSplitCostCentersText?: string;
   odooSplitCostCenters?: string[];
@@ -423,12 +428,18 @@ export function buildOdooAccountingDataset(
             resolvedCatalogs.costCenters
           )
         : resolvedMeta.matchedCostCenter;
+      const trimmedCustomCC = (item.odooCostCenterCode || '').trim();
       const itemCostCenterLabel =
-        item.odooCostCenterCode || itemMatchedCC?.cuentaAnalitica || resolvedCC;
+        trimmedCustomCC || itemMatchedCC?.cuentaAnalitica || resolvedCC;
       const itemAnalyticJson =
         item.odooAnalyticDistribution ||
         itemMatchedCC?.analyticDistribution ||
-        resolvedMeta.analyticDistribution ||
+        (trimmedCustomCC
+          ? /^\d+$/.test(trimmedCustomCC) ||
+            (trimmedCustomCC.startsWith('{') && trimmedCustomCC.endsWith('}'))
+            ? formatAnalyticDistributionJson(trimmedCustomCC)
+            : trimmedCustomCC
+          : resolvedMeta.analyticDistribution) ||
         '';
       const itemExpenseType = resolveExpenseTypeForItem(item, resolvedCatalogs);
       const itemJournal =
@@ -447,6 +458,21 @@ export function buildOdooAccountingDataset(
             (d) => d.id === item.odooDistributionOptionId
           )
         : undefined;
+
+      const extraEntries = resolveItemExtraDistributions(item, resolvedCatalogs);
+      const multiCecoEnabled = isItemMultiCecoEnabled(item, resolvedCatalogs);
+      const splitCCs = resolveSplitCostCentersList(item, resolvedCatalogs.costCenters);
+      const rawSplitCount = Math.max(
+        Number(item.odooSplitCount) || 0,
+        splitCCs.length >= 2 ? splitCCs.length : 1
+      );
+      const splitCount = multiCecoEnabled
+        ? Math.max(2, Math.min(30, Math.floor(rawSplitCount || 2)))
+        : 1;
+
+      const resolvedExtraSelections: ViaticoExtraDistributionSelection[] = extraEntries.map(
+        (e) => ({ optionId: e.option.id, value: e.value })
+      );
 
       const commonRowFields = {
         liquidationId: liq.id,
@@ -471,66 +497,85 @@ export function buildOdooAccountingDataset(
         attachmentName: item.attachmentName,
         attachmentMimeType: item.attachmentMimeType,
         originalTotalAmountCurrency: settlementAmount,
-        odooDistributionOptionId: distOpt?.id || item.odooDistributionOptionId,
-        odooDistributionMode: distOpt?.mode,
-        odooDistributionValue: item.odooDistributionValue,
-        odooSplitCount: item.odooSplitCount,
+        odooDistributionOptionId:
+          distOpt?.id ||
+          item.odooDistributionOptionId ||
+          (multiCecoEnabled ? 'dist-varios-cecos' : extraEntries[0]?.option.id),
+        odooDistributionMode:
+          distOpt?.mode ||
+          (multiCecoEnabled
+            ? 'multi_ceco'
+            : extraEntries.length > 0
+            ? 'extra_charge'
+            : undefined),
+        odooDistributionValue:
+          extraEntries[0]?.value ?? item.odooDistributionValue,
+        odooExtraDistributions: resolvedExtraSelections,
+        odooMultiCecoEnabled: multiCecoEnabled,
+        odooSplitCount: multiCecoEnabled ? splitCount : item.odooSplitCount,
         odooSplitCostCentersText: item.odooSplitCostCentersText,
         odooSplitCostCenters: item.odooSplitCostCenters,
       };
 
       const itemHrRows: OdooExpenseUploadRow[] = [];
 
-      if (distOpt && distOpt.mode === 'extra_charge') {
-        const extraVal = roundMoney(
-          Math.max(0, Math.min(settlementAmount, Number(item.odooDistributionValue) || 0))
+      let remainingForExtras = settlementAmount;
+      const clampedExtras = extraEntries.map((entry) => {
+        const safeVal = roundMoney(
+          Math.max(0, Math.min(remainingForExtras, entry.value))
         );
-        const mainAmount =
-          extraVal > 0 ? roundMoney(Math.max(0, settlementAmount - extraVal)) : settlementAmount;
+        remainingForExtras = roundMoney(Math.max(0, remainingForExtras - safeVal));
+        return { ...entry, value: safeVal };
+      });
+      const totalExtraVal = roundMoney(
+        clampedExtras.reduce((sum, entry) => sum + entry.value, 0)
+      );
+      const mainAmount =
+        totalExtraVal > 0
+          ? roundMoney(Math.max(0, settlementAmount - totalExtraVal))
+          : settlementAmount;
 
-        itemHrRows.push({
-          ...commonRowFields,
-          rowKey: baseRowKey,
-          costCenterLabel: itemCostCenterLabel,
+      const baseComponents: {
+        keySuffix: string;
+        isExtra: boolean;
+        amount: number;
+        name: string;
+        product_id: string;
+        tax_ids: string;
+        reasonLabel?: string;
+      }[] = [
+        {
+          keySuffix: '',
+          isExtra: false,
+          amount: mainAmount,
           name: itemName,
           product_id: itemProductId,
-          total_amount_currency: mainAmount,
           tax_ids: itemTaxIndicator,
-          analytic_distribution: itemAnalyticJson,
-        });
+        },
+      ];
 
-        if (extraVal > 0) {
-          const extraTax = resolveDistributionTaxIndicator(
-            distOpt.naturaleza,
-            resolvedCatalogs,
-            distOpt.taxIndicatorName
-          );
-          const taxTag = distOpt.naturaleza === 'servicio' ? 'XO' : 'XB';
-          itemHrRows.push({
-            ...commonRowFields,
-            rowKey: `${baseRowKey}__dist_${distOpt.codigo}`,
-            isGeneratedSubRow: true,
-            parentRowKey: baseRowKey,
-            generatedReason: `Adicional ${distOpt.nombre} · ${taxTag}`,
-            costCenterLabel: itemCostCenterLabel,
-            name: `${itemName} - ${distOpt.nombre}`.slice(0, 180),
-            product_id: distOpt.expenseCodeLabel || itemProductId,
-            total_amount_currency: extraVal,
-            tax_ids: extraTax,
-            analytic_distribution: itemAnalyticJson,
-          });
-        }
-      } else if (distOpt && distOpt.mode === 'multi_ceco') {
-        const splitCount = Math.max(
-          1,
-          Math.min(30, Math.floor(Number(item.odooSplitCount) || 1))
+      clampedExtras.forEach((entry) => {
+        if (entry.value <= 0) return;
+        const extraTax = resolveDistributionTaxIndicator(
+          entry.option.naturaleza,
+          resolvedCatalogs,
+          entry.option.taxIndicatorName
         );
-        if (splitCount >= 2) {
-          const splitCCs = resolveSplitCostCentersList(
-            item,
-            resolvedCatalogs.costCenters
-          );
-          const totalCents = Math.round(settlementAmount * 100);
+        const taxTag = entry.option.naturaleza === 'servicio' ? 'XO' : 'XB';
+        baseComponents.push({
+          keySuffix: `__dist_${entry.option.codigo}`,
+          isExtra: true,
+          amount: entry.value,
+          name: `${itemName} - ${entry.option.nombre}`.slice(0, 180),
+          product_id: entry.option.expenseCodeLabel || itemProductId,
+          tax_ids: extraTax,
+          reasonLabel: `Adicional ${entry.option.nombre} · ${taxTag}`,
+        });
+      });
+
+      if (splitCount >= 2) {
+        baseComponents.forEach((comp) => {
+          const totalCents = Math.round(comp.amount * 100);
           const baseCent = Math.floor(totalCents / splitCount);
           const remainder = totalCents - baseCent * splitCount;
 
@@ -540,50 +585,51 @@ export function buildOdooAccountingDataset(
             const targetCC = splitCCs[sIdx];
             const sliceAnalytic = targetCC?.analyticDistribution || itemAnalyticJson;
             const sliceCCLabel = targetCC?.cuentaAnalitica || itemCostCenterLabel;
+            const isSub = comp.isExtra || sIdx > 0;
+            const splitReason = `División ${sIdx + 1}/${splitCount}${
+              targetCC ? ` · ${targetCC.codigo}` : ''
+            }`;
+            const generatedReason = comp.isExtra
+              ? `${comp.reasonLabel} · ${splitReason}`
+              : sIdx > 0
+              ? splitReason
+              : undefined;
 
             itemHrRows.push({
               ...commonRowFields,
-              rowKey: sIdx === 0 ? baseRowKey : `${baseRowKey}__split_${sIdx + 1}`,
-              isGeneratedSubRow: sIdx > 0,
-              parentRowKey: sIdx > 0 ? baseRowKey : undefined,
-              generatedReason:
-                sIdx > 0
-                  ? `División ${sIdx + 1}/${splitCount}${
-                      targetCC ? ` · ${targetCC.codigo}` : ''
-                    }`
-                  : undefined,
+              rowKey:
+                !comp.isExtra && sIdx === 0
+                  ? baseRowKey
+                  : `${baseRowKey}${comp.keySuffix}__split_${sIdx + 1}`,
+              isGeneratedSubRow: isSub,
+              parentRowKey: isSub ? baseRowKey : undefined,
+              generatedReason,
               splitIndex: sIdx + 1,
               splitTotal: splitCount,
               costCenterLabel: sliceCCLabel,
-              name: itemName,
-              product_id: itemProductId,
+              name: comp.name,
+              product_id: comp.product_id,
               total_amount_currency: sliceAmount,
-              tax_ids: itemTaxIndicator,
+              tax_ids: comp.tax_ids,
               analytic_distribution: sliceAnalytic,
             });
           }
-        } else {
+        });
+      } else {
+        baseComponents.forEach((comp) => {
           itemHrRows.push({
             ...commonRowFields,
-            rowKey: baseRowKey,
+            rowKey: comp.isExtra ? `${baseRowKey}${comp.keySuffix}` : baseRowKey,
+            isGeneratedSubRow: comp.isExtra,
+            parentRowKey: comp.isExtra ? baseRowKey : undefined,
+            generatedReason: comp.reasonLabel,
             costCenterLabel: itemCostCenterLabel,
-            name: itemName,
-            product_id: itemProductId,
-            total_amount_currency: settlementAmount,
-            tax_ids: itemTaxIndicator,
+            name: comp.name,
+            product_id: comp.product_id,
+            total_amount_currency: comp.amount,
+            tax_ids: comp.tax_ids,
             analytic_distribution: itemAnalyticJson,
           });
-        }
-      } else {
-        itemHrRows.push({
-          ...commonRowFields,
-          rowKey: baseRowKey,
-          costCenterLabel: itemCostCenterLabel,
-          name: itemName,
-          product_id: itemProductId,
-          total_amount_currency: settlementAmount,
-          tax_ids: itemTaxIndicator,
-          analytic_distribution: itemAnalyticJson,
         });
       }
 
@@ -664,7 +710,10 @@ export function buildOdooAccountingDataset(
         consultorId: liq.consultorId,
         consultorNombre: liq.consultorNombre,
         consultorEmail: liq.consultorEmail,
-        centroCosto: itemCostCenterLabel,
+        centroCosto:
+          multiCecoEnabled && splitCCs.length >= 2
+            ? splitCCs.map((c) => c.cuentaAnalitica).join(', ')
+            : itemCostCenterLabel,
         monedaBase: liq.monedaBase,
         fechaContableIso: itemAccountingDate,
         fechaDoc: item.fechaDoc || '',
