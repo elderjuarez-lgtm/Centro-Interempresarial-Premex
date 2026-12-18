@@ -34,17 +34,25 @@ const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const requireVerifiedCaller: express.RequestHandler = async (req, res, next) => {
-  const caller = await verifyCallerFirebaseAuth(
-    req.headers as Record<string, string | string[] | undefined>
-  );
-  if (!caller.authorized) {
-    res.status(caller.status || 401).json({
+  try {
+    const caller = await verifyCallerFirebaseAuth(
+      req.headers as Record<string, string | string[] | undefined>
+    );
+    if (!caller.authorized) {
+      res.status(caller.status || 401).json({
+        ok: false,
+        error: caller.error || 'Se requiere sesión de Google verificada para acceder a este endpoint.',
+      });
+      return;
+    }
+    next();
+  } catch (err) {
+    console.error('Auth verification error:', err);
+    res.status(401).json({
       ok: false,
-      error: caller.error || 'Se requiere sesión de Google verificada para acceder a este endpoint.',
+      error: 'No se pudo validar tu sesión de Google. Vuelve a iniciar sesión e inténtalo de nuevo.',
     });
-    return;
   }
-  next();
 };
 
 async function startServer() {
@@ -63,11 +71,11 @@ async function startServer() {
   // Support high-weight invoice images & PDFs encoded in base64
   app.use(express.json({ limit: '50mb' }));
 
-  // Handle malformed JSON cleanly without leaking Express stack traces
+  // Handle malformed JSON & unexpected request body errors cleanly as JSON
   app.use(
     (
       err: unknown,
-      _req: express.Request,
+      req: express.Request,
       res: express.Response,
       next: express.NextFunction
     ) => {
@@ -77,6 +85,14 @@ async function startServer() {
       }
       if (err instanceof SyntaxError) {
         res.status(400).json({ ok: false, error: 'Cuerpo JSON inválido.' });
+        return;
+      }
+      if (err && req.path.startsWith('/api/')) {
+        console.error(`API middleware error on ${req.path}:`, err);
+        res.status(500).json({
+          ok: false,
+          error: 'Ocurrió un error al recibir el archivo en el servidor. Intenta nuevamente.',
+        });
         return;
       }
       next(err);

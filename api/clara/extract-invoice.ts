@@ -1,9 +1,166 @@
-import type { IncomingMessage, ServerResponse } from 'http';
-import dns from 'dns';
+import crypto from 'node:crypto';
+import dns from 'node:dns';
+import fsSync from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
 try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { verifyCallerFirebaseAuth } from '../_lib/firebaseAuth.ts';
-import { resolveServerGeminiApiKeys } from '../viaticos/extract-invoice.ts';
+
+const FALLBACK_FIREBASE_PROJECT_ID = 'ai-studio-centrointerempre-9979189b-0990-4938-a420-c66791dd46a0';
+const GOOGLE_SECURETOKEN_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let cachedFirebaseProjectId: string | null = null;
+let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+function getHeaderValue(
+  headers: Record<string, string | string[] | undefined>,
+  name: string
+): string {
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (k.toLowerCase() === target) {
+      if (Array.isArray(v)) return String(v[0] || '').trim();
+      return String(v || '').trim();
+    }
+  }
+  return '';
+}
+
+function resolveFirebaseProjectId(): string {
+  if (cachedFirebaseProjectId !== null) return cachedFirebaseProjectId;
+  const fromEnv = String(
+    process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || ''
+  ).trim();
+  if (fromEnv) {
+    cachedFirebaseProjectId = fromEnv;
+    return cachedFirebaseProjectId;
+  }
+  try {
+    const raw = fsSync.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { projectId?: unknown };
+    if (typeof parsed?.projectId === 'string' && parsed.projectId.trim()) {
+      cachedFirebaseProjectId = parsed.projectId.trim();
+      return cachedFirebaseProjectId;
+    }
+  } catch {}
+  cachedFirebaseProjectId = FALLBACK_FIREBASE_PROJECT_ID;
+  return cachedFirebaseProjectId;
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, any> {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as Record<string, any>;
+}
+
+function decodeBase64UrlBuffer(segment: string): Buffer {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedCerts && now < cachedCerts.expiresAt) return cachedCerts.certs;
+  const resp = await fetch(GOOGLE_SECURETOKEN_CERTS_URL);
+  if (!resp.ok) throw new Error(`Cert fetch failed (${resp.status})`);
+  const certs = (await resp.json()) as Record<string, string>;
+  const maxAgeMatch = (resp.headers.get('cache-control') || '').match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) : 3600;
+  cachedCerts = { certs, expiresAt: now + ttlSec * 1000 };
+  return certs;
+}
+
+async function verifyCallerFirebaseAuthInline(
+  headers: Record<string, string | string[] | undefined>
+): Promise<{ authorized: boolean; status?: number; uid?: string; email?: string; error?: string }> {
+  const rawAuth = getHeaderValue(headers, 'authorization');
+  if (!rawAuth.toLowerCase().startsWith('bearer ')) {
+    return {
+      authorized: false,
+      status: 401,
+      error: 'Se requiere sesión autenticada (Authorization: Bearer <token>).',
+    };
+  }
+  const idToken = rawAuth.slice(7).trim();
+  if (!idToken) {
+    return { authorized: false, status: 401, error: 'Token de autenticación vacío.' };
+  }
+  const projectId = resolveFirebaseProjectId();
+  try {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) throw new Error('Malformed JWT');
+    const [headerB64, payloadB64, sigB64] = parts;
+    const header = decodeBase64UrlJson(headerB64);
+    const payload = decodeBase64UrlJson(payloadB64);
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+      throw new Error('Invalid JWT header');
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSec - 30) throw new Error('Token expired');
+    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) throw new Error('Invalid iat');
+    if (payload.aud !== projectId) throw new Error('Invalid audience');
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) throw new Error('Invalid issuer');
+    if (typeof payload.sub !== 'string' || !payload.sub.trim() || payload.sub.length > 128) {
+      throw new Error('Invalid sub');
+    }
+    const certs = await fetchGooglePublicCerts();
+    let pemCert = certs[header.kid];
+    if (!pemCert) {
+      cachedCerts = null;
+      pemCert = (await fetchGooglePublicCerts())[header.kid];
+    }
+    if (!pemCert) throw new Error('Unknown kid');
+    const verified = crypto
+      .createVerify('RSA-SHA256')
+      .update(`${headerB64}.${payloadB64}`)
+      .verify(pemCert, decodeBase64UrlBuffer(sigB64));
+    if (!verified) throw new Error('Invalid signature');
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    if (!email || payload.email_verified !== true) {
+      return {
+        authorized: false,
+        status: 403,
+        error: 'Tu correo de Google debe estar verificado para operar este servicio.',
+      };
+    }
+    return { authorized: true, uid: payload.sub, email };
+  } catch {
+    return {
+      authorized: false,
+      status: 401,
+      error: 'Sesión inválida o expirada. Vuelve a iniciar sesión en la aplicación.',
+    };
+  }
+}
+
+function resolveServerGeminiApiKeys(): string[] {
+  const candidates = [
+    process.env.USER_GEMINI_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GEMINI_API_KEY,
+    process.env.API_KEY,
+    process.env.VITE_GEMINI_API_KEY,
+  ];
+  const seen = new Set<string>();
+  const nonManaged: string[] = [];
+  const managedProxy: string[] = [];
+
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'MY_GEMINI_API_KEY' || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    if (trimmed.startsWith('__AISTUDIO')) {
+      managedProxy.push(trimmed);
+    } else {
+      nonManaged.push(trimmed);
+    }
+  }
+
+  return [...nonManaged, ...managedProxy];
+}
 
 const ALLOWED_INVOICE_MIMES = new Set([
   'image/jpeg',
@@ -509,29 +666,38 @@ function sendJson(res: VercelLikeRes, status: number, payload: Record<string, un
 }
 
 export default async function handler(req: VercelLikeReq, res: VercelLikeRes) {
-  if (req.method === 'OPTIONS') {
-    res.statusCode = 204;
-    res.end();
-    return;
-  }
-  if (req.method !== 'POST') {
-    sendJson(res, 405, { error: 'Método no permitido. Usa POST.' });
-    return;
-  }
-  const caller = await verifyCallerFirebaseAuth(
-    (req.headers || {}) as Record<string, string | string[] | undefined>
-  );
-  if (!caller.authorized) {
-    sendJson(res, caller.status || 401, {
-      error: caller.error || 'Sesión no autorizada para lectura de facturas Clara.',
-    });
-    return;
-  }
   try {
-    const body = await readJsonBody(req);
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Método no permitido. Usa POST.' });
+      return;
+    }
+    const caller = await verifyCallerFirebaseAuthInline(
+      (req.headers || {}) as Record<string, string | string[] | undefined>
+    );
+    if (!caller.authorized) {
+      sendJson(res, caller.status || 401, {
+        error: caller.error || 'Sesión no autorizada para lectura de facturas Clara.',
+      });
+      return;
+    }
+    let body: ClaraExtractInvoiceBody;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(res, 400, { error: 'JSON inválido en la solicitud.' });
+      return;
+    }
     const result = await processClaraExtractInvoiceBody(body);
     sendJson(res, result.status, result.body);
-  } catch {
-    sendJson(res, 400, { error: 'JSON inválido en la solicitud.' });
+  } catch (err) {
+    console.error('Unhandled error in /api/clara/extract-invoice handler:', err);
+    sendJson(res, 500, {
+      error: 'No se pudo completar la lectura automática de la factura. Puedes reintentar o digitar los datos.',
+    });
   }
 }

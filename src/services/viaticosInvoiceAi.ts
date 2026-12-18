@@ -560,16 +560,23 @@ async function postExtractionApiRequest(params: {
     }
 
     if (timeoutId) clearTimeout(timeoutId);
-    payload = await response.json().catch(() => ({}));
+    const rawBodyText = await response.text().catch(() => '');
+    try {
+      payload = rawBodyText ? JSON.parse(rawBodyText) : {};
+    } catch {
+      payload = {};
+    }
 
     if (response.ok) {
       return { status: response.status, payload };
     }
 
+    const hasJsonError = typeof payload?.error === 'string' && payload.error.trim().length > 0;
     const isTransient =
       response.status === 502 ||
       response.status === 503 ||
-      response.status === 504;
+      response.status === 504 ||
+      (response.status === 500 && !hasJsonError);
     if (isTransient && attempt < maxAttempts - 1) {
       continue;
     }
@@ -577,7 +584,7 @@ async function postExtractionApiRequest(params: {
     return {
       status: response.status,
       payload,
-      errorMessage: typeof payload?.error === 'string' ? payload.error : undefined,
+      errorMessage: hasJsonError ? payload.error.trim() : undefined,
     };
   }
 
@@ -1121,30 +1128,69 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     const perPageResults: ExtractedInvoiceData[] = [];
     for (let idx = 0; idx < pages.length; idx++) {
       const p = pages[idx];
-      const singleRes = await postMultiInvoicePdfPayload({
-        images: [
-          {
-            base64Data: p.dataUrl,
-            mimeType: p.mimeType,
-            pageNumber: 1,
-          },
-        ],
-        fileName: `${params.fileName} (pág. ${p.pageNumber})`,
-        baseCurrency: params.baseCurrency,
-        availableCostCenters: params.availableCostCenters,
-      });
-      singleRes.forEach((inv) => {
-        perPageResults.push({
-          ...inv,
-          pageStart: idx + 1,
-          pageEnd: idx + 1,
+      try {
+        const singleRes = await postMultiInvoicePdfPayload({
+          images: [
+            {
+              base64Data: p.dataUrl,
+              mimeType: p.mimeType,
+              pageNumber: 1,
+            },
+          ],
+          fileName: `${params.fileName} (pág. ${p.pageNumber})`,
+          baseCurrency: params.baseCurrency,
+          availableCostCenters: params.availableCostCenters,
         });
-      });
+        singleRes.forEach((inv) => {
+          perPageResults.push({
+            ...inv,
+            pageStart: idx + 1,
+            pageEnd: idx + 1,
+          });
+        });
+      } catch (singleErr) {
+        // Retry that specific page with lighter resolution JPEG before bubbling error
+        try {
+          const compactPage = await renderPdfPagesToJpegs(params.dataUrl, {
+            fromPage: p.pageNumber,
+            toPage: p.pageNumber,
+            maxDim: 1280,
+            quality: 0.68,
+            maxCharsPerPage: 420_000,
+          });
+          if (compactPage.pages[0]) {
+            const retryRes = await postMultiInvoicePdfPayload({
+              images: [
+                {
+                  base64Data: compactPage.pages[0].dataUrl,
+                  mimeType: compactPage.pages[0].mimeType,
+                  pageNumber: 1,
+                },
+              ],
+              fileName: `${params.fileName} (pág. ${p.pageNumber})`,
+              baseCurrency: params.baseCurrency,
+              availableCostCenters: params.availableCostCenters,
+            });
+            retryRes.forEach((inv) => {
+              perPageResults.push({
+                ...inv,
+                pageStart: idx + 1,
+                pageEnd: idx + 1,
+              });
+            });
+            continue;
+          }
+        } catch {
+          // fall through to throw original error if no results could be recovered
+        }
+        throw singleErr;
+      }
     }
     return perPageResults;
   };
 
   const allInvoices: ExtractedInvoiceData[] = [];
+  let firstChunkError: unknown = null;
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
     params.onProgress?.({
@@ -1154,7 +1200,13 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
       extractedSoFar: allInvoices.length,
     });
 
-    const extractedChunk = await extractChunkWithRasterFallback(chunk);
+    let extractedChunk: ExtractedInvoiceData[] = [];
+    try {
+      extractedChunk = await extractChunkWithRasterFallback(chunk);
+    } catch (chunkErr) {
+      if (!firstChunkError) firstChunkError = chunkErr;
+      continue;
+    }
 
     const chunkSpan = Math.max(1, chunk.toPage - chunk.fromPage + 1);
     for (let k = 0; k < extractedChunk.length; k++) {
@@ -1205,6 +1257,10 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
       totalPages,
       extractedSoFar: allInvoices.length,
     });
+  }
+
+  if (allInvoices.length === 0 && firstChunkError) {
+    throw firstChunkError;
   }
 
   return { invoices: allInvoices, totalPages };
