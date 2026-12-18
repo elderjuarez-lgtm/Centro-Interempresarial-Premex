@@ -291,10 +291,10 @@ export async function processClaraExtractInvoiceBody(
       delayMs: number;
       timeoutMs: number;
     }> = [
-      { model: 'gemini-3.5-flash-lite', surface: 'interactions', useSchema: false, delayMs: 0, timeoutMs: isHeavyPayload ? 30_000 : 25_000 },
-      { model: 'gemini-3.5-flash-lite', surface: 'interactions', useSchema: false, delayMs: 700, timeoutMs: isHeavyPayload ? 22_000 : 20_000 },
-      { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useSchema: false, delayMs: 700, timeoutMs: 18_000 },
-      { model: 'gemini-4-hydrogen', surface: 'interactions', useSchema: false, delayMs: 250, timeoutMs: 16_000 },
+      { model: 'gemini-4-hydrogen', surface: 'interactions', useSchema: false, delayMs: 0, timeoutMs: isHeavyPayload ? 20_000 : 18_000 },
+      { model: 'gemini-3.5-flash-lite', surface: 'interactions', useSchema: false, delayMs: 250, timeoutMs: 14_000 },
+      { model: 'gemini-4-hydrogen', surface: 'generateContent', useSchema: false, delayMs: 250, timeoutMs: 13_000 },
+      { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useSchema: false, delayMs: 250, timeoutMs: 11_000 },
     ];
     const now = Date.now();
     const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
@@ -306,7 +306,7 @@ export async function processClaraExtractInvoiceBody(
       fileName || 'factura'
     )}) para cruce con Work Manager y contabilización SAP. ${contextHint}`;
 
-    const deadlineAt = Date.now() + 52_000;
+    const deadlineAt = Date.now() + 45_000;
     let lastError: unknown = null;
     let transient503Error: unknown = null;
     for (const key of apiKeys) {

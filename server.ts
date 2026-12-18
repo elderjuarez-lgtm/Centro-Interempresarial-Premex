@@ -60,8 +60,8 @@ async function startServer() {
     next();
   });
 
-  // Support invoice images & PDFs encoded in base64 (up to ~18 MB binary / 35 MB JSON)
-  app.use(express.json({ limit: '35mb' }));
+  // Support high-weight invoice images & PDFs encoded in base64
+  app.use(express.json({ limit: '50mb' }));
 
   // Handle malformed JSON cleanly without leaking Express stack traces
   app.use(
@@ -94,14 +94,30 @@ async function startServer() {
 
   // Server-side Gemini multimodal invoice extraction for Viáticos (Firebase Auth required)
   app.post('/api/viaticos/extract-invoice', requireVerifiedCaller, async (req, res) => {
-    const result = await processExtractInvoiceBody(req.body ?? {});
-    res.status(result.status).json(result.body);
+    try {
+      const result = await processExtractInvoiceBody(req.body ?? {});
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error('Unhandled error in /api/viaticos/extract-invoice:', err);
+      res.status(500).json({
+        error:
+          'No se pudo completar la lectura automática de esta factura. Tu comprobante quedó adjunto: puedes presionar "Reintentar lectura IA" o digitar los datos manualmente.',
+      });
+    }
   });
 
   // Server-side Gemini multimodal invoice extraction for Clara -> WM -> SAP (Firebase Auth required)
   app.post('/api/clara/extract-invoice', requireVerifiedCaller, async (req, res) => {
-    const result = await processClaraExtractInvoiceBody(req.body ?? {});
-    res.status(result.status).json(result.body);
+    try {
+      const result = await processClaraExtractInvoiceBody(req.body ?? {});
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error('Unhandled error in /api/clara/extract-invoice:', err);
+      res.status(500).json({
+        error:
+          'No se pudo completar la lectura automática de la factura. Puedes reintentar o digitar los datos manualmente.',
+      });
+    }
   });
 
   // SSRF-safe connectivity diagnostic probe for Clara and Work Manager (:8037) (Firebase Auth required)

@@ -20,9 +20,16 @@ const ALLOWED_INVOICE_MIMES = new Set([
 // Per-model cooldown windows (short 60s on 503 demand spikes, 30 min on 429 daily quota exhaustion)
 const modelCooldownUntil = new Map<string, number>();
 
+export interface ExtractInvoicePageImageInput {
+  base64Data?: unknown;
+  mimeType?: unknown;
+  pageNumber?: unknown;
+}
+
 export interface ExtractInvoiceRequestBody {
   base64Data?: unknown;
   mimeType?: unknown;
+  images?: unknown;
   fileName?: unknown;
   baseCurrency?: unknown;
   multiInvoice?: unknown;
@@ -472,23 +479,31 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
+interface MediaPartInput {
+  mimeType: string;
+  data: string;
+  pageNumber?: number;
+}
+
 async function runInvoiceExtractionWithFailover(params: {
   ai: GoogleGenAI;
-  filePart: { inlineData: { mimeType: string; data: string } };
+  mediaParts: MediaPartInput[];
   promptPart: { text: string };
   systemInstruction: string;
   multiInvoice?: boolean;
 }): Promise<{ extracted: Record<string, unknown>; modelUsed: string }> {
   const customModel = (process.env.GEMINI_INVOICE_MODEL || '').trim();
   const now = Date.now();
-  const isHeavyPayload = (params.filePart?.inlineData?.data?.length || 0) > 2_000_000;
-  const extraTimeoutMs = params.multiInvoice ? 12_000 : isHeavyPayload ? 8_000 : 0;
+  const totalBase64Len = params.mediaParts.reduce((acc, p) => acc + (p.data?.length || 0), 0);
+  const isHeavyPayload = totalBase64Len > 2_000_000;
+  const extraTimeoutMs = params.multiInvoice ? 5_000 : isHeavyPayload ? 4_000 : 0;
 
+  // Alternate models & API surfaces on every step so a 503/500/timeout immediately switches model
   const candidateLadder: ExtractionAttemptSpec[] = [
-    { model: 'gemini-3.5-flash-lite', surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 700, timeoutMs: 20_000 + extraTimeoutMs },
-    { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useLowThinking: false, useSchema: false, delayBeforeMs: 700, timeoutMs: 18_000 + extraTimeoutMs },
-    { model: 'gemini-4-hydrogen', surface: 'interactions', useLowThinking: true, useSchema: false, delayBeforeMs: 250, timeoutMs: 16_000 },
+    { model: 'gemini-4-hydrogen', surface: 'interactions', useLowThinking: true, useSchema: false, delayBeforeMs: 0, timeoutMs: 18_000 + extraTimeoutMs },
+    { model: 'gemini-3.5-flash-lite', surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 250, timeoutMs: 14_000 + extraTimeoutMs },
+    { model: 'gemini-4-hydrogen', surface: 'generateContent', useLowThinking: true, useSchema: false, delayBeforeMs: 250, timeoutMs: 13_000 },
+    { model: 'gemini-3.5-flash-lite', surface: 'generateContent', useLowThinking: false, useSchema: false, delayBeforeMs: 250, timeoutMs: 11_000 },
   ];
 
   const healthyOnly = candidateLadder.filter((a) => (modelCooldownUntil.get(a.model) || 0) <= now);
@@ -496,12 +511,13 @@ async function runInvoiceExtractionWithFailover(params: {
 
   const attempts: ExtractionAttemptSpec[] = customModel
     ? [
-        { model: customModel, surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 0, timeoutMs: 26_000 + extraTimeoutMs },
+        { model: customModel, surface: 'interactions', useLowThinking: false, useSchema: false, delayBeforeMs: 0, timeoutMs: 18_000 + extraTimeoutMs },
         ...orderedLadder.filter((a) => a.model !== customModel),
       ]
     : orderedLadder;
 
-  const deadlineAt = Date.now() + 54_000;
+  // Keep hard deadline safely under 60s Cloud Run / Vercel gateway limit so server always returns JSON
+  const deadlineAt = Date.now() + 45_000;
   let lastError: unknown = null;
   let sawTransient503 = false;
   let transient503Error: unknown = null;
@@ -511,15 +527,19 @@ async function runInvoiceExtractionWithFailover(params: {
     ? `${params.systemInstruction}\n\nRESPUESTA JSON ESTRICTA: Devuelve únicamente un objeto JSON válido con la clave raíz "invoices" (arreglo de objetos con las claves exactas: fechaDoc, serieDoc, noDoc, nit, proveedor, moneda, valorFactura, tipoCambioSugerido, aplicaImpuestos, porcentajeImpuesto, montoImpuesto, categoriaSugerida, descripcionSugerida, confianza, notasExtraccion, tipoDocumentoSugerido, indicadorImpuestoSugerido, codigoGastoSugerido, centroCostoDetectado, pageStart, pageEnd). Usa "" para cadenas vacías y números reales para montos.`
     : `${params.systemInstruction}\n\nRESPUESTA JSON ESTRICTA: Devuelve únicamente un objeto JSON válido con las claves exactas: fechaDoc, serieDoc, noDoc, nit, proveedor, moneda, valorFactura, tipoCambioSugerido, aplicaImpuestos, porcentajeImpuesto, montoImpuesto, categoriaSugerida, descripcionSugerida, confianza, notasExtraccion, tipoDocumentoSugerido, indicadorImpuestoSugerido, codigoGastoSugerido, centroCostoDetectado. Usa "" para cadenas vacías y números reales para montos.`;
 
+  const hasExplicitPageMarkers = params.mediaParts.some(
+    (m) => typeof m.pageNumber === 'number' && m.pageNumber >= 1
+  );
+
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
     if (skippedModels.has(attempt.model)) continue;
 
     const remainingBeforeDelay = deadlineAt - Date.now();
-    if (remainingBeforeDelay <= 3_000) break;
+    if (remainingBeforeDelay <= 2_500) break;
 
     if (attempt.delayBeforeMs > 0 && i > 0) {
-      await sleep(Math.min(attempt.delayBeforeMs, Math.max(0, remainingBeforeDelay - 3_000)));
+      await sleep(Math.min(attempt.delayBeforeMs, Math.max(0, remainingBeforeDelay - 2_500)));
     }
 
     const effectiveTimeout = Math.min(attempt.timeoutMs, deadlineAt - Date.now());
@@ -529,21 +549,30 @@ async function runInvoiceExtractionWithFailover(params: {
       let rawText = '';
 
       if (attempt.surface === 'interactions') {
-        const isPdf = params.filePart.inlineData.mimeType === 'application/pdf';
+        const inputBlocks: Record<string, unknown>[] = [];
+        for (const part of params.mediaParts) {
+          if (hasExplicitPageMarkers && part.pageNumber) {
+            inputBlocks.push({
+              type: 'text',
+              text: `--- INICIO PÁGINA ${part.pageNumber} DEL PDF ---`,
+            });
+          }
+          const isPdf = part.mimeType === 'application/pdf';
+          inputBlocks.push({
+            type: isPdf ? 'document' : 'image',
+            mime_type: part.mimeType,
+            data: part.data,
+          });
+        }
+        inputBlocks.push({
+          type: 'text',
+          text: params.promptPart.text,
+        });
+
         const interactionPayload: Record<string, unknown> = {
           model: attempt.model,
           system_instruction: jsonReminderInstruction,
-          input: [
-            {
-              type: isPdf ? 'document' : 'image',
-              mime_type: params.filePart.inlineData.mimeType,
-              data: params.filePart.inlineData.data,
-            },
-            {
-              type: 'text',
-              text: params.promptPart.text,
-            },
-          ],
+          input: inputBlocks,
           response_format: {
             type: 'text',
             mime_type: 'application/json',
@@ -573,10 +602,27 @@ async function runInvoiceExtractionWithFailover(params: {
           config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
 
+        const parts: Array<
+          | { text: string }
+          | { inlineData: { mimeType: string; data: string } }
+        > = [];
+        for (const part of params.mediaParts) {
+          if (hasExplicitPageMarkers && part.pageNumber) {
+            parts.push({ text: `--- INICIO PÁGINA ${part.pageNumber} DEL PDF ---` });
+          }
+          parts.push({
+            inlineData: {
+              mimeType: part.mimeType,
+              data: part.data,
+            },
+          });
+        }
+        parts.push(params.promptPart);
+
         const response = await withTimeout(
           params.ai.models.generateContent({
             model: attempt.model,
-            contents: { parts: [params.filePart, params.promptPart] },
+            contents: { parts },
             config,
           }),
           effectiveTimeout,
@@ -622,7 +668,7 @@ async function runInvoiceExtractionWithFailover(params: {
         throw err;
       }
 
-      if (!isFailoverEligibleError(err) && code !== 400) {
+      if (!isFailoverEligibleError(err) && code !== 400 && code !== null) {
         throw err;
       }
     }
@@ -635,7 +681,7 @@ export async function processExtractInvoiceBody(
   body: ExtractInvoiceRequestBody
 ): Promise<ExtractInvoiceResult> {
   try {
-    const { base64Data, mimeType, fileName, baseCurrency, multiInvoice, availableCostCenters } = body ?? {};
+    const { base64Data, mimeType, images, fileName, baseCurrency, multiInvoice, availableCostCenters } = body ?? {};
     const isMultiInvoice = Boolean(multiInvoice);
     const cleanCostCentersList = Array.isArray(availableCostCenters)
       ? availableCostCenters
@@ -643,25 +689,6 @@ export async function processExtractInvoiceBody(
           .filter(Boolean)
           .slice(0, 120)
       : [];
-
-    if (typeof base64Data !== 'string' || !base64Data.trim()) {
-      return {
-        status: 400,
-        body: {
-          error: 'No se recibió el contenido del archivo de la factura.',
-        },
-      };
-    }
-
-    const cleanMime = inferMimeType(mimeType, base64Data, fileName);
-    if (!ALLOWED_INVOICE_MIMES.has(cleanMime)) {
-      return {
-        status: 400,
-        body: {
-          error: `Formato no compatible (${cleanMime || 'desconocido'}). Sube una imagen JPG, PNG, WebP o un archivo PDF.`,
-        },
-      };
-    }
 
     const apiKeys = resolveServerGeminiApiKeys();
     if (apiKeys.length === 0) {
@@ -674,18 +701,73 @@ export async function processExtractInvoiceBody(
       };
     }
 
-    const normalizedMime = cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime;
-    const pureBase64 = base64Data.includes(',')
-      ? base64Data.split(',')[1].trim()
-      : base64Data.trim();
+    const mediaParts: MediaPartInput[] = [];
+    if (Array.isArray(images) && images.length > 0) {
+      for (const rawItem of images.slice(0, 12)) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const item = rawItem as ExtractInvoicePageImageInput;
+        if (typeof item.base64Data !== 'string' || !item.base64Data.trim()) continue;
+        const cleanMime = inferMimeType(item.mimeType, item.base64Data, fileName);
+        if (!ALLOWED_INVOICE_MIMES.has(cleanMime)) {
+          return {
+            status: 400,
+            body: {
+              error: `Formato no compatible (${cleanMime || 'desconocido'}). Sube una imagen JPG, PNG, WebP o un archivo PDF.`,
+            },
+          };
+        }
+        const normalizedMime = cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime;
+        const pure = item.base64Data.includes(',')
+          ? item.base64Data.split(',')[1].trim()
+          : item.base64Data.trim();
+        if (!pure) continue;
+        const rawPage = Number(item.pageNumber);
+        mediaParts.push({
+          mimeType: normalizedMime,
+          data: pure,
+          ...(Number.isFinite(rawPage) && rawPage >= 1 ? { pageNumber: Math.floor(rawPage) } : {}),
+        });
+      }
+    }
 
-    if (!pureBase64) {
-      return {
-        status: 400,
-        body: {
-          error: 'El archivo de la factura llegó vacío o dañado. Intenta cargarlo nuevamente.',
-        },
-      };
+    if (mediaParts.length === 0) {
+      if (typeof base64Data !== 'string' || !base64Data.trim()) {
+        return {
+          status: 400,
+          body: {
+            error: 'No se recibió el contenido del archivo de la factura.',
+          },
+        };
+      }
+
+      const cleanMime = inferMimeType(mimeType, base64Data, fileName);
+      if (!ALLOWED_INVOICE_MIMES.has(cleanMime)) {
+        return {
+          status: 400,
+          body: {
+            error: `Formato no compatible (${cleanMime || 'desconocido'}). Sube una imagen JPG, PNG, WebP o un archivo PDF.`,
+          },
+        };
+      }
+
+      const normalizedMime = cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime;
+      const pureBase64 = base64Data.includes(',')
+        ? base64Data.split(',')[1].trim()
+        : base64Data.trim();
+
+      if (!pureBase64) {
+        return {
+          status: 400,
+          body: {
+            error: 'El archivo de la factura llegó vacío o dañado. Intenta cargarlo nuevamente.',
+          },
+        };
+      }
+
+      mediaParts.push({
+        mimeType: normalizedMime,
+        data: pureBase64,
+      });
     }
 
     const targetBaseCurrency =
@@ -697,18 +779,11 @@ export async function processExtractInvoiceBody(
       ? buildMultiInvoiceSystemInstruction(targetBaseCurrency, cleanCostCentersList)
       : buildInvoiceSystemInstruction(targetBaseCurrency, cleanCostCentersList);
 
-    const filePart = {
-      inlineData: {
-        mimeType: normalizedMime,
-        data: pureBase64,
-      },
-    };
-
     const promptPart = {
       text: isMultiInvoice
-        ? `Analiza TODAS las páginas de este PDF (${String(
+        ? `Analiza TODAS las páginas adjuntas de este documento (${String(
             fileName || 'documento.pdf'
-          )}) y extrae en JSON cada factura, recibo o ticket distinto dentro del arreglo "invoices". Distingue estrictamente entre el EMISOR (proveedor) y el RECEPTOR/COMPRADOR (Premex / Premezclas Latinoamericanas / Anitox / CF, nunca usar como proveedor ni NIT). La moneda base de liquidación es "${targetBaseCurrency}".`
+          )}) y extrae en JSON cada factura, recibo o ticket distinto dentro del arreglo "invoices". Distingue estrictamente entre el EMISOR (proveedor) y el RECEPTOR/COMPRADOR (Premex / Premezclas Latinoamericanas / Anitox / CF, nunca usar como proveedor ni NIT). Para pageStart y pageEnd usa el número exacto de página indicado en el encabezado "--- INICIO PÁGINA X DEL PDF ---" (o base 1 si es PDF directo). La moneda base de liquidación es "${targetBaseCurrency}".`
         : `Analiza esta factura, recibo o comprobante (${String(
             fileName || 'documento'
           )}) e identifica todos los campos solicitados en JSON. Si la foto de celular viene rotada o de lado, léela igualmente en su orientación correcta. Distingue estrictamente entre el EMISOR (proveedor en el encabezado superior) y el RECEPTOR/COMPRADOR (Premex / Premezclas Latinoamericanas / Anitox / CF, que nunca debe ir como proveedor ni NIT). La moneda base de liquidación es "${targetBaseCurrency}".`,
@@ -721,7 +796,7 @@ export async function processExtractInvoiceBody(
       try {
         extractionResult = await runInvoiceExtractionWithFailover({
           ai: createGeminiClient(key),
-          filePart,
+          mediaParts,
           promptPart,
           systemInstruction,
           multiInvoice: isMultiInvoice,

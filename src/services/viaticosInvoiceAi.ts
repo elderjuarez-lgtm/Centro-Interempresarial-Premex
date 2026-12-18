@@ -2,6 +2,15 @@ import { PDFDocument } from 'pdf-lib';
 import { ViaticoCategory, ViaticoCurrency } from '../types';
 import { auth } from './auth';
 import {
+  buildPdfFromRasterPages,
+  compressHeavyPdfDataUrl,
+  decodeDataUrlBytes,
+  encodePdfBytesToDataUrl,
+  getPdfPageCountSafely,
+  RasterizedPdfPage,
+  renderPdfPagesToJpegs,
+} from './pdfRasterizer';
+import {
   normalizeExtractedCategory,
   normalizeExtractedCurrency,
   roundMoney,
@@ -38,9 +47,11 @@ export interface ExtractedInvoiceData {
 const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i;
 // Fast mobile upload budget (~650 KB JPEG <= 880k base64 chars) — crisp for OCR & single-doc Firestore sync
 const MAX_SAFE_IMAGE_DATAURL_CHARS = 880_000;
-// Up to ~18 MB binary PDF (~24M base64 chars); if a 4.5 MB host returns HTTP 413, multi-page PDFs auto-split into safe chunks
-const MAX_SAFE_PDF_DATAURL_CHARS = 24_000_000;
-const VERCEL_SAFE_PDF_CHUNK_CHARS = 3_600_000;
+// Threshold (~1.8 MB binary = 2.4M base64 chars) above which PDFs rasterize cleanly to crisp JPEGs for fast reliable OCR
+const SAFE_DIRECT_PDF_CHARS = 2_400_000;
+// Threshold (~10 MB binary = 13.5M base64 chars) for compacting single-invoice attached PDFs cleanly
+const MAX_SINGLE_ATTACHMENT_PDF_CHARS = 13_500_000;
+const MAX_CLOUD_SYNC_PDF_CHARS = 24_000_000;
 
 export function detectInvoiceFileKind(file: File): {
   kind: 'pdf' | 'image' | 'unsupported';
@@ -100,7 +111,6 @@ export function readJpegExifOrientation(bytes: Uint8Array): number {
     if (segLen < 2) break;
 
     if (marker === 0xffe1 && offset + segLen <= view.byteLength) {
-      // "Exif\0\0" header
       if (
         offset + 10 <= view.byteLength &&
         view.getUint32(offset + 2, false) === 0x45786966 &&
@@ -155,7 +165,6 @@ function drawOrientedSourceToCanvas(
     drawTotalH = Math.max(1, Math.round(drawTotalH * ratio));
   }
 
-  // Scaled pre-transform rectangle
   const boxW = swapsAxes ? drawTotalH : drawTotalW;
   const boxH = swapsAxes ? drawTotalW : drawTotalH;
 
@@ -240,10 +249,10 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Normalizes mobile camera photos & screenshots:
+ * Normalizes mobile camera photos, heavy screenshots, and oversized single PDFs:
  * - Explicitly reads EXIF Orientation and bakes upright vertical pixels without double-rotation
- * - Progressively compresses into a sharp JPEG optimized for fast 4G/LTE upload and crisp OCR
- * - Preserves PDFs untouched
+ * - Progressively compresses heavy images into sharp JPEGs optimized for crisp OCR
+ * - Compacts oversized single PDFs (>10 MB) cleanly so heavy attachments preview & sync safely
  */
 export async function prepareFileForExtraction(
   file: File,
@@ -251,6 +260,21 @@ export async function prepareFileForExtraction(
 ): Promise<{ dataUrl: string; mimeType: string }> {
   const detected = detectInvoiceFileKind(file);
   if (detected.kind === 'pdf') {
+    if (originalDataUrl.length > MAX_SINGLE_ATTACHMENT_PDF_CHARS) {
+      try {
+        const compacted = await compressHeavyPdfDataUrl(originalDataUrl, {
+          maxPages: 12,
+          maxDim: 1500,
+          quality: 0.74,
+          maxCharsPerPage: 550_000,
+        });
+        if (compacted.dataUrl) {
+          return { dataUrl: compacted.dataUrl, mimeType: 'application/pdf' };
+        }
+      } catch {
+        // Keep original PDF dataUrl if raster compression fails
+      }
+    }
     return { dataUrl: originalDataUrl, mimeType: 'application/pdf' };
   }
 
@@ -262,7 +286,6 @@ export async function prepareFileForExtraction(
     exifOrientation = 1;
   }
 
-  // Deterministic orientation baking: request raw sensor pixels ('none') and apply EXIF manually.
   if (typeof createImageBitmap === 'function') {
     try {
       const rawBitmap = await createImageBitmap(file, {
@@ -282,7 +305,6 @@ export async function prepareFileForExtraction(
         rawBitmap.close?.();
       }
     } catch {
-      // Fallback: browser does not support imageOrientation: 'none'; try auto-orientation
       try {
         const autoBitmap = await createImageBitmap(file, {
           imageOrientation: 'from-image',
@@ -318,7 +340,7 @@ export async function prepareFileForExtraction(
       return { dataUrl: compressed, mimeType: 'image/jpeg' };
     }
   } catch {
-    // Fallback below if browser cannot decode (e.g. raw HEIC on Chrome desktop)
+    // Fallback below if browser cannot decode
   }
 
   const fallbackMime =
@@ -326,10 +348,6 @@ export async function prepareFileForExtraction(
   return { dataUrl: originalDataUrl, mimeType: fallbackMime };
 }
 
-/**
- * Ensures an already stored data URL (e.g. when pressing "Re-leer IA") fits
- * cleanly inside the fast mobile server payload budget.
- */
 export async function ensureDataUrlWithinLimit(
   dataUrl: string,
   mimeType: string
@@ -361,10 +379,6 @@ export async function ensureDataUrlWithinLimit(
   return { dataUrl, mimeType: cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime };
 }
 
-/**
- * Rotates an image data URL clockwise by 90 degrees so sideways mobile receipts
- * can be straightened visually, for OCR, and for the compiled vertical PDF.
- */
 export async function rotateImageDataUrl90(
   dataUrl: string
 ): Promise<{ dataUrl: string; mimeType: string }> {
@@ -425,14 +439,14 @@ function waitMs(ms: number): Promise<void> {
 }
 
 export async function optimizePdfDataUrlForUpload(dataUrl: string): Promise<string> {
-  if (!dataUrl || dataUrl.length <= VERCEL_SAFE_PDF_CHUNK_CHARS) {
+  if (!dataUrl || dataUrl.length <= SAFE_DIRECT_PDF_CHARS) {
     return dataUrl;
   }
   try {
-    const pdfBytes = dataUrlToUint8Array(dataUrl);
+    const pdfBytes = decodeDataUrlBytes(dataUrl);
     const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
     const repackedBytes = await doc.save({ useObjectStreams: true });
-    const repackedUrl = uint8ArrayToPdfDataUrl(repackedBytes);
+    const repackedUrl = encodePdfBytesToDataUrl(repackedBytes);
     if (repackedUrl && repackedUrl.length < dataUrl.length) {
       return repackedUrl;
     }
@@ -444,11 +458,11 @@ export async function optimizePdfDataUrlForUpload(dataUrl: string): Promise<stri
 
 export async function splitPdfIntoPageChunks(
   dataUrl: string,
-  maxChunkChars = VERCEL_SAFE_PDF_CHUNK_CHARS,
-  maxPagesPerChunk = 3
+  maxChunkChars = SAFE_DIRECT_PDF_CHARS,
+  maxPagesPerChunk = 2
 ): Promise<{ chunks: { dataUrl: string; fromPage: number; toPage: number }[]; totalPages: number } | null> {
   try {
-    const pdfBytes = dataUrlToUint8Array(dataUrl);
+    const pdfBytes = decodeDataUrlBytes(dataUrl);
     const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
     const totalPages = Math.max(1, srcDoc.getPageCount());
     if (totalPages <= 1) {
@@ -466,7 +480,7 @@ export async function splitPdfIntoPageChunks(
         const copiedPages = await chunkDoc.copyPages(srcDoc, indices);
         copiedPages.forEach((p) => chunkDoc.addPage(p));
         const bytes = await chunkDoc.save({ useObjectStreams: true });
-        const candidateUrl = uint8ArrayToPdfDataUrl(bytes);
+        const candidateUrl = encodePdfBytesToDataUrl(bytes);
         if (candidateUrl.length <= maxChunkChars || span === 1) {
           builtDataUrl = candidateUrl;
           break;
@@ -486,23 +500,11 @@ export async function splitPdfIntoPageChunks(
   }
 }
 
-async function postSingleInvoiceExtractionRequest(params: {
-  dataUrl: string;
-  mimeType: string;
-  fileName: string;
-  baseCurrency: ViaticoCurrency;
-  availableCostCenters?: string[];
-}): Promise<{ status: number; payload: any }> {
-  const requestBody = JSON.stringify({
-    base64Data: params.dataUrl,
-    mimeType: params.mimeType,
-    fileName: params.fileName,
-    baseCurrency: params.baseCurrency,
-    ...(params.availableCostCenters?.length
-      ? { availableCostCenters: params.availableCostCenters }
-      : {}),
-  });
-
+async function postExtractionApiRequest(params: {
+  bodyPayload: Record<string, unknown>;
+  timeoutMs?: number;
+  maxAttempts?: number;
+}): Promise<{ status: number; payload: any; errorMessage?: string }> {
   const user = auth.currentUser;
   if (!user) {
     throw new Error(
@@ -510,20 +512,22 @@ async function postSingleInvoiceExtractionRequest(params: {
     );
   }
   const idToken = await user.getIdToken();
+  const requestBody = JSON.stringify(params.bodyPayload);
+  const maxAttempts = params.maxAttempts ?? 2;
+  const timeoutMs = params.timeoutMs ?? 52_000;
 
-  const maxClientAttempts = 3;
   let response: Response | null = null;
   let payload: any = {};
 
-  for (let attempt = 0; attempt < maxClientAttempts; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0) {
-      await waitMs(attempt === 1 ? 1800 : 3200);
+      await waitMs(1200);
     }
 
     const controller =
       typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timeoutId = controller
-      ? setTimeout(() => controller.abort(), 58_000)
+      ? setTimeout(() => controller.abort(), timeoutMs)
       : null;
 
     try {
@@ -538,15 +542,21 @@ async function postSingleInvoiceExtractionRequest(params: {
       });
     } catch (err: any) {
       if (timeoutId) clearTimeout(timeoutId);
-      if (attempt < maxClientAttempts - 1) continue;
+      if (attempt < maxAttempts - 1) continue;
       if (err?.name === 'AbortError') {
-        throw new Error(
-          'La lectura de la factura tardó más de lo esperado por la red móvil. Tu comprobante quedó adjunto: presiona "Reintentar lectura IA".'
-        );
+        return {
+          status: 504,
+          payload: {},
+          errorMessage:
+            'La lectura tardó más de lo esperado. Presiona "Reintentar lectura IA".',
+        };
       }
-      throw new Error(
-        'No se pudo conectar con el servidor de lectura IA. Verifica tu conexión a internet y presiona "Reintentar lectura IA".'
-      );
+      return {
+        status: 502,
+        payload: {},
+        errorMessage:
+          'No se pudo conectar con el servidor de lectura IA. Verifica tu conexión y presiona "Reintentar lectura IA".',
+      };
     }
 
     if (timeoutId) clearTimeout(timeoutId);
@@ -560,16 +570,38 @@ async function postSingleInvoiceExtractionRequest(params: {
       response.status === 502 ||
       response.status === 503 ||
       response.status === 504;
-    if (isTransient && attempt < maxClientAttempts - 1) {
+    if (isTransient && attempt < maxAttempts - 1) {
       continue;
     }
 
-    return { status: response.status, payload };
+    return {
+      status: response.status,
+      payload,
+      errorMessage: typeof payload?.error === 'string' ? payload.error : undefined,
+    };
   }
 
-  return { status: response?.status || 500, payload };
+  return {
+    status: response?.status || 500,
+    payload,
+    errorMessage: typeof payload?.error === 'string' ? payload.error : undefined,
+  };
 }
 
+function hasUsableInvoiceFields(raw: any): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  return Boolean(
+    String(raw.proveedor || '').trim() ||
+      Number(raw.valorFactura || 0) > 0 ||
+      String(raw.noDoc || '').trim()
+  );
+}
+
+/**
+ * Extracts a single invoice (or 1 multi-page invoice) from an image or PDF.
+ * Automatically converts heavy (>1.8 MB) or problematic PDFs into lightweight crisp JPEGs
+ * via pdfjs-dist so scanned / (pdfio) / heavy files NEVER trigger 413/500 payload crashes.
+ */
 export async function extractInvoiceViaServer(params: {
   dataUrl: string;
   mimeType: string;
@@ -580,52 +612,120 @@ export async function extractInvoiceViaServer(params: {
   const safeMedia = await ensureDataUrlWithinLimit(params.dataUrl, params.mimeType);
 
   let uploadDataUrl = safeMedia.dataUrl;
-  if (safeMedia.mimeType === 'application/pdf') {
-    if (uploadDataUrl.length > VERCEL_SAFE_PDF_CHUNK_CHARS) {
+  let status = 500;
+  let payload: any = {};
+  let lastErrorMessage: string | undefined;
+
+  if (safeMedia.mimeType !== 'application/pdf') {
+    const res = await postExtractionApiRequest({
+      bodyPayload: {
+        base64Data: uploadDataUrl,
+        mimeType: safeMedia.mimeType,
+        fileName: params.fileName,
+        baseCurrency: params.baseCurrency,
+        ...(params.availableCostCenters?.length
+          ? { availableCostCenters: params.availableCostCenters }
+          : {}),
+      },
+      maxAttempts: 2,
+    });
+    status = res.status;
+    payload = res.payload;
+    lastErrorMessage = res.errorMessage;
+  } else {
+    if (uploadDataUrl.length > SAFE_DIRECT_PDF_CHARS) {
       uploadDataUrl = await optimizePdfDataUrlForUpload(uploadDataUrl);
     }
 
-    if (uploadDataUrl.length > MAX_SAFE_PDF_DATAURL_CHARS) {
-      throw new Error(
-        'El PDF supera el tamaño máximo permitido (~18 MB) para lectura automática. El archivo quedó adjunto: puedes comprimir el PDF o ingresar los datos manualmente.'
-      );
-    }
-  }
-
-  let { status, payload } = await postSingleInvoiceExtractionRequest({
-    dataUrl: uploadDataUrl,
-    mimeType: safeMedia.mimeType,
-    fileName: params.fileName,
-    baseCurrency: params.baseCurrency,
-    availableCostCenters: params.availableCostCenters,
-  });
-
-  // Fallback for serverless hosts (e.g. Vercel 4.5 MB cap): split multi-page heavy PDFs into safe chunks
-  if (status === 413 && safeMedia.mimeType === 'application/pdf') {
-    const split = await splitPdfIntoPageChunks(uploadDataUrl, VERCEL_SAFE_PDF_CHUNK_CHARS, 2);
-    if (split && split.chunks.length > 1) {
-      const maxChunksToScan = Math.min(split.chunks.length, 3);
-      for (let i = 0; i < maxChunksToScan; i++) {
-        const chunk = split.chunks[i];
-        if (chunk.dataUrl.length > 5_200_000) continue;
-        const chunkRes = await postSingleInvoiceExtractionRequest({
-          dataUrl: chunk.dataUrl,
+    // Fast path ONLY for lightweight native PDFs (<= 1.8 MB)
+    if (uploadDataUrl.length <= SAFE_DIRECT_PDF_CHARS) {
+      const directRes = await postExtractionApiRequest({
+        bodyPayload: {
+          base64Data: uploadDataUrl,
           mimeType: 'application/pdf',
-          fileName: `${params.fileName} (págs. ${chunk.fromPage}-${chunk.toPage})`,
+          fileName: params.fileName,
           baseCurrency: params.baseCurrency,
-          availableCostCenters: params.availableCostCenters,
+          ...(params.availableCostCenters?.length
+            ? { availableCostCenters: params.availableCostCenters }
+            : {}),
+        },
+        maxAttempts: 1,
+      });
+      status = directRes.status;
+      payload = directRes.payload;
+      lastErrorMessage = directRes.errorMessage;
+    }
+
+    // Automatic high-clarity JPEG rasterization path for heavy PDFs OR any PDF failure (400/413/500/502/503/504)
+    if (status < 200 || status >= 300) {
+      try {
+        const rendered = await renderPdfPagesToJpegs(uploadDataUrl, {
+          fromPage: 1,
+          toPage: 4,
+          maxDim: 1750,
+          quality: 0.82,
+          maxCharsPerPage: 720_000,
         });
-        if (chunkRes.status >= 200 && chunkRes.status < 300) {
-          status = chunkRes.status;
-          payload = chunkRes.payload;
-          const candidate = payload?.extracted;
+
+        if (rendered.pages.length > 0) {
+          const imagesPayload = rendered.pages.map((p) => ({
+            base64Data: p.dataUrl,
+            mimeType: p.mimeType,
+            pageNumber: p.pageNumber,
+          }));
+
+          const rasterRes = await postExtractionApiRequest({
+            bodyPayload:
+              imagesPayload.length === 1
+                ? {
+                    base64Data: imagesPayload[0].base64Data,
+                    mimeType: imagesPayload[0].mimeType,
+                    fileName: params.fileName,
+                    baseCurrency: params.baseCurrency,
+                    ...(params.availableCostCenters?.length
+                      ? { availableCostCenters: params.availableCostCenters }
+                      : {}),
+                  }
+                : {
+                    images: imagesPayload,
+                    fileName: params.fileName,
+                    baseCurrency: params.baseCurrency,
+                    ...(params.availableCostCenters?.length
+                      ? { availableCostCenters: params.availableCostCenters }
+                      : {}),
+                  },
+            maxAttempts: 2,
+          });
+          status = rasterRes.status;
+          payload = rasterRes.payload;
+          lastErrorMessage = rasterRes.errorMessage || lastErrorMessage;
+
+          // If a 2-4 page single-invoice batch failed, isolate Page 1 crisp JPEG
           if (
-            candidate &&
-            (Number(candidate.valorFactura || 0) > 0 || String(candidate.proveedor || '').trim())
+            (status < 200 || status >= 300) &&
+            rendered.pages.length > 1
           ) {
-            break;
+            const page1Res = await postExtractionApiRequest({
+              bodyPayload: {
+                base64Data: rendered.pages[0].dataUrl,
+                mimeType: rendered.pages[0].mimeType,
+                fileName: `${params.fileName} (pág. 1)`,
+                baseCurrency: params.baseCurrency,
+                ...(params.availableCostCenters?.length
+                  ? { availableCostCenters: params.availableCostCenters }
+                  : {}),
+              },
+              maxAttempts: 2,
+            });
+            if (page1Res.status >= 200 && page1Res.status < 300) {
+              status = page1Res.status;
+              payload = page1Res.payload;
+              lastErrorMessage = undefined;
+            }
           }
         }
+      } catch (rasterErr) {
+        console.warn('PDF raster fallback warning:', rasterErr);
       }
     }
   }
@@ -633,7 +733,7 @@ export async function extractInvoiceViaServer(params: {
   if (status < 200 || status >= 300) {
     if (status === 413) {
       throw new Error(
-        'El PDF supera el límite de transferencia de este servidor (~4.5 MB en Vercel para una sola página). Tu comprobante quedó adjunto: puedes comprimirlo o digitar los datos manualmente.'
+        'El archivo excede el tamaño máximo de transferencia del servidor. Tu comprobante quedó adjunto: puedes dividirlo o ingresar los datos manualmente.'
       );
     }
     if (status === 404 && !payload?.error) {
@@ -643,7 +743,8 @@ export async function extractInvoiceViaServer(params: {
     }
     throw new Error(
       payload?.error ||
-        `No se pudo extraer los datos de la factura (HTTP ${status}).`
+        lastErrorMessage ||
+        `No se pudo extraer los datos de la factura (HTTP ${status}). Tu comprobante quedó adjunto: presiona "Reintentar lectura IA".`
     );
   }
 
@@ -724,116 +825,41 @@ function normalizeSingleExtractedInvoice(
   };
 }
 
-function dataUrlToUint8Array(dataUrl: string): Uint8Array {
-  const pureBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-  const binary = atob(pureBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function uint8ArrayToPdfDataUrl(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...slice);
-  }
-  return `data:application/pdf;base64,${btoa(binary)}`;
-}
-
-async function postMultiInvoicePdfChunk(params: {
-  dataUrl: string;
+async function postMultiInvoicePdfPayload(params: {
+  dataUrl?: string;
+  images?: Array<{ base64Data: string; mimeType: string; pageNumber: number }>;
   fileName: string;
   baseCurrency: ViaticoCurrency;
   availableCostCenters?: string[];
 }): Promise<ExtractedInvoiceData[]> {
-  const requestBody = JSON.stringify({
-    base64Data: params.dataUrl,
-    mimeType: 'application/pdf',
-    fileName: params.fileName,
-    baseCurrency: params.baseCurrency,
-    multiInvoice: true,
-    ...(params.availableCostCenters?.length
-      ? { availableCostCenters: params.availableCostCenters }
-      : {}),
+  const res = await postExtractionApiRequest({
+    bodyPayload: {
+      ...(params.images?.length
+        ? { images: params.images }
+        : { base64Data: params.dataUrl, mimeType: 'application/pdf' }),
+      fileName: params.fileName,
+      baseCurrency: params.baseCurrency,
+      multiInvoice: true,
+      ...(params.availableCostCenters?.length
+        ? { availableCostCenters: params.availableCostCenters }
+        : {}),
+    },
+    timeoutMs: 54_000,
+    maxAttempts: 2,
   });
 
-  const user = auth.currentUser;
-  if (!user) {
+  if (res.status < 200 || res.status >= 300) {
     throw new Error(
-      'Inicia sesión con tu cuenta de Google para usar la lectura automática de facturas.'
-    );
-  }
-  const idToken = await user.getIdToken();
-
-  const maxClientAttempts = 2;
-  let response: Response | null = null;
-  let payload: any = {};
-
-  for (let attempt = 0; attempt < maxClientAttempts; attempt++) {
-    if (attempt > 0) {
-      await waitMs(1300);
-    }
-
-    const controller =
-      typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller
-      ? setTimeout(() => controller.abort(), 59_000)
-      : null;
-
-    try {
-      response = await fetch('/api/viaticos/extract-invoice', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: requestBody,
-        signal: controller?.signal,
-      });
-    } catch (err: any) {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (attempt < maxClientAttempts - 1) continue;
-      if (err?.name === 'AbortError') {
-        throw new Error(
-          'La lectura masiva del PDF tardó más de lo esperado. Intenta dividir el PDF en menos páginas.'
-        );
-      }
-      throw new Error(
-        'No se pudo conectar con el servidor de lectura IA para procesar el PDF masivo.'
-      );
-    }
-
-    if (timeoutId) clearTimeout(timeoutId);
-    payload = await response.json().catch(() => ({}));
-
-    if (response.ok) break;
-
-    const isTransient =
-      response.status === 502 ||
-      response.status === 503 ||
-      response.status === 504;
-    if (isTransient && attempt < maxClientAttempts - 1) continue;
-
-    if (response.status === 413) {
-      throw new Error(
-        'Un segmento del PDF supera el límite permitido por el servidor (HTTP 413).'
-      );
-    }
-    throw new Error(
-      payload?.error ||
-        `No se pudo procesar el PDF masivo (HTTP ${response.status}).`
+      res.errorMessage || `No se pudo procesar el PDF masivo (HTTP ${res.status}).`
     );
   }
 
-  const modelUsed = typeof payload?.modelUsed === 'string' ? payload.modelUsed : undefined;
-  const rawList: Record<string, any>[] = Array.isArray(payload?.invoices)
-    ? payload.invoices
-    : payload?.extracted
-    ? [payload.extracted]
+  const modelUsed =
+    typeof res.payload?.modelUsed === 'string' ? res.payload.modelUsed : undefined;
+  const rawList: Record<string, any>[] = Array.isArray(res.payload?.invoices)
+    ? res.payload.invoices
+    : res.payload?.extracted && hasUsableInvoiceFields(res.payload.extracted)
+    ? [res.payload.extracted]
     : [];
 
   return rawList.map((raw) =>
@@ -842,8 +868,9 @@ async function postMultiInvoicePdfChunk(params: {
 }
 
 /**
- * Splits a multi-page PDF into size/page-safe chunks using pdf-lib and extracts
- * every individual invoice detected across all pages.
+ * Splits a multi-page PDF into size/page-safe chunks and automatically falls back to
+ * pdfjs-dist crisp JPEG page rasterization whenever any PDF chunk is heavy (>1.8 MB)
+ * or fails PDF parsing on the server — supporting high-weight scanned bulk PDFs reliably.
  */
 export async function extractMultipleInvoicesFromPdfViaServer(params: {
   dataUrl: string;
@@ -857,19 +884,21 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     extractedSoFar: number;
   }) => void;
 }): Promise<{ invoices: ExtractedInvoiceData[]; totalPages: number }> {
-  const MAX_CHUNK_CHARS = 3_500_000;
-  const DEFAULT_PAGES_PER_CHUNK = 3;
+  const DEFAULT_PAGES_PER_CHUNK = 2;
 
-  let chunks: { dataUrl: string; label: string; fromPage: number; toPage: number }[] = [];
+  let chunks: { dataUrl: string | null; label: string; fromPage: number; toPage: number }[] = [];
   let totalPages = 1;
   let srcDoc: PDFDocument | null = null;
 
   try {
-    const pdfBytes = dataUrlToUint8Array(params.dataUrl);
+    const pdfBytes = decodeDataUrlBytes(params.dataUrl);
     srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
     totalPages = Math.max(1, srcDoc.getPageCount());
 
-    if (totalPages <= DEFAULT_PAGES_PER_CHUNK && params.dataUrl.length <= MAX_CHUNK_CHARS) {
+    if (
+      totalPages <= DEFAULT_PAGES_PER_CHUNK &&
+      params.dataUrl.length <= SAFE_DIRECT_PDF_CHARS
+    ) {
       chunks = [
         {
           dataUrl: params.dataUrl,
@@ -882,20 +911,27 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
       let pageCursor = 0;
       while (pageCursor < totalPages) {
         let span = Math.min(DEFAULT_PAGES_PER_CHUNK, totalPages - pageCursor);
-        let builtDataUrl = '';
+        let builtDataUrl: string | null = null;
+
         while (span >= 1) {
           const chunkDoc = await PDFDocument.create();
           const indices = Array.from({ length: span }, (_, k) => pageCursor + k);
           const copiedPages = await chunkDoc.copyPages(srcDoc, indices);
           copiedPages.forEach((p) => chunkDoc.addPage(p));
-          const bytes = await chunkDoc.save();
-          const candidateUrl = uint8ArrayToPdfDataUrl(bytes);
-          if (candidateUrl.length <= MAX_CHUNK_CHARS || span === 1) {
+          const bytes = await chunkDoc.save({ useObjectStreams: true });
+          const candidateUrl = encodePdfBytesToDataUrl(bytes);
+          if (candidateUrl.length <= SAFE_DIRECT_PDF_CHARS) {
             builtDataUrl = candidateUrl;
+            break;
+          }
+          if (span === 1) {
+            // Single page still > 1.8 MB: leave null so chunk routes cleanly through JPEG rasterizer
+            builtDataUrl = null;
             break;
           }
           span -= 1;
         }
+
         const fromPage = pageCursor + 1;
         const toPage = pageCursor + span;
         chunks.push({
@@ -909,19 +945,16 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     }
   } catch {
     srcDoc = null;
-    if (params.dataUrl.length > MAX_SAFE_PDF_DATAURL_CHARS) {
-      throw new Error(
-        'No se pudo dividir el PDF pesado automáticamente (>18 MB). Comprime el PDF o divídelo en archivos más pequeños.'
-      );
+    totalPages = await getPdfPageCountSafely(params.dataUrl).catch(() => 1);
+    for (let start = 1; start <= totalPages; start += DEFAULT_PAGES_PER_CHUNK) {
+      const end = Math.min(totalPages, start + DEFAULT_PAGES_PER_CHUNK - 1);
+      chunks.push({
+        dataUrl: null,
+        label: `${params.fileName} (págs. ${start}-${end})`,
+        fromPage: start,
+        toPage: end,
+      });
     }
-    chunks = [
-      {
-        dataUrl: params.dataUrl,
-        label: params.fileName,
-        fromPage: 1,
-        toPage: totalPages,
-      },
-    ];
   }
 
   const basePdfName = params.fileName.replace(/\.pdf$/i, '').trim() || 'comprobante';
@@ -929,12 +962,40 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     string,
     { dataUrl: string; fileName: string; size: number }
   >();
+  const rasterPageCache = new Map<number, RasterizedPdfPage>();
+
+  const getRasterPagesForRange = async (
+    fromPage: number,
+    toPage: number
+  ): Promise<RasterizedPdfPage[]> => {
+    const missing: number[] = [];
+    for (let p = fromPage; p <= toPage; p++) {
+      if (!rasterPageCache.has(p)) missing.push(p);
+    }
+    if (missing.length > 0) {
+      const minMissing = Math.min(...missing);
+      const maxMissing = Math.max(...missing);
+      const rendered = await renderPdfPagesToJpegs(params.dataUrl, {
+        fromPage: minMissing,
+        toPage: maxMissing,
+        maxDim: 1700,
+        quality: 0.80,
+        maxCharsPerPage: 680_000,
+      });
+      rendered.pages.forEach((p) => rasterPageCache.set(p.pageNumber, p));
+    }
+    const result: RasterizedPdfPage[] = [];
+    for (let p = fromPage; p <= toPage; p++) {
+      const cached = rasterPageCache.get(p);
+      if (cached) result.push(cached);
+    }
+    return result;
+  };
 
   const buildSplitPdfForRange = async (
     globalStart: number,
     globalEnd: number
   ): Promise<{ dataUrl: string; fileName: string; size: number } | null> => {
-    if (!srcDoc) return null;
     const safeStart = Math.max(1, Math.min(totalPages, globalStart));
     const safeEnd = Math.max(safeStart, Math.min(totalPages, globalEnd));
     const cacheKey = `${safeStart}-${safeEnd}`;
@@ -948,7 +1009,7 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
     if (
       safeStart === 1 &&
       safeEnd === totalPages &&
-      params.dataUrl.length <= MAX_SAFE_PDF_DATAURL_CHARS
+      params.dataUrl.length <= MAX_SINGLE_ATTACHMENT_PDF_CHARS
     ) {
       const approxBytes = Math.round((params.dataUrl.length * 3) / 4);
       const res = { dataUrl: params.dataUrl, fileName: splitName, size: approxBytes };
@@ -956,26 +1017,131 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
       return res;
     }
 
-    try {
-      const subDoc = await PDFDocument.create();
-      const indices = Array.from(
-        { length: safeEnd - safeStart + 1 },
-        (_, offset) => safeStart - 1 + offset
-      );
-      const copied = await subDoc.copyPages(srcDoc, indices);
-      copied.forEach((p) => subDoc.addPage(p));
-      const subBytes = await subDoc.save();
-      const subDataUrl = uint8ArrayToPdfDataUrl(subBytes);
-      const res = {
-        dataUrl: subDataUrl,
-        fileName: splitName,
-        size: subBytes.byteLength,
-      };
-      splitPdfCache.set(cacheKey, res);
-      return res;
-    } catch {
-      return null;
+    if (srcDoc) {
+      try {
+        const subDoc = await PDFDocument.create();
+        const indices = Array.from(
+          { length: safeEnd - safeStart + 1 },
+          (_, offset) => safeStart - 1 + offset
+        );
+        const copied = await subDoc.copyPages(srcDoc, indices);
+        copied.forEach((p) => subDoc.addPage(p));
+        const subBytes = await subDoc.save({ useObjectStreams: true });
+        let subDataUrl = encodePdfBytesToDataUrl(subBytes);
+        let subSize = subBytes.byteLength;
+
+        if (subDataUrl.length > MAX_CLOUD_SYNC_PDF_CHARS) {
+          const compressed = await compressHeavyPdfDataUrl(subDataUrl, {
+            maxDim: 1400,
+            quality: 0.72,
+            maxCharsPerPage: 500_000,
+          });
+          if (compressed.dataUrl.length < subDataUrl.length) {
+            subDataUrl = compressed.dataUrl;
+            subSize = compressed.byteSize;
+          }
+        }
+
+        const res = {
+          dataUrl: subDataUrl,
+          fileName: splitName,
+          size: subSize,
+        };
+        splitPdfCache.set(cacheKey, res);
+        return res;
+      } catch {
+        // Fall through to building PDF from rasterized pages
+      }
     }
+
+    try {
+      const rasterPages = await getRasterPagesForRange(safeStart, safeEnd);
+      const built = await buildPdfFromRasterPages(rasterPages);
+      if (built) {
+        const res = {
+          dataUrl: built.dataUrl,
+          fileName: splitName,
+          size: built.byteSize,
+        };
+        splitPdfCache.set(cacheKey, res);
+        return res;
+      }
+    } catch {
+      // ignore
+    }
+
+    return null;
+  };
+
+  const extractChunkWithRasterFallback = async (chunk: {
+    dataUrl: string | null;
+    label: string;
+    fromPage: number;
+    toPage: number;
+  }): Promise<ExtractedInvoiceData[]> => {
+    // Try raw PDF chunk ONLY if lightweight (<= 1.8 MB)
+    if (chunk.dataUrl && chunk.dataUrl.length <= SAFE_DIRECT_PDF_CHARS) {
+      try {
+        return await postMultiInvoicePdfPayload({
+          dataUrl: chunk.dataUrl,
+          fileName: chunk.label,
+          baseCurrency: params.baseCurrency,
+          availableCostCenters: params.availableCostCenters,
+        });
+      } catch {
+        // Transparently fall back to high-clarity JPEG rasterization for this chunk
+      }
+    }
+
+    const pages = await getRasterPagesForRange(chunk.fromPage, chunk.toPage);
+    if (pages.length === 0) {
+      throw new Error(`No se pudieron renderizar las páginas ${chunk.fromPage}-${chunk.toPage} del PDF.`);
+    }
+
+    try {
+      const combinedChars = pages.reduce((acc, p) => acc + p.dataUrl.length, 0);
+      if (combinedChars <= 2_400_000) {
+        const batchResults = await postMultiInvoicePdfPayload({
+          images: pages.map((p, idx) => ({
+            base64Data: p.dataUrl,
+            mimeType: p.mimeType,
+            pageNumber: idx + 1, // Local 1-based page inside chunk so normalization maps accurately
+          })),
+          fileName: chunk.label,
+          baseCurrency: params.baseCurrency,
+          availableCostCenters: params.availableCostCenters,
+        });
+        return batchResults;
+      }
+    } catch (batchErr) {
+      if (pages.length === 1) throw batchErr;
+    }
+
+    // Isolate one page at a time if combined batch was dense or failed
+    const perPageResults: ExtractedInvoiceData[] = [];
+    for (let idx = 0; idx < pages.length; idx++) {
+      const p = pages[idx];
+      const singleRes = await postMultiInvoicePdfPayload({
+        images: [
+          {
+            base64Data: p.dataUrl,
+            mimeType: p.mimeType,
+            pageNumber: 1,
+          },
+        ],
+        fileName: `${params.fileName} (pág. ${p.pageNumber})`,
+        baseCurrency: params.baseCurrency,
+        availableCostCenters: params.availableCostCenters,
+      });
+      singleRes.forEach((inv) => {
+        perPageResults.push({
+          ...inv,
+          pageStart: idx + 1,
+          pageEnd: idx + 1,
+        });
+      });
+    }
+    return perPageResults;
   };
 
   const allInvoices: ExtractedInvoiceData[] = [];
@@ -987,12 +1153,8 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
       totalPages,
       extractedSoFar: allInvoices.length,
     });
-    const extractedChunk = await postMultiInvoicePdfChunk({
-      dataUrl: chunk.dataUrl,
-      fileName: chunk.label,
-      baseCurrency: params.baseCurrency,
-      availableCostCenters: params.availableCostCenters,
-    });
+
+    const extractedChunk = await extractChunkWithRasterFallback(chunk);
 
     const chunkSpan = Math.max(1, chunk.toPage - chunk.fromPage + 1);
     for (let k = 0; k < extractedChunk.length; k++) {
@@ -1047,3 +1209,4 @@ export async function extractMultipleInvoicesFromPdfViaServer(params: {
 
   return { invoices: allInvoices, totalPages };
 }
+

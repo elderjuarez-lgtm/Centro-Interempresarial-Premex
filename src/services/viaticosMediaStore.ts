@@ -20,6 +20,7 @@ import {
   formatFirestoreQuotaErrorMessage,
 } from './auth';
 import { handleFirestoreError, OperationType } from './reconciliationStore';
+import { compressHeavyPdfDataUrl } from './pdfRasterizer';
 
 export interface StoredReceiptMedia {
   id: string;
@@ -145,8 +146,27 @@ async function ensureCloudSafeReceiptDataUrl(
   mimeType: string
 ): Promise<{ dataUrl: string; mimeType: string }> {
   const cleanMime = (mimeType || 'image/jpeg').toLowerCase();
+  const maxPdfChars = MAX_FIRESTORE_CHUNK_CHARS * MAX_CHUNKS_PER_RECEIPT;
+  if (cleanMime === 'application/pdf') {
+    if (dataUrl.length <= maxPdfChars || typeof document === 'undefined') {
+      return { dataUrl, mimeType: 'application/pdf' };
+    }
+    try {
+      const compressed = await compressHeavyPdfDataUrl(dataUrl, {
+        maxDim: 1350,
+        quality: 0.68,
+        maxCharsPerPage: 450_000,
+      });
+      if (compressed.dataUrl.length <= maxPdfChars) {
+        return { dataUrl: compressed.dataUrl, mimeType: 'application/pdf' };
+      }
+    } catch {
+      // Keep original if compression cannot reduce PDF further
+    }
+    return { dataUrl, mimeType: 'application/pdf' };
+  }
+
   if (
-    cleanMime === 'application/pdf' ||
     dataUrl.length <= MAX_FIRESTORE_CHUNK_CHARS ||
     typeof document === 'undefined'
   ) {

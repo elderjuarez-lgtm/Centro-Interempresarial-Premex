@@ -713,16 +713,27 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
   const processSingleReceiptFile = async (pending: PendingUploadFile) => {
     if (!liquidation) return;
     setIsExtractingAi(true);
+    setBulkProgressText(
+      pending.size > 2_000_000
+        ? 'Optimizando comprobante pesado para lectura IA...'
+        : 'Leyendo factura con IA...'
+    );
     setAiStatusBanner(null);
     setFormError(null);
 
     try {
       const prepared = await prepareFileForExtraction(pending.file, pending.dataUrl);
+      const effectiveSize = Math.max(
+        1,
+        Math.round((prepared.dataUrl.length * 3) / 4)
+      );
       const mediaRecord: StoredReceiptMedia = {
         id: pending.id,
         fileName: pending.fileName,
         mimeType: prepared.mimeType,
-        size: pending.size,
+        size: prepared.mimeType === 'application/pdf' && prepared.dataUrl !== pending.dataUrl
+          ? effectiveSize
+          : pending.size,
         dataUrl: prepared.dataUrl,
         createdAtIso: new Date().toISOString(),
       };
@@ -738,6 +749,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
         attachmentMimeType: mediaRecord.mimeType,
         attachmentSize: mediaRecord.size,
       }));
+
+      setBulkProgressText('Extrayendo datos fiscales e IVA con IA...');
 
       // Call server-side Gemini multimodal invoice extractor
       const extracted = await extractInvoiceViaServer({
@@ -864,16 +877,18 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
           'El archivo se adjuntó correctamente, pero no se pudo leer automáticamente. Puedes digitar los campos manualmente.',
       });
     } finally {
+      setBulkProgressText(null);
       setIsExtractingAi(false);
     }
   };
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || isLocked) return;
+    const files = Array.from(fileList);
 
     const accepted: PendingUploadFile[] = [];
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
       const detected = detectInvoiceFileKind(file);
       if (detected.kind === 'unsupported') continue;
       try {
@@ -909,7 +924,8 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
 
   const handleBulkPdfSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || isLocked || !liquidation) return;
-    const file = fileList[0];
+    const file = Array.from(fileList)[0];
+    if (!file) return;
     const detected = detectInvoiceFileKind(file);
     if (detected.kind !== 'pdf') {
       setAiStatusBanner({
@@ -3210,7 +3226,7 @@ export const ViaticosLiquidadorView: React.FC<ViaticosLiquidadorViewProps> = ({
                         </div>
                         <div className="text-xs lg:text-[11px] text-zinc-500 max-w-xs">
                           {bulkProgressText
-                            ? 'Agregando facturas a la tabla...'
+                            ? 'Procesando páginas y preparando lectura segura...'
                             : 'Detectando datos fiscales e IVA'}
                         </div>
                       </div>
